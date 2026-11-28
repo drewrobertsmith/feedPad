@@ -4,6 +4,7 @@ import { screen } from 'expo-router/testing-library';
 import * as articleOrigin from '@/navigation/article-origin';
 import { FIXTURE_ROWS } from '@/worlds/fixtures';
 import { createWorld, type World, type WorldSpec } from '@/worlds/world';
+import { touchAndHold, touchThenScroll } from '../../../test/touch';
 import { layOutList, renderWorld } from '../../../test/world-router';
 
 /** Android's back gesture, as the native module would send it (FEE-114). */
@@ -60,6 +61,18 @@ describe('opening an Article grows it from its row (FEE-114)', () => {
     const w = await open({ colorScheme: 'dark', feeds: 'some' });
     await userEvent.setup().press(screen.getAllByRole('link')[0]);
     expect(w.feedsLog.prefetched).toEqual([first.id]);
+  });
+
+  // FEE-147: the list scrolls, so a row waits a moment before it responds: a scroll that starts on it starts nothing.
+  test('a scroll that starts on a row neither lights it nor starts loading its Article', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'some' });
+    await touchThenScroll(screen.getAllByRole('link')[0], 50);
+    expect(w.feedsLog.prefetched).toEqual([]);
+  });
+
+  test('a finger that stays on a row starts loading its Article, a moment after it lands', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'some' });
+    await touchAndHold(screen.getAllByRole('link')[0], 150, () => expect(w.feedsLog.prefetched).toEqual([first.id]));
   });
 
   test('with Remove animations on, nothing is noted: the page just appears (Q17)', async () => {

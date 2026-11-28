@@ -5,6 +5,7 @@ import { Pressable, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { FeedIcon } from '@/components/feed-icon';
+import { IN_SCROLLER_PRESS_DELAY } from '@/components/press-delay';
 import { useEnvironment } from '@/environment';
 import { usePrefetchArticle, type ArticleRow as Row } from '@/feeds/feeds-data';
 import { byline, publishedAgo } from '@/feeds/format';
@@ -141,6 +142,8 @@ export function ArticleRow({ article, feedNamed }: { article: Row; feedNamed: bo
       ref={rowRef}
       role="link"
       aria-label={label}
+      // The list scrolls: a scroll that starts on a row neither lights it nor loads its Article (FEE-147).
+      unstable_pressDelay={IN_SCROLLER_PRESS_DELAY}
       // Touching the row starts loading its Article, a moment before the tap lands (FEE-114).
       onPressIn={() => prefetch(article.id)}
       onPress={() => {

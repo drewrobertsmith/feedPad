@@ -38,6 +38,7 @@ import {
 } from '@/worlds/fixtures';
 import type { ArticleView } from '@/feeds/feeds-data';
 import { createWorld, type CatalogWorld, type World, type WorldSpec } from '@/worlds/world';
+import { touchAndHold, touchThenScroll } from '../../../test/touch';
 import { layOutList, renderWorld } from '../../../test/world-router';
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
@@ -243,6 +244,23 @@ describe('All', () => {
     expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject(depthStyle(colorScheme, 'soft'));
   });
 
+  // FEE-147: the chip row scrolls sideways, so a chip waits a moment before it sinks: a swipe that starts on it never does.
+  test('a swipe that starts on a chip never sinks it', async () => {
+    await open({ colorScheme: 'dark', feeds: 'some' });
+    const calm = (await screen.findAllByRole('tab', { name: 'Calm Notes' }))[0];
+    const sank = jest.fn();
+    await touchThenScroll(calm, 50, () => sank(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))));
+    expect(sank).toHaveBeenCalledWith(expect.objectContaining(depthStyle('dark', 'soft')));
+  });
+
+  test('a finger that stays on a chip still sinks it, a moment after it lands', async () => {
+    await open({ colorScheme: 'dark', feeds: 'some' });
+    const calm = (await screen.findAllByRole('tab', { name: 'Calm Notes' }))[0];
+    await touchAndHold(calm, 150, () =>
+      expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject(depthStyle('dark', 'pressed')),
+    );
+  });
+
   test("tapping a Feed's chip shows only its Articles; tapping All shows everything again", async () => {
     const user = userEvent.setup();
     await open({ colorScheme: 'dark', feeds: 'some' });
@@ -308,6 +326,8 @@ describe('All', () => {
       const user = userEvent.setup();
       await open({ colorScheme: 'dark', feeds: 'some', reduceMotion });
       await user.press(await screen.findByRole('tab', { name: 'Calm Notes' }));
+      // A tap quicker than the press delay (FEE-147) still shows its press, for React Native's 130 ms minimum.
+      await act(async () => jest.advanceTimersByTime(200));
       const chip = screen.getByRole('tab', { name: 'Calm Notes' });
       expect(chip).toBeSelected();
       expect(faceOf(chip)).toMatchObject(depthStyle('dark', 'raised'));

@@ -4,6 +4,7 @@ import Reanimated, { cubicBezier } from 'react-native-reanimated';
 
 import { AppSymbol } from '@/components/app-symbol';
 import { DepthPressable } from '@/components/depth-pressable';
+import { IN_SCROLLER_PRESS_DELAY } from '@/components/press-delay';
 import { FeedIcon } from '@/components/feed-icon';
 import { NativeMenu } from '@/components/native-menu';
 import { useStartState } from '@/navigation/start-state';
@@ -57,6 +58,8 @@ function Chip({
         role="tab"
         aria-label={failing ? `${accessibleName}, not updating` : accessibleName}
         aria-selected={selected}
+        // The row scrolls sideways: a swipe that starts on a chip never sinks it (FEE-147).
+        unstable_pressDelay={IN_SCROLLER_PRESS_DELAY}
         onPress={onPress}
         onLongPress={onLongPress}
         accessibilityActions={remove ? [{ name: 'remove', label: remove.label }] : undefined}

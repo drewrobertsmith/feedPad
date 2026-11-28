@@ -1199,6 +1199,8 @@ describe('the Reading view', () => {
     omittedLines: number;
     /** Code blocks drawn as code (FEE-149). */
     code: number;
+    /** Posts from other sites, each saying where it's from (FEE-151). */
+    posts: number;
     titleSize: number;
     theme: 'dark' | 'light';
     /** The quiet line about the page, for a summary-only Article (FEE-25). */
@@ -1220,12 +1222,13 @@ describe('the Reading view', () => {
   const OFFLINE_READING = 'You’re offline. This Article will load when you’re back online.';
   // An Article's headline is Literata 30 (D6); "not available" is the app speaking, in the interface's title.
   // Every Article with a link ends with Open original; the fallback offers it as its main action instead.
-  const full = { omittedLines: 0, code: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
+  const full = { omittedLines: 0, code: 0, posts: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
   const fallback = {
     heading: CALM,
     body: SUBTITLE,
     omittedLines: 0,
     code: 0,
+    posts: 0,
     titleSize: 30,
     note: UNREAD,
     openButton: true,
@@ -1249,6 +1252,9 @@ describe('the Reading view', () => {
     'reading-code': { ...full, heading: ARTICLE, body: 'Wrap what changes in a ViewTransition:', code: 3, theme: 'dark', feed: 'The Verge' },
     'reading-code-light': { ...full, heading: ARTICLE, body: 'Wrap what changes in a ViewTransition:', code: 3, theme: 'light', feed: 'The Verge' },
     'reading-code-largest-font': { ...full, heading: ARTICLE, body: 'Wrap what changes in a ViewTransition:', code: 3, titleSize: 60, theme: 'dark', feed: 'The Verge' },
+    'reading-posts': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, theme: 'dark', feed: 'The Verge' },
+    'reading-posts-light': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, theme: 'light', feed: 'The Verge' },
+    'reading-posts-largest-font': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, titleSize: 60, theme: 'dark', feed: 'The Verge' },
     'reading-omitted': { ...full, heading: ARTICLE, body: 'And how the prices compare:', omittedLines: 2, theme: 'dark', feed: 'The Verge' },
     'reading-missing': { ...full, heading: MISSING, body: null, titleSize: 24, openButton: false, byline: null, theme: 'dark', feed: null },
     'reading-extracting': { ...full, heading: CALM, body: SUBTITLE, note: BRINGING, byline: null, theme: 'dark', feed: 'Calm Notes' },
@@ -1263,6 +1269,7 @@ describe('the Reading view', () => {
       body: null,
       omittedLines: 0,
       code: 0,
+      posts: 0,
       titleSize: 30,
       theme: 'dark',
       note: null,
@@ -1277,6 +1284,7 @@ describe('the Reading view', () => {
       body: null,
       omittedLines: 0,
       code: 0,
+      posts: 0,
       titleSize: 30,
       theme: 'dark',
       note: OFFLINE_READING,
@@ -1296,6 +1304,7 @@ describe('the Reading view', () => {
     if (shows.body) expect(screen.getByText(shows.body)).toBeOnTheScreen();
     expect(screen.queryAllByText(/isn’t shown here\./)).toHaveLength(shows.omittedLines);
     expect(screen.queryAllByTestId('block-code')).toHaveLength(shows.code);
+    expect(screen.queryAllByTestId('block-post')).toHaveLength(shows.posts);
     if (shows.note) expect(screen.getByText(shows.note)).toBeOnTheScreen();
     else expect(screen.queryByText(new RegExp(`${BRINGING}|${UNREAD}`))).not.toBeOnTheScreen();
     expect(screen.queryAllByRole('button', { name: 'Open original' })).toHaveLength(shows.openButton ? 1 : 0);
@@ -1335,6 +1344,26 @@ describe('the Reading view', () => {
     await open({ colorScheme: 'light', section: 'article', article: 'code' });
     await screen.findByRole('heading', { name: ARTICLE });
     expect(screen.getByLabelText(/^Code: ❯ defaults read -g AppleHighlightColor/)).toHaveStyle({ color: codeThemes.light.text });
+  });
+
+  // FEE-151: a post from another site reads in place, and says quietly whose it is, where, and the way there.
+  test("an X post names its author and handle on X, and its source line opens the post", async () => {
+    const user = userEvent.setup();
+    await open({ colorScheme: 'dark', section: 'article', article: 'posts' });
+    await screen.findByRole('heading', { name: ARTICLE });
+    expect(screen.getByText('The Golden Age is now.')).toBeOnTheScreen();
+    expect(screen.getByText('Vice President JD Vance')).toHaveStyle({ fontFamily: 'InstrumentSans' });
+    expect(screen.getByText('@VP on X')).toBeOnTheScreen();
+    await user.press(screen.getByRole('link', { name: 'Vice President JD Vance, @VP, view on X' }));
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://x.com/VP/status/2123553176574132612');
+  });
+
+  test("a post without an author line, and an Instagram post with no words, still say where they're from", async () => {
+    await open({ colorScheme: 'light', section: 'article', article: 'posts' });
+    await screen.findByRole('heading', { name: ARTICLE });
+    expect(screen.getByRole('link', { name: 'View on X' })).toBeOnTheScreen();
+    expect(screen.getByText('A post on Instagram')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'View on Instagram' })).toBeOnTheScreen();
   });
 
   test("the Feed name opens Feeds with that Feed chosen (FEE-47)", async () => {

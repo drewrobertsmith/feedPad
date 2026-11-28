@@ -6,6 +6,7 @@ import type { Block, OmittedKind, Span } from '@/feeds/feeds-data';
 import { openLink } from '@/feeds/open-link';
 import { CodeBlock } from '@/screens/reading/code-block';
 import { LeadSlot } from '@/screens/reading/lead-slot';
+import { PostBlock } from '@/screens/reading/post-block';
 import { useLeadDisplayed } from '@/screens/reading/lead-slot-context';
 
 const OMITTED: Record<OmittedKind, string> = {
@@ -110,6 +111,16 @@ function BlockView({ block, link, lead }: { block: Block; link?: string; lead?: 
       );
     case 'code':
       return <CodeBlock lines={block.lines} />;
+    case 'post':
+      return (
+        <PostBlock post={block}>
+          {block.paragraphs.map((spans, i) => (
+            <AppText key={i} variant="reading" className="text-text-muted">
+              <Spans spans={spans} />
+            </AppText>
+          ))}
+        </PostBlock>
+      );
     case 'omitted':
       return (
         <View className="gap-inside">

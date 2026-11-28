@@ -256,6 +256,28 @@ export const FIXTURE_CODE_ARTICLE: ReadingArticle = {
   ],
 };
 
+/**
+ * An Article with posts from other sites (FEE-151), as 404 Media's GTA memes story embeds them: an X post with its
+ * author, one whose author line is missing, and an Instagram post, whose embed carries no words.
+ */
+export const FIXTURE_POSTS_ARTICLE: ReadingArticle = {
+  ...FIXTURE_ARTICLE,
+  blocks: [
+    { type: 'paragraph', spans: [{ text: 'The White House’s account led the way:' }] },
+    {
+      type: 'post',
+      site: 'X',
+      url: 'https://x.com/VP/status/2123553176574132612',
+      author: 'Vice President JD Vance',
+      handle: '@VP',
+      paragraphs: [[{ text: 'The Golden Age is now.' }]],
+    },
+    { type: 'paragraph', spans: [{ text: 'Others followed within the hour.' }] },
+    { type: 'post', site: 'X', url: 'https://x.com/CBPAMO/status/2123886074510385661', paragraphs: [[{ text: 'It’s not a game, the border is closed!' }]] },
+    { type: 'post', site: 'Instagram', url: 'https://www.instagram.com/p/Df863EXpEJ5/', paragraphs: [] },
+  ],
+};
+
 /** The feeds a site like The Verge advertises, to choose from (T21). */
 export const FIXTURE_CHOICES = [
   { url: 'https://www.theverge.com/rss/index.xml', title: 'The Verge' },

@@ -242,7 +242,21 @@ describe("code on an Article's page comes through Readability untouched (FEE-149
   });
 
   test("a page can't forge where a code block goes back: text that looks like a marker stays text", () => {
-    const blocks = codeBlocks(page('<pre>real</pre><p>&lt;pre&gt;fscode0&lt;/pre&gt;</p>'));
+    const blocks = codeBlocks(page('<pre>real</pre><p>&lt;pre&gt;fskept0&lt;/pre&gt;</p>'));
     expect(blocks).toHaveLength(1);
+  });
+});
+
+describe("an embedded post on an Article's page comes through Readability as a post (FEE-151)", () => {
+  const prose = `<p>${'Real prose that reads like an Article for the scorer. '.repeat(12)}</p>`;
+  test('an X post and an Instagram post keep what marks them, though Readability strips classes', () => {
+    const html =
+      `<html><body><article><h1>Post</h1>${prose}` +
+      '<blockquote class="twitter-tweet"><p>The Golden Age is now.</p>— Vice President JD Vance (@VP) <a href="https://x.com/VP/status/2123553176574132612">November 19, 2026</a></blockquote>' +
+      '<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/Df863EXpEJ5/"><a href="https://www.instagram.com/p/Df863EXpEJ5/">View this post on Instagram</a></blockquote>' +
+      `${prose}</article></body></html>`;
+    const result = extractFromPage(html, URL);
+    if (result._tag !== 'Extracted') throw new Error('expected an Article');
+    expect(result.blocks.filter((block) => block.type === 'post').map((block) => block.type === 'post' && block.site)).toEqual(['X', 'Instagram']);
   });
 });

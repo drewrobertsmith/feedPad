@@ -3,6 +3,7 @@ import { parseDocument } from 'htmlparser2';
 
 import { codeLines, type CodeToken } from './code';
 import { boundNesting } from './nesting';
+import { embeddedPost, type EmbeddedPost, type PostSite } from './post';
 
 /**
  * An Article's content as feedSmith stores it (T17): a few kinds of block, never HTML.
@@ -20,6 +21,8 @@ export type Block =
   | { type: 'image'; src: string; alt?: string; caption?: string; width?: number; height?: number }
   /** Code, line by line, each token keeping the role its source gave it (FEE-149). */
   | { type: 'code'; lines: CodeToken[][] }
+  /** A post from another site, embedded: where it's from, who posted it and the way to it (FEE-151). */
+  | { type: 'post'; site: PostSite; url: string; author?: string; handle?: string; paragraphs: Span[][] }
   | { type: 'omitted'; kind: OmittedKind };
 
 export type Content = { blocks: Block[]; omitted: OmittedKind[] };
@@ -194,6 +197,15 @@ export function htmlToBlocks(html: string, base: string): Content {
     push(block);
   };
 
+  /** An embedded post, its paragraphs held to the same caps as a quote's (FEE-151). */
+  const pushPost = ({ paragraphs, ...post }: EmbeddedPost) =>
+    push({ type: 'post', ...post, paragraphs: capped(paragraphs.map((nodes) => spansOf(nodes)).filter((spans) => spans.length > 0)) });
+  /** The post a figure holds, when it's an embed card. */
+  const postIn = (nodes: Node[]) => {
+    const quote = findFirst(nodes, (el) => tagName(el) === 'blockquote');
+    return quote ? embeddedPost(quote) : undefined;
+  };
+
   /** Loose inline nodes collected between blocks, flushed as one paragraph. */
   let pending: Node[] = [];
   const flush = () => {
@@ -249,6 +261,9 @@ export function htmlToBlocks(html: string, base: string): Content {
             .filter((spans) => spans.length > 0),
         );
         if (items.length) push({ type: 'list', ordered: name === 'ol', items });
+      } else if (name === 'blockquote' && embeddedPost(node)) {
+        flush();
+        pushPost(embeddedPost(node)!);
       } else if (name === 'blockquote') {
         flush();
         const inner = children.filter((child): child is Element => isTag(child) && tagName(child) === 'p');
@@ -256,6 +271,10 @@ export function htmlToBlocks(html: string, base: string): Content {
           (inner.length ? inner.map((p) => spansOf(p.children)) : [spansOf(children)]).filter((spans) => spans.length > 0),
         );
         if (paragraphs.length) push({ type: 'quote', paragraphs });
+      } else if (name === 'figure' && postIn(children)) {
+        // An embed card (Ghost's `kg-embed-card`) holding a post from another site (FEE-151).
+        flush();
+        pushPost(postIn(children)!);
       } else if (name === 'figure') {
         flush();
         const figcaption = findFirst(children, (el) => tagName(el) === 'figcaption');

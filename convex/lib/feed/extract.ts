@@ -52,15 +52,21 @@ function paywalled(document: Document): boolean {
 }
 
 /**
- * Code is set aside while Readability runs (FEE-149): it strips the classes that carry each token's role and drops a
- * highlighter's blank lines, as it would a prose page's empty paragraphs. Each outermost `<pre>` waits behind a marker
- * holding a token no page can guess; `restore` puts it back in Readability's result, for the cleaner to read.
+ * What Readability would spoil, made for prose as it is: code, whose classes carry each token's role and whose
+ * highlighter draws blank lines as empty elements (FEE-149), and embedded posts, whose classes and permalink say
+ * where they're from (FEE-151).
  */
-function setAsideCode(document: Document): (content: string) => string {
-  const token = `fscode${Math.random().toString(36).slice(2)}x`;
+const KEPT_FROM_READABILITY = 'pre, blockquote.twitter-tweet, blockquote.instagram-media';
+
+/**
+ * Sets aside what Readability would spoil while it runs. Each outermost match waits behind a marker holding a token no
+ * page can guess; the function returned puts each back in Readability's result, for the cleaner to read.
+ */
+function setAsideFromReadability(document: Document): (content: string) => string {
+  const token = `fskept${Math.random().toString(36).slice(2)}x`;
   const kept: string[] = [];
-  for (const pre of [...document.querySelectorAll('pre')]) {
-    if (pre.parentElement?.closest('pre')) continue;
+  for (const pre of [...document.querySelectorAll(KEPT_FROM_READABILITY)]) {
+    if (pre.parentElement?.closest(KEPT_FROM_READABILITY)) continue;
     const marker = document.createElement('pre');
     marker.textContent = `${token}${kept.length}`;
     kept.push(pre.outerHTML);
@@ -88,10 +94,10 @@ export function extractFromPage(html: string, url: string): ExtractOutcome {
     const image = imageUrl ? { imageUrl } : {};
     const failed: ExtractOutcome = { _tag: 'Failed', ...image };
     if (paywalled(document)) return failed;
-    const restoreCode = setAsideCode(document);
+    const restore = setAsideFromReadability(document);
     const found = new Readability(document).parse();
     if (!found?.content || (found.textContent ?? '').trim().length < MIN_ARTICLE_TEXT) return failed;
-    const { blocks, omitted } = htmlToBlocks(restoreCode(found.content), url);
+    const { blocks, omitted } = htmlToBlocks(restore(found.content), url);
     if (!blocks.some((block) => block.type === 'paragraph')) return failed;
     return { _tag: 'Extracted', blocks, omitted, ...image };
   } catch {

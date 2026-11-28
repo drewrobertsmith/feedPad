@@ -215,3 +215,34 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
+
+describe("code on an Article's page comes through Readability untouched (FEE-149)", () => {
+  const prose = `<p>${'Real prose that reads like an Article for the scorer. '.repeat(12)}</p>`;
+  const page = (code: string) => `<html><body><nav>Home Archive</nav><article><h1>Post</h1>${prose}${code}${prose}</article></body></html>`;
+  const codeBlocks = (html: string) => {
+    const result = extractFromPage(html, URL);
+    if (result._tag !== 'Extracted') throw new Error('expected an Article');
+    return result.blocks.filter((block) => block.type === 'code');
+  };
+
+  test("a highlighter's roles and blank lines survive, though Readability strips classes and empty lines", () => {
+    const blocks = codeBlocks(
+      page(
+        '<pre class="grid"><div class="token-line"><span class="token keyword">one</span></div>' +
+          '<div class="token-line"><span class="token plain">\n</span></div>' +
+          '<div class="token-line"><span class="token string">"three"</span></div></pre>',
+      ),
+    );
+    expect(blocks).toEqual([{ type: 'code', lines: [[{ text: 'one', role: 'keyword' }], [], [{ text: '"three"', role: 'string' }]] }]);
+  });
+
+  test('two code blocks come back in their own places, in order', () => {
+    const blocks = codeBlocks(page('<pre>first</pre><p>Between them.</p><pre>second</pre>'));
+    expect(blocks.map((block) => block.type === 'code' && block.lines[0]![0]!.text)).toEqual(['first', 'second']);
+  });
+
+  test("a page can't forge where a code block goes back: text that looks like a marker stays text", () => {
+    const blocks = codeBlocks(page('<pre>real</pre><p>&lt;pre&gt;fscode0&lt;/pre&gt;</p>'));
+    expect(blocks).toHaveLength(1);
+  });
+});

@@ -219,15 +219,15 @@ describe('what passes through (T17)', () => {
     ]);
   });
 
-  test('a table and a code block are omitted in place', () => {
+  test('a table is omitted in place, and a code block kept as code (FEE-149)', () => {
     const { blocks, omitted } = htmlToBlocks('<p>a</p><table><tr><td>1</td></tr></table><pre>code</pre><p>b</p>', BASE);
     expect(blocks).toEqual([
       { type: 'paragraph', spans: [{ text: 'a' }] },
       { type: 'omitted', kind: 'table' },
-      { type: 'omitted', kind: 'code' },
+      { type: 'code', lines: [[{ text: 'code' }]] },
       { type: 'paragraph', spans: [{ text: 'b' }] },
     ]);
-    expect(omitted).toEqual(['table', 'code']);
+    expect(omitted).toEqual(['table']);
   });
 
   test('loose text and containers become paragraphs; whitespace collapses; entities decode', () => {

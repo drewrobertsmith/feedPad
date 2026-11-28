@@ -52,6 +52,25 @@ function paywalled(document: Document): boolean {
 }
 
 /**
+ * Code is set aside while Readability runs (FEE-149): it strips the classes that carry each token's role and drops a
+ * highlighter's blank lines, as it would a prose page's empty paragraphs. Each outermost `<pre>` waits behind a marker
+ * holding a token no page can guess; `restore` puts it back in Readability's result, for the cleaner to read.
+ */
+function setAsideCode(document: Document): (content: string) => string {
+  const token = `fscode${Math.random().toString(36).slice(2)}x`;
+  const kept: string[] = [];
+  for (const pre of [...document.querySelectorAll('pre')]) {
+    if (pre.parentElement?.closest('pre')) continue;
+    const marker = document.createElement('pre');
+    marker.textContent = `${token}${kept.length}`;
+    kept.push(pre.outerHTML);
+    pre.replaceWith(marker);
+  }
+  const markers = new RegExp(`<pre[^>]*>${token}(\\d+)</pre>`, 'g');
+  return (content) => (kept.length ? content.replace(markers, (_, i: string) => kept[Number(i)] ?? '') : content);
+}
+
+/**
  * The Article on a web page, for a Feed that carries only its summary (T8): Readability finds
  * the main content, and the Feed's own cleaner turns it into blocks, so a page's markup is held
  * to the same allowlist as a Feed's (T17, Q8). A page with no Article, too little text, or a
@@ -69,9 +88,10 @@ export function extractFromPage(html: string, url: string): ExtractOutcome {
     const image = imageUrl ? { imageUrl } : {};
     const failed: ExtractOutcome = { _tag: 'Failed', ...image };
     if (paywalled(document)) return failed;
+    const restoreCode = setAsideCode(document);
     const found = new Readability(document).parse();
     if (!found?.content || (found.textContent ?? '').trim().length < MIN_ARTICLE_TEXT) return failed;
-    const { blocks, omitted } = htmlToBlocks(found.content, url);
+    const { blocks, omitted } = htmlToBlocks(restoreCode(found.content), url);
     if (!blocks.some((block) => block.type === 'paragraph')) return failed;
     return { _tag: 'Extracted', blocks, omitted, ...image };
   } catch {

@@ -1,11 +1,14 @@
 /// <reference types="vite/client" />
+import { parseHTML } from 'linkedom';
 import { describe, expect, test } from 'vitest';
 
 import type { Block } from './blocks';
 import { extractFromPage } from './extract';
+import { revealStreamed } from './streamed';
 import article from './fixtures/page-article.html?raw';
 import index from './fixtures/page-index.html?raw';
 import paywall from './fixtures/page-paywall.html?raw';
+import streamed from './fixtures/page-streamed.html?raw';
 
 const URL = 'https://calmnotes.example/2026/slow-reading';
 
@@ -113,4 +116,102 @@ test('a page nested 50,000 deep is read in well under a second, never at the par
   const start = performance.now();
   expect(() => extractFromPage(page, URL)).not.toThrow();
   expect(performance.now() - start).toBeLessThan(500);
+});
+
+describe("a page streamed by React's server rendering is read in full (FEE-145)", () => {
+  /** Enough words to count as an Article (MIN_ARTICLE_TEXT), opening with `opening`. */
+  const paragraph = (opening: string) => `<p>${opening} ${'Slow reading rewards attention with understanding. '.repeat(8)}</p>`;
+  /** A streamed page: the body as given, then the browser's swap instructions, as text the page would run. */
+  const page = (body: string, swaps: [string, string][]) =>
+    `<html><body><main>${body}</main>${swaps.map(([b, s]) => `<script>$RC("${b}","${s}")</script>`).join('')}</body></html>`;
+  const textOf = (html: string) => {
+    const result = extractFromPage(html, URL);
+    return result._tag === 'Extracted' ? flatten(result.blocks) : '';
+  };
+
+  test('an Expo Blog page, its post in hidden streamed blocks, gives the post (saved 2026-11-28)', () => {
+    const url = 'https://expo.dev/blog/agentic-workflows-with-expo-simulators';
+    expect(textOf(streamed.replace(/\$RC\([^)]*\)/g, ''))).toBe('');
+    const result = extractFromPage(streamed, url);
+    expect(result._tag).toBe('Extracted');
+    expect(textOf(streamed)).toContain('Mobile development teams on the cutting edge');
+  });
+
+  test('two segments streamed out of order land in their placeholders, in page order', () => {
+    const html = page(
+      `<article><h1>Slow reading</h1><template id="B:0"></template><template id="B:1"></template></article>` +
+        `<div hidden id="S:1">${paragraph('Second part.')}</div><div hidden id="S:0">${paragraph('First part.')}</div>`,
+      [['B:1', 'S:1'], ['B:0', 'S:0']],
+    );
+    const text = textOf(html);
+    expect(text).toContain('First part.');
+    expect(text.indexOf('First part.')).toBeLessThan(text.indexOf('Second part.'));
+  });
+
+  test('the browser pairs placeholders and segments by its instructions, not by their numbers', () => {
+    const html = page(
+      `<article><template id="B:0"></template><template id="B:1"></template></article>` +
+        `<div hidden id="S:0">${paragraph('Goes second.')}</div><div hidden id="S:1">${paragraph('Goes first.')}</div>`,
+      [['B:0', 'S:1'], ['B:1', 'S:0']],
+    );
+    const text = textOf(html);
+    expect(text.indexOf('Goes first.')).toBeLessThan(text.indexOf('Goes second.'));
+  });
+
+  test('a segment streamed inside another segment lands too', () => {
+    const html = page(
+      `<article><template id="B:0"></template></article>` +
+        `<div hidden id="S:0">${paragraph('Outer part.')}<template id="B:1"></template></div><div hidden id="S:1">${paragraph('Inner part.')}</div>`,
+      [['B:0', 'S:0'], ['B:1', 'S:1']],
+    );
+    const text = textOf(html);
+    expect(text.indexOf('Outer part.')).toBeLessThan(text.indexOf('Inner part.'));
+    expect(text).toContain('Inner part.');
+  });
+
+  test.each([
+    ['no instruction moves it', `<template id="B:0"></template><div hidden id="S:0">${paragraph('Hidden.')}</div>`, []],
+    ['its placeholder is missing', `<div hidden id="S:0">${paragraph('Hidden.')}</div>`, [['B:0', 'S:0']]],
+    ['its id is not S:<n>', `<template id="B:0"></template><div hidden id="S:0x">${paragraph('Hidden.')}</div>`, [['B:0', 'S:0x']]],
+    ['its placeholder id is not B:<n>', `<template id="nav"></template><div hidden id="S:0">${paragraph('Hidden.')}</div>`, [['nav', 'S:0']]],
+    ['the placeholder is a real element, not a template', `<div id="B:0">Menu</div><div hidden id="S:0">${paragraph('Hidden.')}</div>`, [['B:0', 'S:0']]],
+  ] as [string, string, [string, string][]][])('a hidden block stays hidden when %s', (_, body, swaps) => {
+    expect(textOf(page(body, swaps))).not.toContain('Hidden.');
+  });
+
+  test('a block told to go into a placeholder inside itself stays hidden, and the page still reads', () => {
+    const html = page(`<article>${paragraph('Shown.')}</article><div hidden id="S:0"><template id="B:0"></template>${paragraph('Hidden.')}</div>`, [['B:0', 'S:0']]);
+    expect(textOf(html)).toContain('Shown.');
+    expect(textOf(html)).not.toContain('Hidden.');
+  });
+
+  test("a page's ordinary hidden content, unstreamed, stays hidden", () => {
+    const html = page(`<article>${paragraph('Shown.')}</article><div hidden id="menu">${paragraph('Hidden.')}</div>`, []);
+    expect(textOf(html)).toContain('Shown.');
+    expect(textOf(html)).not.toContain('Hidden.');
+  });
+
+  test('revealing 20,000 streamed blocks on a 2 MB page takes well under a second, never instructions × elements (Q8)', () => {
+    const count = 20_000;
+    const placeholders = Array.from({ length: count }, (_, n) => `<template id="B:${n}"></template>`).join('');
+    const blocks = Array.from({ length: count }, (_, n) => `<div hidden id="S:${n}"><p>x</p></div>`).join('');
+    const swaps = Array.from({ length: count }, (_, n): [string, string] => [`B:${n}`, `S:${n}`]);
+    const html = page(placeholders + blocks, swaps);
+    expect(html.length).toBeGreaterThan(1_500_000);
+    const { document } = parseHTML(html);
+    // Timed alone: parsing and Readability cost every page the same, streamed or not.
+    const start = performance.now();
+    expect(revealStreamed(document)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(document.querySelectorAll('div[hidden]').length).toBe(0);
+  });
+
+  test('segments chained to nest 50,000 deep are read in well under a second, within the nesting bound (Q8)', () => {
+    const deep = (n: number) => `${'<div>'.repeat(100)}<template id="B:${n + 1}"></template>${'</div>'.repeat(100)}`;
+    const segments = Array.from({ length: 500 }, (_, n) => `<div hidden id="S:${n}">${deep(n)}</div>`).join('');
+    const swaps = Array.from({ length: 500 }, (_, n): [string, string] => [`B:${n}`, `S:${n}`]);
+    const start = performance.now();
+    expect(() => extractFromPage(page(`<template id="B:0"></template>${segments}`, swaps), URL)).not.toThrow();
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });

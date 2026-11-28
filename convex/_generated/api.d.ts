@@ -38,6 +38,7 @@ import type * as lib_feed_prove from "../lib/feed/prove.js";
 import type * as lib_feed_record from "../lib/feed/record.js";
 import type * as lib_feed_server from "../lib/feed/server.js";
 import type * as lib_feed_store from "../lib/feed/store.js";
+import type * as lib_feed_streamed from "../lib/feed/streamed.js";
 import type * as lib_feed_timer from "../lib/feed/timer.js";
 import type * as lib_feed_typed from "../lib/feed/typed.js";
 import type * as lib_feed_validators from "../lib/feed/validators.js";
@@ -87,6 +88,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feed/record": typeof lib_feed_record;
   "lib/feed/server": typeof lib_feed_server;
   "lib/feed/store": typeof lib_feed_store;
+  "lib/feed/streamed": typeof lib_feed_streamed;
   "lib/feed/timer": typeof lib_feed_timer;
   "lib/feed/typed": typeof lib_feed_typed;
   "lib/feed/validators": typeof lib_feed_validators;

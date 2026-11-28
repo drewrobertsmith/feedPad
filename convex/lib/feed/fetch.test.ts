@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest';
 
 import { fetchFeedEffect } from './fetch';
 import { FeedHttp } from './http';
+import { MAX_THUMBNAILS } from './thumbnails';
 
 const rss = '<rss version="2.0"><channel><title>Example</title><link>https://a.example.com/</link></channel></rss>';
 
@@ -35,4 +36,22 @@ test('cancelling it aborts the request still in flight', async () => {
   expect(signal!.aborted).toBe(false);
   await Effect.runPromise(Fiber.interrupt(fiber));
   expect(signal!.aborted).toBe(true);
+});
+
+test("one fetch asks Vimeo for at most MAX_THUMBNAILS thumbnails, across all its Articles (FEE-150)", async () => {
+  const items = Array.from(
+    { length: MAX_THUMBNAILS + 2 },
+    (_, i) =>
+      `<item><title>v${i}</title><guid>v${i}</guid><link>https://a.example.com/v${i}</link><pubDate>${new Date(Date.UTC(2026, 10, 20, i)).toUTCString()}</pubDate>` +
+      `<content:encoded><![CDATA[<p>Watch.</p><iframe src="https://player.vimeo.com/video/${1000 + i}"></iframe>]]></content:encoded></item>`,
+  ).join('');
+  const feed = `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Example</title><link>https://a.example.com</link>${items}</channel></rss>`;
+  const { fetch, layer } = on(async (url) =>
+    url.startsWith('https://vimeo.com/api/oembed.json') ? new Response(JSON.stringify({ thumbnail_url: 'https://i.vimeocdn.com/video/1-d_640' })) : new Response(feed),
+  );
+  const outcome = await Effect.runPromise(fetchFeedEffect('https://a.example.com/feed').pipe(Effect.provide(layer)));
+  expect(fetch.mock.calls.filter(([url]) => url.startsWith('https://vimeo.com/api/oembed.json'))).toHaveLength(MAX_THUMBNAILS);
+  if (outcome._tag !== 'Fetched') throw new Error('expected a Feed');
+  const thumbnails = outcome.articles.flatMap((article) => article.blocks).filter((block) => block.type === 'video' && block.kind === 'vimeo' && block.thumbnail);
+  expect(thumbnails).toHaveLength(MAX_THUMBNAILS);
 });

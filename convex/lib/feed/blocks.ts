@@ -4,6 +4,7 @@ import { parseDocument } from 'htmlparser2';
 import { codeLines, type CodeToken } from './code';
 import { boundNesting } from './nesting';
 import { embeddedPost, type EmbeddedPost, type PostSite } from './post';
+import { videoOf, type Video } from './video';
 
 /**
  * An Article's content as feedSmith stores it (T17): a few kinds of block, never HTML.
@@ -23,6 +24,8 @@ export type Block =
   | { type: 'code'; lines: CodeToken[][] }
   /** A post from another site, embedded: where it's from, who posted it and the way to it (FEE-151). */
   | { type: 'post'; site: PostSite; url: string; author?: string; handle?: string; paragraphs: Span[][] }
+  /** A video to play in place: a file, or a YouTube or Vimeo player by its id (FEE-150). */
+  | Video
   | { type: 'omitted'; kind: OmittedKind };
 
 export type Content = { blocks: Block[]; omitted: OmittedKind[] };
@@ -236,7 +239,7 @@ export function htmlToBlocks(html: string, base: string): Content {
       if (DROPPED.has(name)) continue;
       if (omittedKind) {
         flush();
-        push({ type: 'omitted', kind: omittedKind });
+        push(videoOf(node, base, MAX_URL) ?? { type: 'omitted', kind: omittedKind });
       } else if (name === 'pre') {
         flush();
         const { lines, cut } = codeLines(node, { maxLines: MAX_ENTRIES, maxColoured: MAX_SPANS, maxDepth: MAX_DEPTH - depth });
@@ -246,8 +249,11 @@ export function htmlToBlocks(html: string, base: string): Content {
         flush();
         const spans = spansOf(children);
         if (spans.length) push({ type: 'paragraph', spans });
-        // Images inside a paragraph still count.
+        // Images inside a paragraph still count, and so do its videos and embeds (FEE-150).
         for (const img of findAll(children, (el) => tagName(el) === 'img')) imageOf(img);
+        for (const media of findAll(children, (el) => OMITTED.has(tagName(el)))) {
+          push(videoOf(media, base, MAX_URL) ?? { type: 'omitted', kind: OMITTED.get(tagName(media))! });
+        }
       } else if (HEADINGS.has(name)) {
         flush();
         const spans = spansOf(children);
@@ -281,7 +287,10 @@ export function htmlToBlocks(html: string, base: string): Content {
         const caption = figcaption ? collapse(textOf(figcaption.children)).trim() : undefined;
         const img = findFirst(children, (el) => tagName(el) === 'img');
         const media = findFirst(children, (el) => OMITTED.has(tagName(el)));
-        if (img) imageOf(img, caption || undefined);
+        // A video card (Ghost's `kg-video-card`, `kg-embed-card`) plays its video, even beside a poster image (FEE-150).
+        const video = media ? videoOf(media, base, MAX_URL) : undefined;
+        if (video) push(video);
+        else if (img) imageOf(img, caption || undefined);
         else if (media) push({ type: 'omitted', kind: OMITTED.get(tagName(media))! });
       } else if (name === 'img') {
         flush();

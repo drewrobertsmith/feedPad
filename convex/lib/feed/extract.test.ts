@@ -260,3 +260,18 @@ describe("an embedded post on an Article's page comes through Readability as a p
     expect(result.blocks.filter((block) => block.type === 'post').map((block) => block.type === 'post' && block.site)).toEqual(['X', 'Instagram']);
   });
 });
+
+describe("a video on an Article's page comes through Readability (FEE-150)", () => {
+  const prose = `<p>${'Real prose that reads like an Article for the scorer. '.repeat(12)}</p>`;
+  test('a Vimeo player Readability would drop, a YouTube player and a video file all come through', () => {
+    const html =
+      `<html><body><div class="sidebar"><a href="/">Home</a></div><article><h1>Post</h1>${prose}` +
+      '<p><iframe src="https://player.vimeo.com/video/1243971093?badge=0" width="640" height="360"></iframe></p>' +
+      '<iframe src="https://www.youtube.com/embed/tfOgKEYbdV8?feature=oembed"></iframe>' +
+      '<video src="https://storage.ghost.io/a/sandstorm.mp4" width="720" height="1280"></video>' +
+      `${prose}</article></body></html>`;
+    const result = extractFromPage(html, URL);
+    if (result._tag !== 'Extracted') throw new Error('expected an Article');
+    expect(result.blocks.filter((block) => block.type === 'video').map((block) => block.type === 'video' && block.kind)).toEqual(['vimeo', 'youtube', 'file']);
+  });
+});

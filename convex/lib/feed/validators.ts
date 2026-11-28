@@ -50,6 +50,9 @@ export const vBlock = v.union(
     handle: v.optional(v.string()),
     paragraphs: v.array(v.array(vSpan)),
   }),
+  v.object({ type: v.literal('video'), kind: v.literal('file'), src: v.string(), width: v.optional(v.number()), height: v.optional(v.number()) }),
+  v.object({ type: v.literal('video'), kind: v.literal('youtube'), id: v.string() }),
+  v.object({ type: v.literal('video'), kind: v.literal('vimeo'), id: v.string(), thumbnail: v.optional(v.string()) }),
   v.object({ type: v.literal('omitted'), kind: vOmittedKind }),
 );
 

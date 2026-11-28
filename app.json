@@ -108,6 +108,7 @@
         }
       ],
       "expo-sqlite",
+      "expo-video",
       "./plugins/with-release-in-bundle"
     ],
     "experiments": {

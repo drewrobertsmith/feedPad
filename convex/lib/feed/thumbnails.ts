@@ -8,7 +8,7 @@ import { MAX_IMAGE_URL } from './parse';
  * Vimeo's thumbnails (FEE-150). A Vimeo player in an Article carries no thumbnail, so when the Article is stored its
  * video's is asked of Vimeo's public oEmbed address, under the fetch policy (T18). Only a thumbnail on Vimeo's own
  * image host is kept; anything else, or any failure, leaves the video without one, and the Reading view draws a plain
- * card instead. YouTube's thumbnail needs no asking: it's built from the video's id.
+ * card instead. YouTube's needs no asking: the cleaner builds it from the video's id.
  */
 
 /** Thumbnails asked for at once: one Article, or one fetch, never asks Vimeo for more. */

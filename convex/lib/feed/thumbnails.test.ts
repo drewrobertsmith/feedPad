@@ -27,7 +27,7 @@ describe("a Vimeo video gets its thumbnail from Vimeo, once, when it's stored (F
   });
 
   test('other blocks are left alone, and nothing is asked when there is no Vimeo video', async () => {
-    const blocks: Block[] = [{ type: 'paragraph', spans: [{ text: 'a' }] }, { type: 'video', kind: 'youtube', id: 'tfOgKEYbdV8' }];
+    const blocks: Block[] = [{ type: 'paragraph', spans: [{ text: 'a' }] }, { type: 'video', kind: 'youtube', id: 'tfOgKEYbdV8', thumbnail: 'https://i.ytimg.com/vi/tfOgKEYbdV8/hqdefault.jpg' }];
     const { fetch, result } = run(blocks, () => json({}));
     expect(await result).toEqual(blocks);
     expect(fetch).not.toHaveBeenCalled();

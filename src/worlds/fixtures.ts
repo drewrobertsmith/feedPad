@@ -278,6 +278,29 @@ export const FIXTURE_POSTS_ARTICLE: ReadingArticle = {
   ],
 };
 
+/**
+ * An Article with videos (FEE-150), from the owner's Feeds: a YouTube clip and a portrait video file (404 Media), and a
+ * Vimeo video with the thumbnail Vimeo gave and one without (Daring Fireball).
+ */
+export const FIXTURE_VIDEOS_ARTICLE: ReadingArticle = {
+  ...FIXTURE_ARTICLE,
+  blocks: [
+    { type: 'paragraph', spans: [{ text: 'News footage from 2002:' }] },
+    { type: 'video', kind: 'youtube', id: 'tfOgKEYbdV8', thumbnail: RUNWAY_PHOTO },
+    { type: 'paragraph', spans: [{ text: 'It plays a sandstorm:' }] },
+    {
+      type: 'video',
+      kind: 'file',
+      src: 'https://storage.ghost.io/c/0f/76/0f76b548-bc58-4f25-abc3-3f5ebca07da4/content/media/2026/11/sandstorm.mp4',
+      width: 720,
+      height: 1280,
+    },
+    { type: 'paragraph', spans: [{ text: 'Touch and glow, in motion:' }] },
+    { type: 'video', kind: 'vimeo', id: '1243971093', thumbnail: RUNWAY_PHOTO },
+    { type: 'video', kind: 'vimeo', id: '1243971094' },
+  ],
+};
+
 /** The feeds a site like The Verge advertises, to choose from (T21). */
 export const FIXTURE_CHOICES = [
   { url: 'https://www.theverge.com/rss/index.xml', title: 'The Verge' },

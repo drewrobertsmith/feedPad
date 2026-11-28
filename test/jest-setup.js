@@ -107,3 +107,21 @@ jest.mock('expo-constants', () => {
   const expoConfig = { ...constants.expoConfig, version: require('../app.json').expo.version };
   return { ...actual, __esModule: true, default: new Proxy(constants, { get: (target, key) => (key === 'expoConfig' ? expoConfig : target[key]) }) };
 });
+
+// A video's player (FEE-150) is native: YouTube's and Vimeo's run in a WebView, a file in Android's own player. Their
+// stand-ins keep the props the tests read: the WebView's source and its navigation guard, the player's source.
+jest.mock('react-native-webview', () => {
+  const { View } = jest.requireActual('react-native');
+  return { WebView: jest.fn((props) => <View testID="video-webview" {...props} />) };
+});
+jest.mock('expo-video', () => {
+  const { View } = jest.requireActual('react-native');
+  return {
+    useVideoPlayer: jest.fn((source, setup) => {
+      const player = { source, play: jest.fn(), pause: jest.fn() };
+      setup?.(player);
+      return player;
+    }),
+    VideoView: jest.fn((props) => <View testID="video-file" source={props.player.source} {...props} />),
+  };
+});

@@ -28,7 +28,7 @@ describe('a video in an Article is kept, to be played in place (FEE-150)', () =>
     ['https://www.youtube-nocookie.com/embed/tfOgKEYbdV8?rel=0'],
   ])('a YouTube player (%s) keeps only its video id', (src) => {
     const { block, omitted } = only(`<iframe width="200" height="113" src="${src}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`);
-    expect(block).toEqual({ type: 'video', kind: 'youtube', id: 'tfOgKEYbdV8' });
+    expect(block).toEqual({ type: 'video', kind: 'youtube', id: 'tfOgKEYbdV8', thumbnail: 'https://i.ytimg.com/vi/tfOgKEYbdV8/hqdefault.jpg' });
     expect(omitted).toEqual([]);
   });
 
@@ -39,7 +39,7 @@ describe('a video in an Article is kept, to be played in place (FEE-150)', () =>
 
   test("a video in Ghost's cards (404 Media's pages) is kept too", () => {
     expect(only(`<figure class="kg-card kg-video-card"><div class="kg-video-container"><video src="${MP4}" width="720" height="1280"></video></div></figure>`).block).toMatchObject({ kind: 'file', src: MP4 });
-    expect(only('<figure class="kg-card kg-embed-card"><iframe src="https://www.youtube.com/embed/ysEToJCBDzE?feature=oembed"></iframe></figure>').block).toEqual({ type: 'video', kind: 'youtube', id: 'ysEToJCBDzE' });
+    expect(only('<figure class="kg-card kg-embed-card"><iframe src="https://www.youtube.com/embed/ysEToJCBDzE?feature=oembed"></iframe></figure>').block).toEqual({ type: 'video', kind: 'youtube', id: 'ysEToJCBDzE', thumbnail: 'https://i.ytimg.com/vi/ysEToJCBDzE/hqdefault.jpg' });
   });
 
   test('a video inside a paragraph comes after its text, as an image there does', () => {
@@ -73,6 +73,7 @@ describe("a video that isn't one feedSmith can play stays left out (FEE-150, Q8)
 
   test("a page's thumbnail never reaches the block: it's built from the id, or asked of Vimeo", () => {
     const { block } = only('<iframe src="https://www.youtube.com/embed/tfOgKEYbdV8" data-thumbnail="https://evil.example/x.jpg"></iframe>');
-    expect(JSON.stringify(block)).not.toMatch(/evil|thumbnail/);
+    expect(JSON.stringify(block)).not.toMatch(/evil/);
+    expect(block).toMatchObject({ thumbnail: 'https://i.ytimg.com/vi/tfOgKEYbdV8/hqdefault.jpg' });
   });
 });

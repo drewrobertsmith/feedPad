@@ -4,11 +4,11 @@ import { isTag, type Element } from 'domhandler';
  * Videos in an Article that feedSmith can play in place (FEE-150): a video file, by its https address, played with
  * Android's own player; and a YouTube or Vimeo player, by its video id alone, played in their own player (T58). Only
  * the address or the id survives, never the iframe's markup or parameters. A thumbnail is never taken from the page:
- * YouTube's is built from the id, Vimeo's is asked of Vimeo when the Article is stored.
+ * YouTube's address is built from the id here, Vimeo's is asked of Vimeo when the Article is stored.
  */
 export type Video =
   | { type: 'video'; kind: 'file'; src: string; width?: number; height?: number }
-  | { type: 'video'; kind: 'youtube'; id: string }
+  | { type: 'video'; kind: 'youtube'; id: string; thumbnail: string }
   | { type: 'video'; kind: 'vimeo'; id: string; thumbnail?: string };
 
 const YOUTUBE_HOSTS = new Set(['www.youtube.com', 'youtube.com', 'm.youtube.com', 'www.youtube-nocookie.com', 'youtube-nocookie.com']);
@@ -49,7 +49,7 @@ export function videoOf(element: Element, base: string, maxUrl: number): Video |
   const src = httpsUrl(element.attribs.src, base, maxUrl);
   if (!src) return undefined;
   const youtube = YOUTUBE_HOSTS.has(src.hostname) ? YOUTUBE_EMBED.exec(src.pathname) : null;
-  if (youtube) return { type: 'video', kind: 'youtube', id: youtube[1]! };
+  if (youtube) return { type: 'video', kind: 'youtube', id: youtube[1]!, thumbnail: `https://i.ytimg.com/vi/${youtube[1]}/hqdefault.jpg` };
   const vimeo = src.hostname === 'player.vimeo.com' ? VIMEO_PLAYER.exec(src.pathname) : null;
   if (vimeo) return { type: 'video', kind: 'vimeo', id: vimeo[1]! };
   return undefined;

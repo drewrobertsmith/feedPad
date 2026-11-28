@@ -1,11 +1,13 @@
 import * as fixtures from '@/worlds/fixtures';
 
-/** Every image a fixture shows: Feed icons, Article images and images in an Article's text. */
+/** Every image a fixture shows: Feed icons, Article images, images in an Article's text and video thumbnails. */
 function images(value: unknown, found: string[] = []): string[] {
   if (Array.isArray(value)) value.forEach((item) => images(item, found));
   else if (value && typeof value === 'object') {
+    // A video file is played only when it's tapped, never drawn as a gallery world opens (FEE-150).
+    if ('kind' in value && value.kind === 'file') return found;
     for (const [key, field] of Object.entries(value)) {
-      if (['faviconUrl', 'imageUrl', 'src'].includes(key) && typeof field === 'string') found.push(field);
+      if (['faviconUrl', 'imageUrl', 'src', 'thumbnail'].includes(key) && typeof field === 'string') found.push(field);
       else images(field, found);
     }
   }

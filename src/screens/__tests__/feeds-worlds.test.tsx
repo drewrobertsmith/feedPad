@@ -37,6 +37,7 @@ import {
   FIXTURE_UNEXTRACTED_ARTICLE,
 } from '@/worlds/fixtures';
 import type { ArticleView } from '@/feeds/feeds-data';
+import { RUNWAY_PHOTO } from '@/worlds/fixture-images';
 import { createWorld, type CatalogWorld, type World, type WorldSpec } from '@/worlds/world';
 import { touchAndHold, touchThenScroll } from '../../../test/touch';
 import { layOutList, renderWorld } from '../../../test/world-router';
@@ -1201,6 +1202,8 @@ describe('the Reading view', () => {
     code: number;
     /** Posts from other sites, each saying where it's from (FEE-151). */
     posts: number;
+    /** Videos to play in place, each a poster until it's tapped (FEE-150). */
+    videos: number;
     titleSize: number;
     theme: 'dark' | 'light';
     /** The quiet line about the page, for a summary-only Article (FEE-25). */
@@ -1222,13 +1225,14 @@ describe('the Reading view', () => {
   const OFFLINE_READING = 'You’re offline. This Article will load when you’re back online.';
   // An Article's headline is Literata 30 (D6); "not available" is the app speaking, in the interface's title.
   // Every Article with a link ends with Open original; the fallback offers it as its main action instead.
-  const full = { omittedLines: 0, code: 0, posts: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
+  const full = { omittedLines: 0, code: 0, posts: 0, videos: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
   const fallback = {
     heading: CALM,
     body: SUBTITLE,
     omittedLines: 0,
     code: 0,
     posts: 0,
+    videos: 0,
     titleSize: 30,
     note: UNREAD,
     openButton: true,
@@ -1255,6 +1259,9 @@ describe('the Reading view', () => {
     'reading-posts': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, theme: 'dark', feed: 'The Verge' },
     'reading-posts-light': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, theme: 'light', feed: 'The Verge' },
     'reading-posts-largest-font': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, titleSize: 60, theme: 'dark', feed: 'The Verge' },
+    'reading-videos': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, theme: 'dark', feed: 'The Verge' },
+    'reading-videos-light': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, theme: 'light', feed: 'The Verge' },
+    'reading-videos-largest-font': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, titleSize: 60, theme: 'dark', feed: 'The Verge' },
     'reading-omitted': { ...full, heading: ARTICLE, body: 'And how the prices compare:', omittedLines: 2, theme: 'dark', feed: 'The Verge' },
     'reading-missing': { ...full, heading: MISSING, body: null, titleSize: 24, openButton: false, byline: null, theme: 'dark', feed: null },
     'reading-extracting': { ...full, heading: CALM, body: SUBTITLE, note: BRINGING, byline: null, theme: 'dark', feed: 'Calm Notes' },
@@ -1270,6 +1277,7 @@ describe('the Reading view', () => {
       omittedLines: 0,
       code: 0,
       posts: 0,
+      videos: 0,
       titleSize: 30,
       theme: 'dark',
       note: null,
@@ -1285,6 +1293,7 @@ describe('the Reading view', () => {
       omittedLines: 0,
       code: 0,
       posts: 0,
+      videos: 0,
       titleSize: 30,
       theme: 'dark',
       note: OFFLINE_READING,
@@ -1305,6 +1314,7 @@ describe('the Reading view', () => {
     expect(screen.queryAllByText(/isn’t shown here\./)).toHaveLength(shows.omittedLines);
     expect(screen.queryAllByTestId('block-code')).toHaveLength(shows.code);
     expect(screen.queryAllByTestId('block-post')).toHaveLength(shows.posts);
+    expect(screen.queryAllByTestId('block-video')).toHaveLength(shows.videos);
     if (shows.note) expect(screen.getByText(shows.note)).toBeOnTheScreen();
     else expect(screen.queryByText(new RegExp(`${BRINGING}|${UNREAD}`))).not.toBeOnTheScreen();
     expect(screen.queryAllByRole('button', { name: 'Open original' })).toHaveLength(shows.openButton ? 1 : 0);
@@ -1364,6 +1374,68 @@ describe('the Reading view', () => {
     expect(screen.getByRole('link', { name: 'View on X' })).toBeOnTheScreen();
     expect(screen.getByText('A post on Instagram')).toBeOnTheScreen();
     expect(screen.getByRole('link', { name: 'View on Instagram' })).toBeOnTheScreen();
+  });
+
+  // FEE-150: a video is a poster until it's tapped; then it plays in place, one at a time.
+  describe('videos play in place (FEE-150)', () => {
+    const openVideos = async () => {
+      await open({ colorScheme: 'dark', section: 'article', article: 'videos' });
+      await screen.findByRole('heading', { name: ARTICLE });
+    };
+
+    test('nothing plays or loads a player until a poster is tapped', async () => {
+      await openVideos();
+      expect(screen.getByRole('button', { name: 'Play video, from YouTube' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Play video' })).toBeOnTheScreen();
+      expect(screen.getAllByRole('button', { name: 'Play video, from Vimeo' })).toHaveLength(2);
+      expect(screen.queryByTestId('video-webview')).not.toBeOnTheScreen();
+      expect(screen.queryByTestId('video-file')).not.toBeOnTheScreen();
+    });
+
+    test("a YouTube or Vimeo video's poster is its thumbnail; a Vimeo one without shows a plain card", async () => {
+      await openVideos();
+      expect(screen.getAllByTestId('video-poster-image').map((poster) => poster.props.source[0].uri)).toEqual([RUNWAY_PHOTO, RUNWAY_PHOTO]);
+    });
+
+    test("tapping YouTube's poster plays it in YouTube's no-cookie player, in place", async () => {
+      const user = userEvent.setup();
+      await openVideos();
+      await user.press(screen.getByRole('button', { name: 'Play video, from YouTube' }));
+      const player = screen.getByTestId('video-webview');
+      expect(player.props.source.uri).toBe('https://www.youtube-nocookie.com/embed/tfOgKEYbdV8?autoplay=1&playsinline=1&rel=0');
+      expect(player.props).toMatchObject({ incognito: true, thirdPartyCookiesEnabled: false, setSupportMultipleWindows: false });
+    });
+
+    test("the player's WebView loads only YouTube's and Vimeo's players: any other page opens in the browser", async () => {
+      const user = userEvent.setup();
+      await openVideos();
+      await user.press(screen.getByRole('button', { name: 'Play video, from YouTube' }));
+      const guard = screen.getByTestId('video-webview').props.onShouldStartLoadWithRequest;
+      expect(guard({ url: 'https://www.youtube-nocookie.com/embed/tfOgKEYbdV8?autoplay=1' })).toBe(true);
+      expect(guard({ url: 'https://www.youtube.com/watch?v=tfOgKEYbdV8' })).toBe(false);
+      expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://www.youtube.com/watch?v=tfOgKEYbdV8');
+      expect(guard({ url: 'https://www.youtube-nocookie.com.evil.example/x' })).toBe(false);
+      expect(guard({ url: 'javascript:alert(1)' })).toBe(false);
+    });
+
+    test("a video file plays in Android's own player, its frame never taller than it is wide", async () => {
+      const user = userEvent.setup();
+      await openVideos();
+      expect(StyleSheet.flatten(screen.getByTestId('video-frame-file').props.style).aspectRatio).toBe(1);
+      await user.press(screen.getByRole('button', { name: 'Play video' }));
+      expect(screen.getByTestId('video-file').props.source).toMatch(/^https:\/\/storage\.ghost\.io\/.+\/sandstorm\.mp4$/);
+    });
+
+    test('starting one video puts the one playing back to its poster', async () => {
+      const user = userEvent.setup();
+      await openVideos();
+      await user.press(screen.getByRole('button', { name: 'Play video, from YouTube' }));
+      expect(screen.getByTestId('video-webview')).toBeOnTheScreen();
+      await user.press(screen.getByRole('button', { name: 'Play video' }));
+      expect(screen.queryByTestId('video-webview')).not.toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Play video, from YouTube' })).toBeOnTheScreen();
+      expect(screen.getByTestId('video-file')).toBeOnTheScreen();
+    });
   });
 
   test("the Feed name opens Feeds with that Feed chosen (FEE-47)", async () => {

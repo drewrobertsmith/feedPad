@@ -9,6 +9,7 @@ import { MAX_IMAGE_URL } from './parse';
 import type { ExtractOutcome } from './validators';
 import { boundNesting } from './nesting';
 import { revealStreamed } from './streamed';
+import { withVideoThumbnails } from './thumbnails';
 
 export type { ExtractOutcome };
 
@@ -54,9 +55,10 @@ function paywalled(document: Document): boolean {
 /**
  * What Readability would spoil, made for prose as it is: code, whose classes carry each token's role and whose
  * highlighter draws blank lines as empty elements (FEE-149), and embedded posts, whose classes and permalink say
- * where they're from (FEE-151).
+ * where they're from (FEE-151), and videos, whose players it drops when it doesn't know them (FEE-150).
  */
-const KEPT_FROM_READABILITY = 'pre, blockquote.twitter-tweet, blockquote.instagram-media';
+const KEPT_FROM_READABILITY =
+  'pre, blockquote.twitter-tweet, blockquote.instagram-media, video, iframe[src*="youtube"], iframe[src*="vimeo.com"]';
 
 /**
  * Sets aside what Readability would spoil while it runs. Each outermost match waits behind a marker holding a token no
@@ -114,5 +116,7 @@ export const fetchAndExtractEffect = Effect.fn('fetchAndExtract')(function* (lin
   const http = yield* FeedHttp;
   const response = yield* http.get(link);
   if (response._tag === 'NotModified') return { _tag: 'Failed' };
-  return extractFromPage(response.body, response.url);
+  const outcome = extractFromPage(response.body, response.url);
+  // A Vimeo video's thumbnail, asked of Vimeo (FEE-150).
+  return outcome._tag === 'Extracted' ? { ...outcome, blocks: yield* withVideoThumbnails(outcome.blocks) } : outcome;
 });

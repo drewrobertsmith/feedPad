@@ -32,17 +32,17 @@ describe('hostile HTML never reaches the stored blocks (Q8)', () => {
     },
   );
 
-  test('an iframe becomes an omitted embed, a video an omitted video', () => {
+  test("an unknown iframe becomes an omitted embed; a video file is kept to play (FEE-150)", () => {
     const { blocks, omitted } = htmlToBlocks(
-      '<p>a</p><iframe src="https://evil.example/"></iframe><video src="https://x/v.mp4"></video>',
+      '<p>a</p><iframe src="https://evil.example/"></iframe><video src="https://x.example/v.mp4"></video>',
       BASE,
     );
     expect(blocks).toEqual([
       { type: 'paragraph', spans: [{ text: 'a' }] },
       { type: 'omitted', kind: 'embed' },
-      { type: 'omitted', kind: 'video' },
+      { type: 'video', kind: 'file', src: 'https://x.example/v.mp4' },
     ]);
-    expect(omitted).toEqual(['embed', 'video']);
+    expect(omitted).toEqual(['embed']);
   });
 
   test.each([

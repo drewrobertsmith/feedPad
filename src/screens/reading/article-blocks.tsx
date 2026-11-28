@@ -7,6 +7,7 @@ import { openLink } from '@/feeds/open-link';
 import { CodeBlock } from '@/screens/reading/code-block';
 import { LeadSlot } from '@/screens/reading/lead-slot';
 import { PostBlock } from '@/screens/reading/post-block';
+import { PlayingVideoProvider, VideoBlock } from '@/screens/reading/video-block';
 import { useLeadDisplayed } from '@/screens/reading/lead-slot-context';
 
 const OMITTED: Record<OmittedKind, string> = {
@@ -42,7 +43,7 @@ function OpenOriginal({ link }: { link: string }) {
   );
 }
 
-function BlockView({ block, link, lead }: { block: Block; link?: string; lead?: boolean }) {
+function BlockView({ block, link, lead, at }: { block: Block; link?: string; lead?: boolean; at: number }) {
   const leadDisplayed = useLeadDisplayed(!!lead && block.type === 'image');
   switch (block.type) {
     case 'paragraph':
@@ -121,6 +122,8 @@ function BlockView({ block, link, lead }: { block: Block; link?: string; lead?: 
           ))}
         </PostBlock>
       );
+    case 'video':
+      return <VideoBlock video={block} at={at} />;
     case 'omitted':
       return (
         <View className="gap-inside">
@@ -140,10 +143,12 @@ function BlockView({ block, link, lead }: { block: Block; link?: string; lead?: 
 /** `lead`: the first block, an image, is the page's lead (FEE-114). */
 export function ArticleBlocks({ blocks, link, lead }: { blocks: Block[]; link?: string; lead?: boolean }) {
   return (
-    <View className="gap-group">
-      {blocks.map((block, i) => (
-        <BlockView key={i} block={block} link={link} lead={lead && i === 0} />
-      ))}
-    </View>
+    <PlayingVideoProvider>
+      <View className="gap-group">
+        {blocks.map((block, i) => (
+          <BlockView key={i} block={block} link={link} lead={lead && i === 0} at={i} />
+        ))}
+      </View>
+    </PlayingVideoProvider>
   );
 }

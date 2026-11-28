@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
 import { parseFeed } from './parse';
+import { MAX_THUMBNAILS, wantsThumbnail, withVideoThumbnails } from './thumbnails';
 import { ServerLayer } from './server';
 import { articlesToStore } from './store';
 import type { FetchFailure, StoredArticle } from './validators';
@@ -40,11 +41,23 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
     const feed = yield* parseFeed(response.body, Date.now()).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
     if (!feed) return { _tag: 'Page', body: response.body, url: response.url };
     const { etag, lastModified } = response;
+    // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).
+    let left = MAX_THUMBNAILS;
+    const articles: ReturnType<typeof articlesToStore> = [];
+    for (const article of articlesToStore(feed.articles)) {
+      const wanted = article.blocks.filter(wantsThumbnail).length;
+      if (wanted === 0 || left === 0) {
+        articles.push(article);
+        continue;
+      }
+      articles.push({ ...article, blocks: yield* withVideoThumbnails(article.blocks, left) });
+      left -= Math.min(wanted, left);
+    }
     return {
       _tag: 'Fetched',
       title: feed.title,
       siteUrl: feed.siteUrl,
-      articles: articlesToStore(feed.articles),
+      articles,
       validators: { etag, lastModified },
     };
   },

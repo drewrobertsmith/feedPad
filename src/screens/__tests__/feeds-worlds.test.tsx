@@ -11,7 +11,7 @@ import { NativeSheet } from '@/components/native-sheet';
 import { READ_IMAGE_OPACITY } from '@/components/article-row-style';
 import { publishedAgo, publishedDate } from '@/feeds/format';
 import { depth, depthStyle } from '@/theme/depth';
-import { themes } from '@/theme/tokens';
+import { codeThemes, themes } from '@/theme/tokens';
 import { spacing } from '@/theme/spacing';
 import {
   ADD_FEED_WORLDS,
@@ -1197,6 +1197,8 @@ describe('the Reading view', () => {
     heading: string;
     body: string | null;
     omittedLines: number;
+    /** Code blocks drawn as code (FEE-149). */
+    code: number;
     titleSize: number;
     theme: 'dark' | 'light';
     /** The quiet line about the page, for a summary-only Article (FEE-25). */
@@ -1218,11 +1220,12 @@ describe('the Reading view', () => {
   const OFFLINE_READING = 'You’re offline. This Article will load when you’re back online.';
   // An Article's headline is Literata 30 (D6); "not available" is the app speaking, in the interface's title.
   // Every Article with a link ends with Open original; the fallback offers it as its main action instead.
-  const full = { omittedLines: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
+  const full = { omittedLines: 0, code: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
   const fallback = {
     heading: CALM,
     body: SUBTITLE,
     omittedLines: 0,
+    code: 0,
     titleSize: 30,
     note: UNREAD,
     openButton: true,
@@ -1243,6 +1246,9 @@ describe('the Reading view', () => {
       feed: 'The Verge',
     },
     'reading-no-author': { ...full, heading: ARTICLE, body: 'Talks resume next year.', byline: null, theme: 'light', feed: 'The Verge' },
+    'reading-code': { ...full, heading: ARTICLE, body: 'Wrap what changes in a ViewTransition:', code: 3, theme: 'dark', feed: 'The Verge' },
+    'reading-code-light': { ...full, heading: ARTICLE, body: 'Wrap what changes in a ViewTransition:', code: 3, theme: 'light', feed: 'The Verge' },
+    'reading-code-largest-font': { ...full, heading: ARTICLE, body: 'Wrap what changes in a ViewTransition:', code: 3, titleSize: 60, theme: 'dark', feed: 'The Verge' },
     'reading-omitted': { ...full, heading: ARTICLE, body: 'And how the prices compare:', omittedLines: 2, theme: 'dark', feed: 'The Verge' },
     'reading-missing': { ...full, heading: MISSING, body: null, titleSize: 24, openButton: false, byline: null, theme: 'dark', feed: null },
     'reading-extracting': { ...full, heading: CALM, body: SUBTITLE, note: BRINGING, byline: null, theme: 'dark', feed: 'Calm Notes' },
@@ -1256,6 +1262,7 @@ describe('the Reading view', () => {
       heading: ARTICLE,
       body: null,
       omittedLines: 0,
+      code: 0,
       titleSize: 30,
       theme: 'dark',
       note: null,
@@ -1269,6 +1276,7 @@ describe('the Reading view', () => {
       heading: ARTICLE,
       body: null,
       omittedLines: 0,
+      code: 0,
       titleSize: 30,
       theme: 'dark',
       note: OFFLINE_READING,
@@ -1287,6 +1295,7 @@ describe('the Reading view', () => {
     expect(await screen.findByRole('heading', { name: shows.heading })).toHaveStyle({ fontSize: shows.titleSize });
     if (shows.body) expect(screen.getByText(shows.body)).toBeOnTheScreen();
     expect(screen.queryAllByText(/isn’t shown here\./)).toHaveLength(shows.omittedLines);
+    expect(screen.queryAllByTestId('block-code')).toHaveLength(shows.code);
     if (shows.note) expect(screen.getByText(shows.note)).toBeOnTheScreen();
     else expect(screen.queryByText(new RegExp(`${BRINGING}|${UNREAD}`))).not.toBeOnTheScreen();
     expect(screen.queryAllByRole('button', { name: 'Open original' })).toHaveLength(shows.openButton ? 1 : 0);
@@ -1299,6 +1308,33 @@ describe('the Reading view', () => {
     // The fallback draws only the lead image, when there is one.
     if (shows.note === UNREAD) expect(screen.queryAllByTestId('block-image')).toHaveLength(shows.leadImage ? 1 : 0);
     expect(Uniwind.currentTheme).toBe(shows.theme);
+  });
+
+  // FEE-149: code is set in JetBrains Mono, each token coloured by the role its source gave it, from feedSmith's palette.
+  test.each(['dark', 'light'] as const)('in %s, code reads as code: its own font, its roles in the theme\'s colours', async (colorScheme) => {
+    await open({ colorScheme, section: 'article', article: 'code' });
+    await screen.findByRole('heading', { name: ARTICLE });
+    const colours = codeThemes[colorScheme];
+    expect(screen.getAllByText('const')[0]).toHaveStyle({ color: colours.keyword });
+    expect(screen.getAllByText('useRef')[0]).toHaveStyle({ color: colours.function });
+    expect(screen.getAllByText("'react'")[0]).toHaveStyle({ color: colours.string });
+    expect(screen.getAllByText('// ...')[0]).toHaveStyle({ color: colours.comment, fontStyle: 'italic' });
+    const [first] = screen.getAllByTestId('block-code');
+    expect(within(first!).getByLabelText(/^Code: const ref = useRef\(null\);/)).toHaveStyle({ fontFamily: 'JetBrainsMono', color: colours.text });
+  });
+
+  test("a long line scrolls sideways inside its block, under a fade that says there's more", async () => {
+    await open({ colorScheme: 'dark', section: 'article', article: 'code' });
+    await screen.findByRole('heading', { name: ARTICLE });
+    const [first] = screen.getAllByTestId('block-code');
+    expect(within(first!).getByTestId('code-scroll').props.horizontal).toBe(true);
+    expect(within(first!).getByTestId('code-fade')).toBeOnTheScreen();
+  });
+
+  test('plain code, from a source that highlights nothing, keeps every line in the text colour', async () => {
+    await open({ colorScheme: 'light', section: 'article', article: 'code' });
+    await screen.findByRole('heading', { name: ARTICLE });
+    expect(screen.getByLabelText(/^Code: ❯ defaults read -g AppleHighlightColor/)).toHaveStyle({ color: codeThemes.light.text });
   });
 
   test("the Feed name opens Feeds with that Feed chosen (FEE-47)", async () => {

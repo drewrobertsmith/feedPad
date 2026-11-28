@@ -210,6 +210,52 @@ export const FIXTURE_OMITTED_ARTICLE: ReadingArticle = {
   ],
 };
 
+/**
+ * An Article with code (FEE-149), from three of the owner's Feeds: React Native's (Prism), React's (Sandpack) and
+ * Daring Fireball's (plain), each token with the role its source gave it.
+ */
+export const FIXTURE_CODE_ARTICLE: ReadingArticle = {
+  ...FIXTURE_ARTICLE,
+  blocks: [
+    { type: 'paragraph', spans: [{ text: 'Add the listener once the view is there:' }] },
+    {
+      type: 'code',
+      lines: [
+        [{ text: "const", role: 'keyword' }, { text: " ref " }, { text: "=" }, { text: " " }, { text: "useRef", role: 'function' }, { text: "(" }, { text: "null", role: 'keyword' }, { text: ")" }, { text: ";" }],
+        [],
+        [{ text: "useEffect", role: 'function' }, { text: "(" }, { text: "(" }, { text: ")" }, { text: " " }, { text: "=>" }, { text: " " }, { text: "{" }],
+        [{ text: "  " }, { text: "const", role: 'keyword' }, { text: " " }, { text: "onClick", role: 'function' }, { text: " " }, { text: "=" }, { text: " event " }, { text: "=>" }, { text: " " }, { text: "{" }],
+        [{ text: "    " }, { text: "// ...", role: 'comment' }],
+        [{ text: "  " }, { text: "}" }, { text: ";" }],
+        [{ text: "  ref" }, { text: "." }, { text: "current" }, { text: "?." }, { text: "addEventListener", role: 'function' }, { text: "(" }, { text: "'click'", role: 'string' }, { text: "," }, { text: " onClick" }, { text: ")" }, { text: ";" }],
+        [{ text: "  " }, { text: "return", role: 'keyword' }, { text: " " }, { text: "(" }, { text: ")" }, { text: " " }, { text: "=>" }, { text: " ref" }, { text: "." }, { text: "current" }, { text: "?." }, { text: "removeEventListener", role: 'function' }, { text: "(" }, { text: "'click'", role: 'string' }, { text: "," }, { text: " onClick" }, { text: ")" }, { text: ";" }],
+        [{ text: "}" }, { text: "," }, { text: " " }, { text: "[" }, { text: "]" }, { text: ")" }, { text: ";" }],
+      ],
+    },
+    { type: 'paragraph', spans: [{ text: 'Wrap what changes in a ViewTransition:' }] },
+    {
+      type: 'code',
+      lines: [
+        [{ text: "import", role: 'keyword' }, { text: " " }, { text: "{" }, { text: " " }, { text: "ViewTransition" }, { text: " " }, { text: "}" }, { text: " " }, { text: "from", role: 'keyword' }, { text: " " }, { text: "'react'", role: 'string' }, { text: ";" }],
+        [],
+        [{ text: "{" }, { text: "isShowing" }, { text: " && " }, { text: "(" }],
+        [{ text: "  " }, { text: "<" }, { text: "ViewTransition", role: 'function' }, { text: ">" }],
+        [{ text: "    " }, { text: "<" }, { text: "Component", role: 'function' }, { text: " " }, { text: "/>" }],
+        [{ text: "  " }, { text: "</" }, { text: "ViewTransition", role: 'function' }, { text: ">" }],
+        [{ text: ")" }, { text: "}" }],
+      ],
+    },
+    { type: 'paragraph', spans: [{ text: 'Your highlight colour, from Terminal:' }] },
+    {
+      type: 'code',
+      lines: [
+        [{ text: "❯ defaults read -g AppleHighlightColor" }],
+        [{ text: "0.200000 0.400000 0.600000 Other" }],
+      ],
+    },
+  ],
+};
+
 /** The feeds a site like The Verge advertises, to choose from (T21). */
 export const FIXTURE_CHOICES = [
   { url: 'https://www.theverge.com/rss/index.xml', title: 'The Verge' },

@@ -4,6 +4,7 @@ import { Text, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import type { Block, OmittedKind, Span } from '@/feeds/feeds-data';
 import { openLink } from '@/feeds/open-link';
+import { CodeBlock } from '@/screens/reading/code-block';
 import { LeadSlot } from '@/screens/reading/lead-slot';
 import { useLeadDisplayed } from '@/screens/reading/lead-slot-context';
 
@@ -107,6 +108,8 @@ function BlockView({ block, link, lead }: { block: Block; link?: string; lead?: 
           ) : null}
         </View>
       );
+    case 'code':
+      return <CodeBlock lines={block.lines} />;
     case 'omitted':
       return (
         <View className="gap-inside">

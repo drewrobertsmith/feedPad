@@ -96,3 +96,31 @@ export const record = internalMutation({
     return null;
   },
 });
+
+/**
+ * FEE-149's re-read spends one of its Feed's pages for the day (T24), as any page read does. `false` when there's
+ * none left: the page isn't fetched.
+ */
+export const spendPage = internalMutation({
+  args: { feedId: v.id('feeds') },
+  returns: v.boolean(),
+  handler: async (ctx, { feedId }) => (await rateLimiter.limit(ctx, 'pageRead', { key: feedId })).ok,
+});
+
+/**
+ * Stores what reading a page again for its code came to (FEE-149): the body is replaced only when the page gave code
+ * back and the body still left it out. Anything else changes nothing, so an Article never falls back over it.
+ */
+export const recordCode = internalMutation({
+  args: { articleId: v.id('articles'), outcome: vExtractOutcome },
+  returns: v.null(),
+  handler: async (ctx, { articleId, outcome }) => {
+    if (outcome._tag !== 'Extracted' || !outcome.blocks.some((block) => block.type === 'code')) return null;
+    const body = await ctx.db
+      .query('articleBodies')
+      .withIndex('by_article', (q) => q.eq('articleId', articleId))
+      .unique();
+    if (body?.omitted.includes('code')) await ctx.db.patch(body._id, { blocks: outcome.blocks, omitted: outcome.omitted });
+    return null;
+  },
+});

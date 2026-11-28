@@ -38,11 +38,7 @@ export function revealOffset(
   return Math.max(0, chip.x - at.edge);
 }
 
-/** A theme colour, fully transparent: the fade's far end. Theme colours are `#RRGGBB` (src/theme/tokens.ts). */
-export function transparent(colour: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(colour)) throw new Error(`The chip row's fade needs a #RRGGBB colour, not ${colour}`);
-  return `${colour}00`;
-}
+export { transparent } from '@/theme/tokens';
 
 /** The theme colour a chip's label takes (D5). */
 export type ChipTone = 'accent' | 'textMuted';

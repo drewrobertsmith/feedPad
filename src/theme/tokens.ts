@@ -29,6 +29,16 @@ export const palette = {
   brickLight: '#E8A08A',
   /** Destroys data (D19), in light mode: readable on cream and sand. */
   brickDeep: '#8E2F23',
+  /**
+   * Code's colours (FEE-149): feedSmith's hues, lifted for Midnight and deepened for cream, so syntax reads calmly in
+   * the app's own palette. Each marks only the role a token's source gave it (Q30).
+   */
+  codeVioletLight: '#C3B8F0',
+  codeVioletDeep: '#5B3F8F',
+  codeSageLight: '#A9CC9E',
+  codeSageDeep: '#3B6534',
+  codeNavyLight: '#9CC4E4',
+  codeNavyDeep: '#24567F',
 } as const;
 
 /**
@@ -68,6 +78,39 @@ export const themes: Record<ThemeName, Theme> = {
     decor: palette.sage,
   },
 };
+
+/**
+ * What colour means inside a code block, and only there (FEE-149, Q30): the role the source's highlighter gave a
+ * token. Keywords violet, strings sage, function and component names navy, comments muted and italic; everything else
+ * is the text colour. None borrows Gold (D5) or brick (D19). Code sits on a surface set into the page.
+ */
+export const CODE_ROLES = ['keyword', 'string', 'comment', 'function'] as const;
+export type CodeTheme = Record<'surface' | 'text' | (typeof CODE_ROLES)[number], string>;
+
+export const codeThemes: Record<ThemeName, CodeTheme> = {
+  dark: {
+    surface: palette.midnightDeep,
+    text: palette.cream,
+    keyword: palette.codeVioletLight,
+    string: palette.codeSageLight,
+    comment: palette.creamMuted,
+    function: palette.codeNavyLight,
+  },
+  light: {
+    surface: palette.sand,
+    text: palette.midnight,
+    keyword: palette.codeVioletDeep,
+    string: palette.codeSageDeep,
+    comment: palette.slate,
+    function: palette.codeNavyDeep,
+  },
+};
+
+/** A theme colour, fully transparent: a fade's far end. Theme colours are `#RRGGBB`. */
+export function transparent(colour: string): string {
+  if (!/^#[0-9a-f]{6}$/i.test(colour)) throw new Error(`A fade needs a #RRGGBB colour, not ${colour}`);
+  return `${colour}00`;
+}
 
 function relativeLuminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {

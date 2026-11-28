@@ -72,3 +72,26 @@ export const run = internalAction({
     return null;
   },
 });
+
+/**
+ * Reads one Article's page again for the code it left out before code was kept (FEE-149), within its Feed's page
+ * budget. Whatever happens, only `recordCode` decides, and a page that can't be read changes nothing.
+ */
+export const rereadCode = internalAction({
+  args: { articleId: v.id('articles'), feedId: v.id('feeds'), link: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { articleId, feedId, link }) => {
+    if (!(await ctx.runMutation(internal.extract.spendPage, { feedId }))) return null;
+    const outcome = await Effect.runPromise(
+      fetchAndExtractEffect(link).pipe(
+        Effect.tap((read) => logRead(read._tag === 'Extracted' ? 'extracted' : 'fell-back')),
+        Effect.catch((error) => logRead(REASONS[error._tag]).pipe(Effect.as(FAILED))),
+        Effect.catchDefect((defect) => logDefect('reading')(defect).pipe(Effect.as(FAILED))),
+        Effect.annotateLogs({ articleId }),
+        Effect.provide(ServerLayer),
+      ),
+    );
+    await ctx.runMutation(internal.extract.recordCode, { articleId, outcome });
+    return null;
+  },
+});

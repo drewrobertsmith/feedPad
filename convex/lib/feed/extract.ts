@@ -8,6 +8,7 @@ import { FeedHttp } from './http';
 import { MAX_IMAGE_URL } from './parse';
 import type { ExtractOutcome } from './validators';
 import { boundNesting } from './nesting';
+import { revealStreamed } from './streamed';
 
 export type { ExtractOutcome };
 
@@ -59,7 +60,10 @@ function paywalled(document: Document): boolean {
 export function extractFromPage(html: string, url: string): ExtractOutcome {
   try {
     // Hostile nesting is cut first: linkedom's parser costs the square of the depth (FEE-57, Q8).
-    const { document } = parseHTML(boundNesting(html));
+    let { document } = parseHTML(boundNesting(html));
+    // A streamed page's content is moved out of its hidden blocks (FEE-145); moved content can nest deeper, so it's
+    // bounded and parsed again.
+    if (revealStreamed(document)) ({ document } = parseHTML(boundNesting(document.toString())));
     // The page's own image, when it has one, serves the Article either way (and the fallback, Q6).
     const imageUrl = pageImage(document, url);
     const image = imageUrl ? { imageUrl } : {};

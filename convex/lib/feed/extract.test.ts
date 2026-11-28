@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
+import { parseHTML } from 'linkedom';
 import { describe, expect, test } from 'vitest';
 
 import type { Block } from './blocks';
 import { extractFromPage } from './extract';
+import { revealStreamed } from './streamed';
 import article from './fixtures/page-article.html?raw';
 import index from './fixtures/page-index.html?raw';
 import paywall from './fixtures/page-paywall.html?raw';
@@ -189,17 +191,19 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     expect(textOf(html)).not.toContain('Hidden.');
   });
 
-  test('a 2 MB page of instructions and elements is read in well under a second (Q8)', () => {
-    // Every instruction moves a block: 20,000 placeholders, 20,000 blocks, 20,000 instructions, about 2 MB.
+  test('revealing 20,000 streamed blocks on a 2 MB page takes well under a second, never instructions × elements (Q8)', () => {
     const count = 20_000;
     const placeholders = Array.from({ length: count }, (_, n) => `<template id="B:${n}"></template>`).join('');
     const blocks = Array.from({ length: count }, (_, n) => `<div hidden id="S:${n}"><p>x</p></div>`).join('');
-    const elements = placeholders + blocks;
     const swaps = Array.from({ length: count }, (_, n): [string, string] => [`B:${n}`, `S:${n}`]);
-    expect(page(elements, swaps).length).toBeGreaterThan(1_500_000);
+    const html = page(placeholders + blocks, swaps);
+    expect(html.length).toBeGreaterThan(1_500_000);
+    const { document } = parseHTML(html);
+    // Timed alone: parsing and Readability cost every page the same, streamed or not.
     const start = performance.now();
-    expect(() => extractFromPage(page(elements, swaps), URL)).not.toThrow();
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(revealStreamed(document)).toBe(true);
+    expect(performance.now() - start).toBeLessThan(500);
+    expect(document.querySelectorAll('div[hidden]').length).toBe(0);
   });
 
   test('segments chained to nest 50,000 deep are read in well under a second, within the nesting bound (Q8)', () => {

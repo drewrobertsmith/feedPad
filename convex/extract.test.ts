@@ -10,6 +10,7 @@ import type { Id } from './_generated/dataModel';
 import article from './lib/feed/fixtures/page-article.html?raw';
 import index from './lib/feed/fixtures/page-index.html?raw';
 import paywall from './lib/feed/fixtures/page-paywall.html?raw';
+import streamed from './lib/feed/fixtures/page-streamed.html?raw';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import { PAGE_BURST, rateLimiter } from './rateLimits';
 import schema from './schema';
@@ -429,4 +430,31 @@ test("a Feed whose pages were waiting when the code changed has them read, not s
   expect(await t.run((ctx) => ctx.db.query('pageReads').collect())).toEqual([]);
   const body = await t.run((ctx) => ctx.db.query('articleBodies').withIndex('by_article', (q) => q.eq('articleId', articleId)).unique());
   expect(body!.blocks.length).toBeGreaterThan(0);
+});
+
+test('pages that failed before streamed pages could be read are read once more, and a streamed one is read in full (FEE-145 migration)', async () => {
+  const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
+  const link = 'https://calmnotes.example/streamed';
+  pages[link] = streamed;
+  const articleId = await t.run(async (ctx) => {
+    const userId = await ctx.db.insert('users', { email: 'a@example.com' });
+    const feedId = await ctx.db.insert('feeds', { userId, url: FEED, title: 'Calm Notes' });
+    const add = async (guid: string, state: 'failed') => {
+      const id = await ctx.db.insert('articles', { userId, feedId, guid, title: guid, link: `https://calmnotes.example/${guid}`, publishedAt: NOW });
+      await ctx.db.insert('articleBodies', { userId, articleId: id, blocks: [], omitted: [] });
+      await ctx.db.insert('pageReads', { articleId: id, feedId, userId, state });
+      return id;
+    };
+    return add('streamed', 'failed');
+  });
+
+  await t.mutation(internal.migrations.rereadFailedPages, {});
+  await runScheduledNow(t);
+
+  expect(network.mock.calls.filter(([url]) => url === link)).toHaveLength(1);
+  const reads = await t.run((ctx) => ctx.db.query('pageReads').collect());
+  expect(reads.map((read) => read.articleId)).not.toContain(articleId);
+  const body = await t.run((ctx) => ctx.db.query('articleBodies').withIndex('by_article', (q) => q.eq('articleId', articleId)).unique());
+  expect(JSON.stringify(body!.blocks)).toContain('Mobile development teams on the cutting edge');
 });

@@ -89,3 +89,27 @@ export const movePageReads = internalMutation({
     return null;
   },
 });
+
+/**
+ * FEE-145: reads once more every page that failed, now that pages streamed by React's server rendering can be read,
+ * so Articles already shown with only their Subtitle get their full text. Each Feed with pages to read gets a run;
+ * the daily page budget still applies (T24), and a page that fails again stays failed. Run once on each deployment
+ * after the deploy that reads streamed pages: `bunx convex run migrations:rereadFailedPages`.
+ */
+export const rereadFailedPages = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query('pageReads').paginate({ cursor: cursor ?? null, numItems: BATCH });
+    const waiting = new Set<Id<'feeds'>>();
+    for (const read of page.page) {
+      if (read.state !== 'failed') continue;
+      await ctx.db.patch(read._id, { state: 'pending' });
+      waiting.add(read.feedId);
+    }
+    // A second run for a Feed already reading is safe: `claim` decides who reads each page.
+    for (const feedId of waiting) await ctx.scheduler.runAfter(0, internal.extractPages.run, { feedId });
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.rereadFailedPages, { cursor: page.continueCursor });
+    return null;
+  },
+});

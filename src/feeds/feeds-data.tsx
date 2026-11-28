@@ -2,9 +2,10 @@ import { createContext, use } from 'react';
 
 import { useSaysOffline, type Connection } from '@/feeds/connection';
 import type { Block, OmittedKind, Span } from '../../convex/lib/feed/blocks';
+import type { CodeToken } from '../../convex/lib/feed/code';
 import type { AddFeedReason, FetchFailure, ReadingPage } from '../../convex/lib/feed/validators';
 
-export type { AddFeedReason, Block, FetchFailure, OmittedKind, Span };
+export type { AddFeedReason, Block, CodeToken, FetchFailure, OmittedKind, Span };
 export { isAddress } from '../../convex/lib/feed/typed';
 
 /** One Article in All or a Feed's list (P12). Never carries a feed URL (Q9). */

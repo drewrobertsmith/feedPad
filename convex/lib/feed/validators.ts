@@ -31,6 +31,17 @@ export const vBlock = v.union(
     width: v.optional(v.number()),
     height: v.optional(v.number()),
   }),
+  v.object({
+    type: v.literal('code'),
+    lines: v.array(
+      v.array(
+        v.object({
+          text: v.string(),
+          role: v.optional(v.union(v.literal('keyword'), v.literal('string'), v.literal('comment'), v.literal('function'))),
+        }),
+      ),
+    ),
+  }),
   v.object({ type: v.literal('omitted'), kind: vOmittedKind }),
 );
 

@@ -458,3 +458,68 @@ test('pages that failed before streamed pages could be read are read once more, 
   const body = await t.run((ctx) => ctx.db.query('articleBodies').withIndex('by_article', (q) => q.eq('articleId', articleId)).unique());
   expect(JSON.stringify(body!.blocks)).toContain('Mobile development teams on the cutting edge');
 });
+
+describe('code left out before it was kept is brought back once, from its page (FEE-149 migration)', () => {
+  const CODE_PAGE = `<html><body><article><h1>Post</h1><p>${'Prose that reads like an Article for the scorer. '.repeat(12)}</p><pre><span class="token keyword">const</span> x = 1;</pre><p>${'More prose that reads like an Article for the scorer. '.repeat(12)}</p></article></body></html>`;
+  const STORED = [{ type: 'paragraph' as const, spans: [{ text: 'What was kept.' }] }, { type: 'omitted' as const, kind: 'code' as const }];
+
+  /** One Article per guid, its body as given, and what its page answers. */
+  async function seed(articles: { guid: string; omitted: ('code' | 'table')[]; page: string | number }[]) {
+    const t = convexTest(schema, modules);
+    rateLimiterTest.register(t);
+    const ids = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', { email: 'a@example.com' });
+      const feedId = await ctx.db.insert('feeds', { userId, url: FEED, title: 'Calm Notes' });
+      const out: Record<string, Id<'articles'>> = {};
+      for (const { guid, omitted, page } of articles) {
+        const link = `https://calmnotes.example/${guid}`;
+        pages[link] = page;
+        out[guid] = await ctx.db.insert('articles', { userId, feedId, guid, title: guid, link, publishedAt: NOW });
+        await ctx.db.insert('articleBodies', { userId, articleId: out[guid], blocks: omitted.includes('code') ? STORED : STORED.slice(0, 1), omitted });
+      }
+      return out;
+    });
+    const bodyOf = (guid: string) =>
+      t.run((ctx) => ctx.db.query('articleBodies').withIndex('by_article', (q) => q.eq('articleId', ids[guid]!)).unique());
+    return { t, bodyOf };
+  }
+
+  test('a body that left code out gets its code back from the page', async () => {
+    const { t, bodyOf } = await seed([{ guid: 'coded', omitted: ['code'], page: CODE_PAGE }]);
+    await t.mutation(internal.migrations.rereadCode, {});
+    await runScheduledNow(t);
+    const body = await bodyOf('coded');
+    expect(body!.blocks).toContainEqual({ type: 'code', lines: [[{ text: 'const', role: 'keyword' }, { text: ' x = 1;' }]] });
+    expect(body!.omitted).not.toContain('code');
+  });
+
+  test("a page that can't be read, or has no code, changes nothing, and never makes the Article fall back", async () => {
+    const { t, bodyOf } = await seed([
+      { guid: 'gone', omitted: ['code'], page: 500 },
+      { guid: 'nocode', omitted: ['code'], page: article },
+    ]);
+    await t.mutation(internal.migrations.rereadCode, {});
+    await runScheduledNow(t);
+    for (const guid of ['gone', 'nocode']) expect((await bodyOf(guid))!.blocks).toEqual(STORED);
+    expect(await t.run((ctx) => ctx.db.query('pageReads').collect())).toEqual([]);
+  });
+
+  test('an Article whose code was never left out is not read again', async () => {
+    const { t } = await seed([{ guid: 'whole', omitted: ['table'], page: CODE_PAGE }]);
+    await t.mutation(internal.migrations.rereadCode, {});
+    await runScheduledNow(t);
+    expect(network.mock.calls.map(([url]) => url)).not.toContain('https://calmnotes.example/whole');
+  });
+
+  test("a Feed's daily page budget still applies: past it, a page isn't fetched", async () => {
+    const { t, bodyOf } = await seed([{ guid: 'late', omitted: ['code'], page: CODE_PAGE }]);
+    await t.run(async (ctx) => {
+      const feed = (await ctx.db.query('feeds').first())!;
+      await rateLimiter.limit(ctx, 'pageRead', { key: feed._id, count: PAGE_BURST });
+    });
+    await t.mutation(internal.migrations.rereadCode, {});
+    await runScheduledNow(t);
+    expect(network.mock.calls.map(([url]) => url)).not.toContain('https://calmnotes.example/late');
+    expect((await bodyOf('late'))!.blocks).toEqual(STORED);
+  });
+});

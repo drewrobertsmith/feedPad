@@ -1,6 +1,7 @@
 import { isTag, isText, type ChildNode, type Element } from 'domhandler';
 import { parseDocument } from 'htmlparser2';
 
+import { codeLines, type CodeToken } from './code';
 import { boundNesting } from './nesting';
 
 /**
@@ -17,6 +18,8 @@ export type Block =
   | { type: 'list'; ordered: boolean; items: Span[][] }
   | { type: 'quote'; paragraphs: Span[][] }
   | { type: 'image'; src: string; alt?: string; caption?: string; width?: number; height?: number }
+  /** Code, line by line, each token keeping the role its source gave it (FEE-149). */
+  | { type: 'code'; lines: CodeToken[][] }
   | { type: 'omitted'; kind: OmittedKind };
 
 export type Content = { blocks: Block[]; omitted: OmittedKind[] };
@@ -52,7 +55,7 @@ const DROPPED = new Set([
 /** Replaced by an omitted block of their kind (T17). A Map: tag names can be `constructor`. */
 const OMITTED = new Map<string, OmittedKind>([
   ['video', 'video'], ['audio', 'embed'], ['iframe', 'embed'], ['object', 'embed'], ['embed', 'embed'],
-  ['canvas', 'embed'], ['table', 'table'], ['pre', 'code'],
+  ['canvas', 'embed'], ['table', 'table'],
 ]);
 
 const tagName = (node: Element) => node.name.toLowerCase();
@@ -222,6 +225,11 @@ export function htmlToBlocks(html: string, base: string): Content {
       if (omittedKind) {
         flush();
         push({ type: 'omitted', kind: omittedKind });
+      } else if (name === 'pre') {
+        flush();
+        const { lines, cut } = codeLines(node, { maxLines: MAX_ENTRIES, maxColoured: MAX_SPANS, maxDepth: MAX_DEPTH - depth });
+        if (lines.length) push({ type: 'code', lines });
+        if (cut) overflowed = true;
       } else if (name === 'p') {
         flush();
         const spans = spansOf(children);

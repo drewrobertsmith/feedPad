@@ -23,6 +23,7 @@ import type * as lib_authErrors from "../lib/authErrors.js";
 import type * as lib_currentUser from "../lib/currentUser.js";
 import type * as lib_deleteArticles from "../lib/deleteArticles.js";
 import type * as lib_feed_blocks from "../lib/feed/blocks.js";
+import type * as lib_feed_code from "../lib/feed/code.js";
 import type * as lib_feed_discover from "../lib/feed/discover.js";
 import type * as lib_feed_errors from "../lib/feed/errors.js";
 import type * as lib_feed_extract from "../lib/feed/extract.js";
@@ -73,6 +74,7 @@ declare const fullApi: ApiFromModules<{
   "lib/currentUser": typeof lib_currentUser;
   "lib/deleteArticles": typeof lib_deleteArticles;
   "lib/feed/blocks": typeof lib_feed_blocks;
+  "lib/feed/code": typeof lib_feed_code;
   "lib/feed/discover": typeof lib_feed_discover;
   "lib/feed/errors": typeof lib_feed_errors;
   "lib/feed/extract": typeof lib_feed_extract;

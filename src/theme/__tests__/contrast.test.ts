@@ -1,6 +1,6 @@
 import { DEPTH_LEVELS, depth, depthStyle, rippleColor } from '@/theme/depth';
 import { googleButton } from '@/theme/google';
-import { contrastRatio, palette, TEXT_ROLES, SURFACE_ROLES, themes } from '@/theme/tokens';
+import { CODE_ROLES, codeThemes, contrastRatio, palette, TEXT_ROLES, SURFACE_ROLES, themes } from '@/theme/tokens';
 
 describe('contrastRatio', () => {
   test('matches known WCAG ratios', () => {
@@ -144,5 +144,20 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
   test('the ripple is the text colour at Material\'s pressed-state strength', () => {
     // Cream on Midnight, Midnight on cream, each at 10%.
     expect(rippleColor(scheme)).toBe({ dark: 'rgba(243, 236, 221, 0.1)', light: 'rgba(29, 37, 50, 0.1)' }[scheme]);
+  });
+});
+
+// FEE-149, Q14 and Q30: code's colours read at 4.5:1 on the code surface, and mean only a token's role, so they never
+// borrow Gold (active or yours, D5) or brick (destroys data, D19).
+describe.each(['dark', 'light'] as const)('code in the %s theme', (scheme) => {
+  const code = codeThemes[scheme];
+  test.each(['text', ...CODE_ROLES] as const)('%s reads at 4.5:1 on the code surface', (role) => {
+    expect(contrastRatio(code[role], code.surface)).toBeGreaterThanOrEqual(4.5);
+  });
+  test.each(CODE_ROLES)("%s isn't Gold or brick, and differs from the text", (role) => {
+    expect([themes[scheme].accent, themes[scheme].destructive, code.text]).not.toContain(code[role]);
+  });
+  test('the code surface sets the block apart from the page', () => {
+    expect(code.surface).not.toBe(themes[scheme].background);
   });
 });

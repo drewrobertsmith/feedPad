@@ -3,7 +3,7 @@ import type { TextStyle } from 'react-native';
 /**
  * The type scale (D6). Instrument Sans carries everything the app says; Literata, drawn for
  * long reading on screens, carries everything an Article's author wrote: its headline,
- * Subtitle (the deck), subheads and text. Family names are the Android XML font families the
+ * Subtitle (the deck), subheads and text; JetBrains Mono carries its code. Family names are the Android XML font families the
  * expo-font plugin embeds (app.json), so `fontWeight` and `fontStyle` pick a real cut.
  */
 export const typeScale = {
@@ -20,6 +20,8 @@ export const typeScale = {
   summary: { fontFamily: 'Literata', fontWeight: '400', fontSize: 15, lineHeight: 22 },
   /** A heading inside an Article's text. */
   subhead: { fontFamily: 'Literata', fontWeight: '600', fontSize: 22, lineHeight: 30 },
+  /** Code in an Article (FEE-149): JetBrains Mono, drawn for reading code, a step smaller than the text it sits in. */
+  code: { fontFamily: 'JetBrainsMono', fontWeight: '400', fontSize: 14, lineHeight: 22 },
 } as const satisfies Record<string, TextStyle>;
 
 export type TypeVariant = keyof typeof typeScale;

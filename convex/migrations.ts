@@ -113,3 +113,36 @@ export const rereadFailedPages = internalMutation({
     return null;
   },
 });
+
+/** Bodies read per page of FEE-149's walk: a body can reach about 750 KB, and a mutation reads at most 16 MiB. */
+const BODY_BATCH = 16;
+/** Re-reads are spaced this far apart, so no site is asked for many pages at once (T24). */
+const REREAD_SPACING = 2_000;
+
+/**
+ * FEE-149: reads once more the page of every Article whose body left code out, now that code is kept, and puts the
+ * code in when the page gives it. Each read spends its Feed's daily page budget; a page that can't be read changes
+ * nothing. Safe to run more than once. Run once on each deployment after the deploy that keeps code:
+ * `bunx convex run migrations:rereadCode`.
+ */
+export const rereadCode = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())), queued: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { cursor, queued = 0 }) => {
+    const page = await ctx.db.query('articleBodies').paginate({ cursor: cursor ?? null, numItems: BODY_BATCH });
+    let next = queued;
+    for (const body of page.page) {
+      if (!body.omitted.includes('code')) continue;
+      const article = await ctx.db.get(body.articleId);
+      if (!article?.link) continue;
+      await ctx.scheduler.runAfter(next * REREAD_SPACING, internal.extractPages.rereadCode, {
+        articleId: article._id,
+        feedId: article.feedId,
+        link: article.link,
+      });
+      next++;
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.rereadCode, { cursor: page.continueCursor, queued: next });
+    return null;
+  },
+});

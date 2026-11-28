@@ -89,6 +89,20 @@ function useListPlace(list: RefObject<LegendListRef | null>, selection: string |
   };
 }
 
+/**
+ * The chip asked for: the link's (`?feed=`), or else the one you left (FEE-130), until you choose one. All is no
+ * `?feed=`, so the restored chip is held here, not written into the link, and any choice lets it go (FEE-146).
+ */
+function useChosenFeed(feed: string | undefined) {
+  const keeper = usePlaceKeeper();
+  const [restored, setRestored] = useState(() => keeper.restored?.feed);
+  const select = (feedId: string | null) => {
+    setRestored(undefined);
+    router.setParams({ feed: feedId ?? undefined });
+  };
+  return { asked: feed ?? restored, select };
+}
+
 /** A row's usual height, for the list's first layout before rows measure themselves. */
 const ESTIMATED_ROW = 112;
 
@@ -97,8 +111,8 @@ const AT_TOP = spacing.related;
 
 /**
  * The Feeds section: All, or one Feed's Articles, newest first (Q1, P5, P12), under the chip
- * row (P9). The chosen chip lives in the route (`?feed=`), so it can be restored and linked to;
- * a link's value is untrusted, so anything but one of the User's chips means All (Q25).
+ * row (P9). The chosen chip lives in the route (`?feed=`), so it can be linked to (until you choose, the one you
+ * left stands in for an empty one: FEE-130, FEE-146); a link's value is untrusted, so anything but one of the User's chips means All (Q25).
  * Adding a Feed is a sheet over it (FEE-45); removing one is in its chip's menu (FEE-97). New Articles that
  * arrive while you're scrolled down wait above you, your place held, with a note to go to them (FEE-102).
  * `startAtOffset` opens the list where you left it (FEE-130). A state gallery world may start with a sheet or a
@@ -115,8 +129,9 @@ export function FeedsScreen({
   const insets = useSafeAreaInsets();
   const chipsView = useChips();
   const chips = chipsView.status === 'ready' ? chipsView.chips : [];
+  const { asked, select } = useChosenFeed(feed);
   // All or one of the User's Feeds; anything else in a link, `pinned` included (FEE-94), means All (Q25).
-  const selectedChip = chips.find((chip) => chip.id === feed) ?? null;
+  const selectedChip = chips.find((chip) => chip.id === asked) ?? null;
   const selection = selectedChip?.id ?? null;
   const all = useAll(selection);
   // The chosen chip's place in the row: All is 0, then each chip in order.
@@ -151,7 +166,6 @@ export function FeedsScreen({
   const noFeeds = chipsView.status === 'ready' && chips.length === 0;
   const empty = all.status === 'ready' && all.articles.length === 0;
 
-  const select = (feedId: string | null) => router.setParams({ feed: feedId ?? undefined });
   const listPlace = useListPlace(list, selection, startAtOffset);
   const [adding, setAdding] = useSheet('add-feed');
   const addFeed = () => setAdding(true);

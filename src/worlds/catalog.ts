@@ -151,6 +151,13 @@ export const READING_WORLDS = [
     label: 'Code, largest font size',
     spec: { colorScheme: 'dark', section: 'article', article: 'code', fontScale: 2 },
   },
+  { id: 'reading-posts', label: 'Posts from other sites, dark', spec: { colorScheme: 'dark', section: 'article', article: 'posts' } },
+  { id: 'reading-posts-light', label: 'Posts from other sites, light', spec: { colorScheme: 'light', section: 'article', article: 'posts' } },
+  {
+    id: 'reading-posts-largest-font',
+    label: 'Posts from other sites, largest font size',
+    spec: { colorScheme: 'dark', section: 'article', article: 'posts', fontScale: 2 },
+  },
   { id: 'reading-omitted', label: 'A video and a table left out', spec: { colorScheme: 'dark', section: 'article', article: 'omitted' } },
   { id: 'reading-missing', label: 'Article not available', spec: { colorScheme: 'dark', section: 'article', article: 'missing' } },
   // Offline before its text arrived (FEE-32): the headline it had, and a calm line, never a blank page.

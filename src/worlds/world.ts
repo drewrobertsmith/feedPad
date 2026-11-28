@@ -24,6 +24,7 @@ import {
   FIXTURE_NOW,
   FIXTURE_OMITTED_ARTICLE,
   FIXTURE_CODE_ARTICLE,
+  FIXTURE_POSTS_ARTICLE,
   FIXTURE_READ_ROWS,
   FIXTURE_ROWS,
   FIXTURE_BUSY_ROWS,
@@ -116,6 +117,7 @@ export type WorldSpec = {
     | 'no-author'
     | 'omitted'
     | 'code'
+    | 'posts'
     | 'extracting'
     | 'unextracted'
     | 'unextracted-no-image'
@@ -163,6 +165,7 @@ const READING_FIXTURES = {
   'no-author': FIXTURE_NO_AUTHOR_ARTICLE,
   omitted: FIXTURE_OMITTED_ARTICLE,
   code: FIXTURE_CODE_ARTICLE,
+  posts: FIXTURE_POSTS_ARTICLE,
   extracting: FIXTURE_EXTRACTING_ARTICLE,
   unextracted: FIXTURE_UNEXTRACTED_ARTICLE,
   'unextracted-no-image': { ...FIXTURE_UNEXTRACTED_ARTICLE, imageUrl: undefined },

@@ -42,6 +42,14 @@ export const vBlock = v.union(
       ),
     ),
   }),
+  v.object({
+    type: v.literal('post'),
+    site: v.union(v.literal('X'), v.literal('Instagram')),
+    url: v.string(),
+    author: v.optional(v.string()),
+    handle: v.optional(v.string()),
+    paragraphs: v.array(v.array(vSpan)),
+  }),
   v.object({ type: v.literal('omitted'), kind: vOmittedKind }),
 );
 

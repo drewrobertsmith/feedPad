@@ -27,7 +27,8 @@ export function useControlFace(): string | undefined {
  *   with the same handlers, so a touch on the face ripples and a touch in the slop still counts.
  *
  * Pressing is tracked here, through `onPressIn` and `onPressOut`, rather than Pressable's internal
- * state, so tests can see it; a press that turns into a scroll still ends with `onPressOut`. The face
+ * state, so tests can see it; a press that turns into a scroll still ends with `onPressOut`. Inside a scroller, pass
+ * `unstable_pressDelay` (`IN_SCROLLER_PRESS_DELAY`) so a scroll that starts on it never sinks it (FEE-147). The face
  * colour is shared with what's drawn on the control (`useControlFace`).
  */
 export function DepthPressable({
@@ -41,6 +42,7 @@ export function DepthPressable({
   onPressIn,
   onPressOut,
   disabled,
+  unstable_pressDelay,
   settle,
   children,
   ...props
@@ -68,6 +70,8 @@ export function DepthPressable({
     onPress,
     onLongPress,
     disabled,
+    // Both layers wait alike, so a touch in the slop and one on the face behave the same (FEE-147).
+    unstable_pressDelay,
     onPressIn: (event: GestureResponderEvent) => {
       setPressed(true);
       onPressIn?.(event);

@@ -10,7 +10,7 @@ import { Uniwind } from 'uniwind';
 import { NativeSheet } from '@/components/native-sheet';
 import { READ_IMAGE_OPACITY } from '@/components/article-row-style';
 import { publishedAgo, publishedDate } from '@/feeds/format';
-import { depthStyle } from '@/theme/depth';
+import { depth, depthStyle } from '@/theme/depth';
 import { themes } from '@/theme/tokens';
 import { spacing } from '@/theme/spacing';
 import {
@@ -242,6 +242,16 @@ describe('All', () => {
     expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject(depthStyle(colorScheme, 'pressed'));
     await fireEvent(calm, 'pressOut');
     expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject(depthStyle(colorScheme, 'soft'));
+  });
+
+  // FEE-148: the chip row scrolls, so it clips what's drawn outside it; the chosen chip's shadow must fit inside.
+  test.each(['dark', 'light'] as const)('in %s, the chosen chip\'s shadow is drawn in full, and the first row sits where it did', async (colorScheme) => {
+    await open({ colorScheme, feeds: 'some' });
+    const row = await screen.findByTestId('chip-row');
+    const below = StyleSheet.flatten(row.props.contentContainerStyle).paddingBottom as number;
+    const { y, blur } = depth[colorScheme].raised.shadow;
+    expect(below).toBeGreaterThanOrEqual(y + blur);
+    expect(below + (StyleSheet.flatten(row.props.style)?.marginBottom as number ?? 0)).toBe(spacing.related);
   });
 
   // FEE-147: the chip row scrolls sideways, so a chip waits a moment before it sinks: a swipe that starts on it never does.

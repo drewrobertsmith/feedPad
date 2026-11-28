@@ -54,6 +54,14 @@ export const depth: Record<ThemeName, Record<DepthLevel, Layers>> = {
   },
 };
 
+/**
+ * How far below a control its deepest shadow reaches, at any level in either scheme (FEE-148): its offset plus its
+ * blur. Anything that clips, such as a scroller, leaves this much room under its controls so no shadow is cut.
+ */
+export const SHADOW_REACH = Math.max(
+  ...Object.values(depth).flatMap((levels) => Object.values(levels).map(({ shadow }) => (shadow.inset ? 0 : shadow.y + shadow.blur))),
+);
+
 /** `#RRGGBB` at `alpha`, as React Native's styles take it. */
 function withAlpha(hex: string, alpha: number): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));

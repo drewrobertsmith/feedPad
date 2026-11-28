@@ -12,6 +12,7 @@ import { useEnvironment, useMinuteClock, useSizeScale } from '@/environment';
 import type { FeedChip } from '@/feeds/feeds-data';
 import { chipLabel, chipSettle, chipTone, fadeRanges, notUpdating, revealOffset, transparent, type ChipTone } from '@/screens/chip-row-layout';
 import { typeScale } from '@/theme/type';
+import { SHADOW_REACH } from '@/theme/depth';
 import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
 
@@ -222,9 +223,12 @@ export function ChipRow({
         onLayout={(event) => setRow((now) => ({ ...now, width: event.nativeEvent.layout.width }))}
         onContentSizeChange={(content) => setRow((now) => ({ ...now, content }))}
         contentContainerClassName="items-center gap-related px-edge"
-        // Room for a badge grows only with Android's font size, never on a scroll or a keyboard (FEE-126).
+        // Room for a badge grows only with Android's font size, never on a scroll or a keyboard (FEE-126). The row
+        // clips what's drawn outside it, so it leaves room for the chosen chip's whole shadow below, and gives the
+        // extra back, so the first row still sits `related` below the chips (FEE-148).
         // react-doctor-disable-next-line react-doctor/rn-scrollview-dynamic-padding
-        contentContainerStyle={{ paddingTop: badgeRoom, paddingBottom: spacing.related }}
+        contentContainerStyle={{ paddingTop: badgeRoom, paddingBottom: SHADOW_REACH }}
+        style={{ marginBottom: spacing.related - SHADOW_REACH }}
       >
         <Chip accessibleName="All" selected={selected === null} onPress={() => onSelect(null)} onLayout={(event) => place(event, '')}>
           <ChipLabel label="All" tone={chipTone({ selected: selected === null })} />

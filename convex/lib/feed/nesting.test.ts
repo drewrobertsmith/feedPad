@@ -3,6 +3,7 @@ import { parseHTML } from 'linkedom';
 import { describe, expect, test } from 'vitest';
 
 import { MAX_NESTING, boundNesting } from './nesting';
+import { cpuMs } from '../../../test/cpu-time';
 
 const deep = (tag: string, n: number) => `${`<${tag}>`.repeat(n)}deep${`</${tag}>`.repeat(n)}`;
 
@@ -105,8 +106,6 @@ describe('hostile nesting is cut where it passes the limit, whatever form it tak
   test('measuring stays linear: 2 MB of hostile nesting is bounded in well under a second', () => {
     const markup = deep('span', 160_000);
     expect(markup.length).toBeGreaterThan(2_000_000);
-    const start = performance.now();
-    boundNesting(markup);
-    expect(performance.now() - start).toBeLessThan(1000);
+    expect(cpuMs(() => boundNesting(markup))).toBeLessThan(1000);
   });
 });

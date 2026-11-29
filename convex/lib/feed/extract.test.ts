@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { Block } from './blocks';
 import { extractFromPage } from './extract';
 import { revealStreamed } from './streamed';
+import { cpuMs } from '../../../test/cpu-time';
 import article from './fixtures/page-article.html?raw';
 import index from './fixtures/page-index.html?raw';
 import paywall from './fixtures/page-paywall.html?raw';
@@ -105,17 +106,13 @@ describe('the paywall check reads JSON-LD through Effect Schema (FEE-112, Q6)', 
 
   test('JSON-LD nested 100,000 deep is read normally, quickly, and never throws (Q8)', () => {
     const page = declaring('['.repeat(100_000) + '{"isAccessibleForFree":false}' + ']'.repeat(100_000));
-    const start = performance.now();
-    expect(extractFromPage(page, URL)._tag).toBe('Extracted');
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMs(() => expect(extractFromPage(page, URL)._tag).toBe('Extracted'))).toBeLessThan(500);
   });
 });
 
 test('a page nested 50,000 deep is read in well under a second, never at the parser\'s quadratic cost (FEE-57)', () => {
   const page = `<html><body>${'<div>'.repeat(50_000)}deep${'</div>'.repeat(50_000)}</body></html>`;
-  const start = performance.now();
-  expect(() => extractFromPage(page, URL)).not.toThrow();
-  expect(performance.now() - start).toBeLessThan(500);
+  expect(cpuMs(() => expect(() => extractFromPage(page, URL)).not.toThrow())).toBeLessThan(500);
 });
 
 describe("a page streamed by React's server rendering is read in full (FEE-145)", () => {
@@ -124,16 +121,6 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
   /** A streamed page: the body as given, then the browser's swap instructions, as text the page would run. */
   const page = (body: string, swaps: [string, string][]) =>
     `<html><body><main>${body}</main>${swaps.map(([b, s]) => `<script>$RC("${b}","${s}")</script>`).join('')}</body></html>`;
-  /**
-   * The CPU time `work` takes, in ms. Unlike the wall clock, it doesn't stretch while the Mac runs other work, such
-   * as the rest of the test gate's workers, so a time bound fails only when the work itself grows (FEE-158).
-   */
-  const cpuMs = (work: () => void) => {
-    const start = process.cpuUsage();
-    work();
-    const { user, system } = process.cpuUsage(start);
-    return (user + system) / 1000;
-  };
   const textOf = (html: string) => {
     const result = extractFromPage(html, URL);
     return result._tag === 'Extracted' ? flatten(result.blocks) : '';

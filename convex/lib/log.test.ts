@@ -2,6 +2,7 @@ import { Cause, Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { scrub, ServerLogs, URL_PLACEHOLDER } from './log';
+import { cpuMs } from '../../test/cpu-time';
 
 const SECRET = 'https://private.example.com/feed?token=s3cret';
 
@@ -35,9 +36,8 @@ describe('the scrubber removes anything URL-shaped (Q9, FEE-113)', () => {
     const cyclic: Record<string, unknown> = { url: SECRET };
     cyclic.self = cyclic;
     const huge = `${'x'.repeat(2_000_000)} ${SECRET}`;
-    const start = performance.now();
-    const out = JSON.stringify([scrub(deep), scrub(cyclic), scrub(huge)]);
-    expect(performance.now() - start).toBeLessThan(500);
+    let out = '';
+    expect(cpuMs(() => (out = JSON.stringify([scrub(deep), scrub(cyclic), scrub(huge)])))).toBeLessThan(500);
     expect(out).not.toContain('private.example.com');
     expect(out.length).toBeLessThan(20_000);
   });

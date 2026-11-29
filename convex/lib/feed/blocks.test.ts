@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 import { type Block, htmlToBlocks, httpsUrl, MAX_BLOCKS, MAX_DEPTH, MAX_ENTRIES, MAX_SIZE, MAX_SPANS, MAX_URL, NO_BASE } from './blocks';
 import { MAX_BYTES } from './http';
+import { cpuMs } from '../../../test/cpu-time';
 
 const BASE = 'https://example.com/posts/1';
 
@@ -99,18 +100,13 @@ describe('hostile HTML never reaches the stored blocks (Q8)', () => {
     const unit = '<span>x</span>';
     const count = Math.floor(MAX_BYTES / unit.length) - 1;
     const html = `<p>${unit.repeat(count)}</p>`;
-    const time = (work: () => unknown) => {
-      const start = performance.now();
-      work();
-      return performance.now() - start;
-    };
     // Warm the JIT on this very input, so the times below are the work's.
     parseDocument(html, { decodeEntities: true });
     htmlToBlocks(unit.repeat(1000), BASE);
-    // Timed against the parser on the same input, so a busy machine slows both alike.
-    const parse = time(() => parseDocument(html, { decodeEntities: true }));
+    // Timed against the parser on the same input, in CPU time, so neither a slower Mac nor a busy one moves the bound.
+    const parse = cpuMs(() => parseDocument(html, { decodeEntities: true }));
     let blocks: Block[] = [];
-    const clean = time(() => ({ blocks } = htmlToBlocks(html, BASE)));
+    const clean = cpuMs(() => ({ blocks } = htmlToBlocks(html, BASE)));
     // Like spans merge into one run, joined once. Rescanning the run on every merge cost 16 parses.
     expect(clean).toBeLessThan(parse * 5);
     expect(blocks).toEqual([{ type: 'paragraph', spans: [{ text: 'x'.repeat(count) }] }]);
@@ -120,10 +116,9 @@ describe('hostile HTML never reaches the stored blocks (Q8)', () => {
     // One huge href repeated in 999 spans once cost hundreds of MB of JSON (FEE-68).
     const href = `https://a.example/${'p'.repeat(MAX_BYTES - 20_000)}`;
     const html = `<p><a href="${href}">${'<b>x</b>y'.repeat(999)}</a></p>`;
-    const start = performance.now();
-    const [block] = htmlToBlocks(html, BASE).blocks;
-    expect(performance.now() - start).toBeLessThan(1000);
-    if (block.type !== 'paragraph') throw new Error('expected a paragraph');
+    let block: Block | undefined;
+    expect(cpuMs(() => ([block] = htmlToBlocks(html, BASE).blocks))).toBeLessThan(1000);
+    if (block?.type !== 'paragraph') throw new Error('expected a paragraph');
     expect(block.spans.some((span) => span.href)).toBe(false);
     expect(block.spans.map((span) => span.text).join('')).toBe('xy'.repeat(999));
   });
@@ -147,10 +142,8 @@ describe('hostile HTML never reaches the stored blocks (Q8)', () => {
   test(`markup nested 50,000 deep never overflows the stack, and is cleaned in a blink (FEE-57)`, () => {
     const deep = (tag: string) => `${`<${tag}>`.repeat(50_000)}deep${`</${tag}>`.repeat(50_000)}`;
     for (const html of [deep('div'), `<p>${deep('span')}</p>`]) {
-      const start = performance.now();
-      expect(() => htmlToBlocks(html, BASE)).not.toThrow();
       // The parser's cost grows with the square of the depth; bounded first, it never gets the chance.
-      expect(performance.now() - start).toBeLessThan(250);
+      expect(cpuMs(() => expect(() => htmlToBlocks(html, BASE)).not.toThrow())).toBeLessThan(250);
     }
   });
 

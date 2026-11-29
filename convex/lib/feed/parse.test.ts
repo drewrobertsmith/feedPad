@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import atom from './fixtures/atom.xml?raw';
 import verge from './fixtures/verge.xml?raw';
 import { MAX_ARTICLES, parseFeed } from './parse';
+import { cpuMs } from '../../../test/cpu-time';
 
 const NOW = Date.parse('2026-11-21T12:00:00Z');
 const parse = (xml: string) => Effect.runSync(parseFeed(xml, NOW));
@@ -65,9 +66,8 @@ describe('untrusted feeds', () => {
   test('a feed nested 50,000 deep is read in a blink, never at the parser\'s quadratic cost (FEE-57)', () => {
     const items = '<item><title>One</title><guid>1</guid></item>';
     const xml = `<rss><channel><title>T</title>${items}${'<x>'.repeat(50_000)}deep${'</x>'.repeat(50_000)}</channel></rss>`;
-    const start = performance.now();
-    const feed = parse(xml);
-    expect(performance.now() - start).toBeLessThan(250);
+    let feed = parse('<rss><channel><title>T</title></channel></rss>');
+    expect(cpuMs(() => (feed = parse(xml)))).toBeLessThan(250);
     expect(feed.articles.map((article) => article.title)).toEqual(['One']);
   });
 

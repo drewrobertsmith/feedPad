@@ -69,6 +69,8 @@ export const vAddFeedReason = v.union(
   v.literal('too-large'),
   v.literal('not-a-feed'),
   v.literal('no-feed-found'),
+  /** Past the User's allowance of adds (T60): nothing was fetched. */
+  v.literal('limited'),
 );
 
 /** Why a Feed's latest fetch failed (FEE-126): a fetch's reasons, without discovery's. */

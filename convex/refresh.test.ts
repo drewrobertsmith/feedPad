@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
+import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { runScheduledNow } from '../test/convex-scheduled';
@@ -62,6 +63,7 @@ afterEach(() => {
 
 async function setup() {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const [a, b] = await t.run(async (ctx) => [
     await ctx.db.insert('users', { email: 'a@example.com' }),
     await ctx.db.insert('users', { email: 'b@example.com' }),

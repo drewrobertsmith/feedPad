@@ -16,6 +16,8 @@ const ERRORS: Record<AddFeedReason, string> = {
   'too-large': 'That feed is too large for feedSmith.',
   'not-a-feed': 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.',
   'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
+  // Past the User's allowance of adds (T60): nothing was fetched, so a short wait is all it takes.
+  limited: 'Try again in a few minutes.',
 };
 
 /** One of a site's feeds, to choose (T21): its title, and the site it's on. */

@@ -134,7 +134,7 @@ async function findFeed(ctx: ActionCtx, userId: Id<'users'>, url: string, self?:
 
   /** A failure, recorded by the typed site's host alone (T9); a refusal is recorded as `blocked`. */
   const host = new URL(typed).hostname;
-  const fail = (reason: AddFeedReason, blocked?: true): Miss => ({
+  const fail = (reason: Exclude<AddFeedReason, 'limited'>, blocked?: true): Miss => ({
     ok: false,
     answer: { ok: false, reason },
     failure: { host, reason: blocked ? 'blocked' : reason },
@@ -144,6 +144,9 @@ async function findFeed(ctx: ActionCtx, userId: Id<'users'>, url: string, self?:
     const followingAt = await followedOther(feedUrl, ...twins);
     return followingAt === null ? null : { ok: false, answer: { ok: false, reason: 'already-added', ...followingAt } };
   };
+
+  // Anything past here fetches: it spends one of the User's allowance, and past it nothing is fetched or recorded (T60).
+  if (!(await ctx.runMutation(internal.feeds.spendAddAllowance, { userId }))) return { ok: false, answer: { ok: false, reason: 'limited' } };
 
   let feedUrl = typed;
   let outcome: FetchOutcome = await fetchFeed(typed);
@@ -727,4 +730,11 @@ export const forgetAddFailures = internalMutation({
     if (old.length === DELETE_BATCH) await ctx.scheduler.runAfter(0, internal.feeds.forgetAddFailures, {});
     return null;
   },
+});
+
+/** Spends one of the User's allowance of fetching adds (T60), shared with guessing searches; false when none is left. */
+export const spendAddAllowance = internalMutation({
+  args: { userId: v.id('users') },
+  returns: v.boolean(),
+  handler: async (ctx, { userId }) => (await rateLimiter.limit(ctx, 'guessingSearch', { key: userId })).ok,
 });

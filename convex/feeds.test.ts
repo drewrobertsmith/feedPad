@@ -8,6 +8,7 @@ import verge from './lib/feed/fixtures/verge.xml?raw';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import twins from './lib/feed/fixtures/page-format-twins.html?raw';
 import schema from './schema';
+import { GUESSES_PER_HOUR } from './rateLimits';
 
 // As in auth.test.ts: the test identity's subject is the user id.
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -32,6 +33,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function setup() {
   const t = convexTest(schema, modules);
+  // Adding spends the User's allowance (T60), kept by the rate-limiter component.
+  rateLimiterTest.register(t);
   const [a, b] = await t.run(async (ctx) => [
     await ctx.db.insert('users', { email: 'a@example.com' }),
     await ctx.db.insert('users', { email: 'b@example.com' }),
@@ -547,7 +550,6 @@ describe("a site's feed in two formats is one feed, not a choice (FEE-133)", () 
 
   test('New address on the page moves the Feed straight to its Atom feed (FEE-129)', async () => {
     const { t, a } = await setup();
-    rateLimiterTest.register(t);
     const user = await t.run(async (ctx) => (await ctx.db.query('users').first())!._id);
     const feedId = await t.run((ctx) => ctx.db.insert('feeds', { userId: user, url: 'https://old.example.com/feed', title: 'React Native' }));
     serve();
@@ -683,6 +685,39 @@ describe("finding the feed a site doesn't advertise (FEE-162)", () => {
     await a.action(api.feeds.add, { url: 'https://site.example.com/a.rss' });
     await a.action(api.feeds.add, { url: 'https://site.example.com/a.rss' });
     expect(await failures(t)).toEqual([]);
+  });
+
+  describe("each User's allowance of adds (T60)", () => {
+    test('past the allowance, an add is answered limited, fetches nothing and records nothing', async () => {
+      const { t, a } = await setup();
+      route({});
+      for (let i = 0; i < GUESSES_PER_HOUR; i++) await a.action(api.feeds.add, { url: `site${i}.example.com` });
+      const before = await failures(t);
+      network.mockClear();
+      expect(await a.action(api.feeds.add, { url: 'one-more.example.com' })).toEqual({ ok: false, reason: 'limited' });
+      expect(network).not.toHaveBeenCalled();
+      expect(await failures(t)).toEqual(before);
+    });
+
+    test("an address that isn't one, and a Feed already followed, never spend it", async () => {
+      const { a } = await setup();
+      route({ 'https://site.example.com/feed.xml': () => rss('Site') });
+      await a.action(api.feeds.add, { url: 'https://site.example.com/feed.xml' });
+      for (let i = 0; i < GUESSES_PER_HOUR * 2; i++) {
+        await a.action(api.feeds.add, { url: 'not a url' });
+        await a.action(api.feeds.add, { url: 'https://site.example.com/feed.xml' });
+      }
+      route({ 'https://other.example.com/feed.xml': () => rss('Other') });
+      expect(await a.action(api.feeds.add, { url: 'https://other.example.com/feed.xml' })).toMatchObject({ ok: true });
+    });
+
+    test("one User's adds don't spend another's", async () => {
+      const { a, b } = await setup();
+      route({});
+      for (let i = 0; i < GUESSES_PER_HOUR; i++) await a.action(api.feeds.add, { url: `site${i}.example.com` });
+      route({ 'https://site.example.com/feed.xml': () => rss('Site') });
+      expect(await b.action(api.feeds.add, { url: 'https://site.example.com/feed.xml' })).toMatchObject({ ok: true });
+    });
   });
 
   test('the daily cleanup forgets failures older than 90 days', async () => {

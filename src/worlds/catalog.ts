@@ -122,6 +122,8 @@ export const ADD_FEED_WORLDS = [
   { id: 'add-unreachable', label: 'Unreachable', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'unreachable' } },
   // Text that isn't an address, a name say, is this error: Add a Feed doesn't search (FEE-96).
   { id: 'add-invalid', label: 'Not an address', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'invalid-url' } },
+  // Past the User's allowance of adds (T60): nothing was fetched.
+  { id: 'add-limited', label: 'Too many adds', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'limited' } },
   {
     id: 'add-largest-font',
     label: 'Add a Feed, largest font size',

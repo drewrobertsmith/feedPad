@@ -1,4 +1,4 @@
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, use, useEffectEvent, useLayoutEffect, useState, type ReactNode } from 'react';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -30,10 +30,6 @@ export function useChipSwitch(shown: ShownRows, reduceMotion: boolean): { shown:
   /** The rows on screen while they leave; the latest are swapped in once they've gone. */
   const [held, setHeld] = useState(shown);
   const [phase, setPhase] = useState<Phase>({ kind: 'still' });
-  const latest = useRef(shown);
-  useEffect(() => {
-    latest.current = shown;
-  });
 
   // Derived during render, as React recommends for adjusting state to new props.
   // Another chip slides; the same chip at a new place in the row (an arrival, FEE-154) doesn't.
@@ -45,14 +41,16 @@ export function useChipSwitch(shown: ShownRows, reduceMotion: boolean): { shown:
     setHeld(shown);
   }
 
-  const arrived = () => setPhase({ kind: 'still' });
-  const swap = () => {
-    setHeld(latest.current);
+  // Once the old rows have gone, the latest rows take their place.
+  const swapIn = useEffectEvent(() => {
+    setHeld(shown);
     setPhase((now) => (now.kind === 'leaving' ? { kind: 'arriving', direction: now.direction } : now));
-  };
+  });
 
-  // Before paint, so the rows never show once at rest before they move.
+  // Before paint, so the rows never show once at rest before they move. Only a new phase moves the rows.
   useLayoutEffect(() => {
+    const swap = () => swapIn();
+    const arrived = () => setPhase({ kind: 'still' });
     if (phase.kind === 'leaving') {
       fade.set(withTiming(0, { duration: out, easing: OUT_EASING }));
       shift.set(
@@ -69,9 +67,7 @@ export function useChipSwitch(shown: ShownRows, reduceMotion: boolean): { shown:
         }),
       );
     }
-    // Only a new phase moves the rows; `swap` and `arrived` read the latest state when they run.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
+  }, [phase, fade, shift]);
 
   return { shown: phase.kind === 'leaving' ? held : shown.index === held.index ? shown : held, slide: { shift, fade } };
 }

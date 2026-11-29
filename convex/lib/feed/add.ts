@@ -161,5 +161,6 @@ export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book
 export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   const found = yield* findFeed(url, book);
   if (!found.ok || found.meta) return found;
-  return { ...found, meta: yield* homepageMeta(found.outcome.siteUrl) };
+  const meta = yield* homepageMeta(found.outcome.siteUrl).pipe(Effect.annotateLogs({ host: new URL(found.feedUrl).hostname }));
+  return { ...found, meta };
 });

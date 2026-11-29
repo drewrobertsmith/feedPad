@@ -39,9 +39,9 @@ export function ArticleMissing() {
  * plain way to the original, instead of a broken page.
  */
 function PageUnavailable({ article }: { article: ReadingArticle }) {
-  const { imageUrl, subtitle, link } = article;
+  const { imageUrl, imageSize, subtitle, link } = article;
   const blocks: Block[] = [
-    ...(imageUrl ? [{ type: 'image' as const, src: imageUrl }] : []),
+    ...(imageUrl ? [{ type: 'image' as const, src: imageUrl, ...imageSize }] : []),
     ...(subtitle ? [{ type: 'paragraph' as const, spans: [{ text: subtitle }] }] : []),
   ];
   return (
@@ -160,7 +160,7 @@ function ArticleBody({ article }: { article: ReadingArticle }) {
     <>
       {lead ? (
         <View testID="lead-image">
-          <ArticleBlocks blocks={[{ type: 'image', src: lead }]} lead />
+          <ArticleBlocks blocks={[{ type: 'image', src: lead, ...article.imageSize }]} lead />
         </View>
       ) : null}
       <View className="gap-group">

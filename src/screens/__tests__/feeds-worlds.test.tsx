@@ -1382,6 +1382,8 @@ describe('the Reading view', () => {
     byline: string | null;
     openButton: boolean;
     leadImage: boolean;
+    /** Each image's shape, top to bottom, as width over height: its own when known, else 16:9 (FEE-166). */
+    images: readonly number[];
     /** The Feed name, a link to that Feed (FEE-47); null when there's no Article. */
     feed: string | null;
     /** The floating Save or Done (FEE-30); null when there's no Article. */
@@ -1395,7 +1397,21 @@ describe('the Reading view', () => {
   const OFFLINE_READING = 'You’re offline. This Article will load when you’re back online.';
   // An Article's headline is Literata 30 (D6); "not available" is the app speaking, in the interface's title.
   // Every Article with a link ends with Open original; the fallback offers it as its main action instead.
-  const full = { omittedLines: 0, code: 0, posts: 0, videos: 0, titleSize: 30, note: null, openButton: true, leadImage: false, byline: 'By Terrence O’Brien' } as const;
+  const WIDE = 2040 / 1360;
+  const UNSIZED = 16 / 9;
+  const full = {
+    omittedLines: 0,
+    code: 0,
+    posts: 0,
+    videos: 0,
+    titleSize: 30,
+    note: null,
+    openButton: true,
+    leadImage: false,
+    byline: 'By Terrence O’Brien',
+    images: [WIDE],
+  } as const;
+  const shapes = { ...full, heading: ARTICLE, body: 'Talks resume next year.', feed: 'The Verge', images: [320 / 480, 480 / 320, 200 / 1000, UNSIZED] } as const;
   const fallback = {
     heading: CALM,
     body: SUBTITLE,
@@ -1408,11 +1424,15 @@ describe('the Reading view', () => {
     openButton: true,
     leadImage: true,
     byline: null,
+    images: [UNSIZED],
   } as const;
   const SHOWS: Record<ReadingWorldId, Shows> = {
     'reading-dark': { ...full, heading: ARTICLE, body: 'Talks resume next year.', theme: 'dark', feed: 'The Verge' },
     'reading-light': { ...full, heading: ARTICLE, body: 'Talks resume next year.', theme: 'light', feed: 'The Verge' },
-    'reading-no-lead-image': { ...full, heading: ARTICLE, body: 'Talks resume next year.', theme: 'dark', feed: 'The Verge' },
+    'reading-no-lead-image': { ...full, heading: ARTICLE, body: 'Talks resume next year.', theme: 'dark', feed: 'The Verge', images: [] },
+    'reading-image-shapes': { ...shapes, theme: 'dark' },
+    'reading-image-shapes-light': { ...shapes, theme: 'light' },
+    'reading-image-shapes-largest-font': { ...shapes, titleSize: 60, theme: 'dark' },
     'reading-long-feed-name': { ...full, heading: ARTICLE, body: 'Talks resume next year.', theme: 'light', feed: 'The Verge - Full RSS for subscribers | The Verge' },
     'reading-several-authors': {
       ...full,
@@ -1433,10 +1453,10 @@ describe('the Reading view', () => {
     'reading-videos-light': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, theme: 'light', feed: 'The Verge' },
     'reading-videos-largest-font': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, titleSize: 60, theme: 'dark', feed: 'The Verge' },
     'reading-omitted': { ...full, heading: ARTICLE, body: 'And how the prices compare:', omittedLines: 2, theme: 'dark', feed: 'The Verge' },
-    'reading-missing': { ...full, heading: MISSING, body: null, titleSize: 24, openButton: false, byline: null, theme: 'dark', feed: null },
-    'reading-extracting': { ...full, heading: CALM, body: SUBTITLE, note: BRINGING, byline: null, theme: 'dark', feed: 'Calm Notes' },
+    'reading-missing': { ...full, heading: MISSING, body: null, titleSize: 24, openButton: false, byline: null, theme: 'dark', feed: null, images: [] },
+    'reading-extracting': { ...full, heading: CALM, body: SUBTITLE, note: BRINGING, byline: null, theme: 'dark', feed: 'Calm Notes', images: [] },
     'reading-unextracted': { ...fallback, theme: 'dark', feed: 'Calm Notes' },
-    'reading-unextracted-no-image': { ...fallback, leadImage: false, theme: 'dark', feed: 'Calm Notes' },
+    'reading-unextracted-no-image': { ...fallback, leadImage: false, theme: 'dark', feed: 'Calm Notes', images: [] },
     'reading-unextracted-light': { ...fallback, theme: 'light', feed: 'Calm Notes' },
     'reading-unextracted-largest-font': { ...fallback, titleSize: 60, theme: 'dark', feed: 'Calm Notes' },
     'reading-largest-font': { ...full, heading: ARTICLE, body: 'Talks resume next year.', titleSize: 60, theme: 'dark', feed: 'The Verge' },
@@ -1454,6 +1474,7 @@ describe('the Reading view', () => {
       byline: null,
       openButton: false,
       leadImage: false,
+      images: [],
       feed: null,
     },
     // Offline before the text arrived (FEE-32): the headline, and a calm line instead of an endless wait.
@@ -1470,6 +1491,7 @@ describe('the Reading view', () => {
       byline: null,
       openButton: false,
       leadImage: false,
+      images: [],
       feed: null,
     },
     // Its Feed is gone: the name stays, as plain text, with nowhere to link (T23).
@@ -1496,6 +1518,9 @@ describe('the Reading view', () => {
     else expect(screen.queryByText(/^By /)).not.toBeOnTheScreen();
     // The fallback draws only the lead image, when there is one.
     if (shows.note === UNREAD) expect(screen.queryAllByTestId('block-image')).toHaveLength(shows.leadImage ? 1 : 0);
+    const ratios = screen.queryAllByTestId('block-image').map((image) => StyleSheet.flatten(image.props.style).aspectRatio as number);
+    expect(ratios).toHaveLength(shows.images.length);
+    shows.images.forEach((ratio, i) => expect(ratios[i]).toBeCloseTo(ratio));
     expect(Uniwind.currentTheme).toBe(shows.theme);
   });
 

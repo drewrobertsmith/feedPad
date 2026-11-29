@@ -41,6 +41,8 @@ export type ReadingArticle = {
   authors?: string[];
   /** The lead image (the Feed's, else its page's), for when the text couldn't be brought in. */
   imageUrl?: string;
+  /** The lead image's size, when its header gave one, so it keeps its own shape (FEE-166). */
+  imageSize?: { width: number; height: number };
   blocks: Block[];
   omitted: OmittedKind[];
   /**

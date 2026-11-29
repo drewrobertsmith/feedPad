@@ -9,6 +9,7 @@ import { MAX_IMAGE_URL } from './parse';
 import type { ExtractOutcome } from './validators';
 import { boundNesting } from './nesting';
 import { revealStreamed } from './streamed';
+import { withImageSizes } from './sizes';
 import { withVideoThumbnails } from './thumbnails';
 
 export type { ExtractOutcome };
@@ -118,5 +119,9 @@ export const fetchAndExtractEffect = Effect.fn('fetchAndExtract')(function* (lin
   if (response._tag === 'NotModified') return { _tag: 'Failed' };
   const outcome = extractFromPage(response.body, response.url);
   // A Vimeo video's thumbnail, asked of Vimeo (FEE-150).
-  return outcome._tag === 'Extracted' ? { ...outcome, blocks: yield* withVideoThumbnails(outcome.blocks) } : outcome;
+  const blocks = outcome._tag === 'Extracted' ? yield* withVideoThumbnails(outcome.blocks) : [];
+  // Its images' sizes, and the page's own image's, so they keep their own shape (FEE-166).
+  const [sized] = yield* withImageSizes([{ blocks, ...(outcome.imageUrl ? { imageUrl: outcome.imageUrl } : {}) }]);
+  const image = sized.imageSize ? { imageSize: sized.imageSize } : {};
+  return outcome._tag === 'Extracted' ? { ...outcome, blocks: sized.blocks, ...image } : { ...outcome, ...image };
 });

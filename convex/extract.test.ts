@@ -95,8 +95,12 @@ async function follow(items: Item[]) {
 }
 
 const textOf = (view: unknown) => JSON.stringify(view);
-/** The Article pages fetched: not the Feed, nor the site's home page that adding a Feed reads for its name (T21). */
-const pageFetches = () => network.mock.calls.map(([url]) => url).filter((url) => url !== FEED && url !== 'https://calmnotes.example/');
+/**
+ * The Article pages fetched: not the Feed, nor the site's home page that adding a Feed reads for its name (T21), nor the
+ * headers of a page's images, read for their sizes (FEE-166).
+ */
+const pageFetches = () =>
+  network.mock.calls.map(([url]) => url).filter((url) => url !== FEED && url !== 'https://calmnotes.example/' && !url.startsWith('https://calmnotes.example/img/'));
 
 describe('a summary-only Feed reads in full, from its pages (FEE-25, T8)', () => {
   test('until its page is read, the Article says it is on its way, over its Subtitle', async () => {

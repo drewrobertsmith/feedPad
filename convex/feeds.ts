@@ -8,14 +8,15 @@ import { MAX_FEED_NAME } from './lib/feedName';
 import type { Id } from './_generated/dataModel';
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { findFeedToAdd, findFeedToMove, homepageMeta, type AddAnswer, type Book } from './lib/feed/add';
+import { findFeed, findFeedToAdd, homepageMeta, type AddAnswer, type Book, type Found, type Miss } from './lib/feed/add';
 import { faviconOf, hostOf } from './lib/feed/face';
+import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
 import { returnOf } from './lib/feed/returns';
 import { vAddFailure, vAddFeedReason, vFeedChoice, vFetchFailure, vStoredArticle, vValidators, type AddFailure, type AddFeedReason, type FetchFailure } from './lib/feed/validators';
 import { rateLimiter } from './rateLimits';
-import { refreshFeedEffect } from './refresh';
+import { refreshFeedEffect, withNewSizes } from './refresh';
 
 /** Pulling down skips a Feed fetched this recently, so repeated pulls can't hammer a site. */
 const PULL_GAP = 2 * 60_000;
@@ -124,7 +125,17 @@ export const newAddress = action({
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
     const feedId = await ctx.runQuery(internal.feeds.owned, { userId, id });
     if (!feedId) return { ok: false, reason: 'not-found' };
-    const found = await Effect.runPromise(findFeedToMove(url, bookOf(ctx, userId, feedId)).pipe(Effect.provide(ServerLayer)));
+    // The Articles the Feed gains have their images sized; those it holds were sized when first stored (FEE-166).
+    const found: Found | Miss = await Effect.runPromise(
+      findFeed(url, bookOf(ctx, userId, feedId)).pipe(
+        Effect.flatMap((result): Effect.Effect<Found | Miss, never, FeedHttp> =>
+          result.ok
+            ? withNewSizes(ctx, feedId, result.outcome.articles).pipe(Effect.map((articles) => ({ ...result, outcome: { ...result.outcome, articles } })))
+            : Effect.succeed(result),
+        ),
+        Effect.provide(ServerLayer),
+      ),
+    );
     if (!found.ok) return found.answer;
     const { feedUrl, outcome } = found;
     return ctx.runMutation(internal.feeds.moveFeed, {

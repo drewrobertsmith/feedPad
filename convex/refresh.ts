@@ -40,7 +40,7 @@ function described(outcome: FetchOutcome): Record<string, string | number> {
  * A fetch's Articles, the ones the Feed doesn't hold yet with their images sized (FEE-166): those it holds were sized
  * when first stored, so their images are never asked about again.
  */
-const withNewSizes = Effect.fnUntraced(function* (ctx: ActionCtx, feedId: Id<'feeds'>, articles: StoredArticle[]): Effect.fn.Return<StoredArticle[], never, FeedHttp> {
+export const withNewSizes = Effect.fnUntraced(function* (ctx: ActionCtx, feedId: Id<'feeds'>, articles: StoredArticle[]): Effect.fn.Return<StoredArticle[], never, FeedHttp> {
   const unheld = new Set(yield* Effect.promise(() => ctx.runQuery(internal.refresh.unheldGuids, { feedId, guids: articles.map((article) => article.guid) })));
   if (unheld.size === 0) return articles;
   const sized = new Map((yield* withImageSizes(articles.filter((article) => unheld.has(article.guid)))).map((article) => [article.guid, article]));

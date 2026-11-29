@@ -197,7 +197,10 @@ export class FeedHttp extends Context.Service<
 
     const attemptHead = Effect.fnUntraced(function* (input: string): Effect.fn.Return<Uint8Array, FetchError | Blip> {
       const { response } = yield* follow(input, HEADER_HEADERS);
-      if (!response.ok) return yield* new Unreachable();
+      if (!response.ok) {
+        yield* Effect.promise(async () => response.body?.cancel());
+        return yield* new Unreachable();
+      }
       return yield* Effect.tryPromise({ try: () => readHeader(response), catch: () => new Blip() });
     });
 

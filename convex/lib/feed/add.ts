@@ -186,9 +186,3 @@ export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, 
   const meta = found.meta ?? (yield* homepageMeta(found.outcome.siteUrl, { host: new URL(found.feedUrl).hostname }));
   return yield* withSizes({ ...found, meta });
 });
-
-/** `findFeed` for New address (FEE-129): the Feed keeps its name, and the Articles it gains have their images sized. */
-export const findFeedToMove = Effect.fn('findFeedToMove')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
-  const found = yield* findFeed(url, book);
-  return found.ok ? yield* withSizes(found) : found;
-});

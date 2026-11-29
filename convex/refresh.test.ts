@@ -809,4 +809,15 @@ describe('images are sized when their Articles are first stored (FEE-166)', () =
       expect.objectContaining({ width: 800, height: 1200 }),
     ]);
   });
+
+  test('New address reads the headers of the Articles the Feed gains only (FEE-129)', async () => {
+    const s = await setup();
+    serve(['g1']);
+    expect(await s.a.action(api.feeds.add, { url: URL_A })).toMatchObject({ ok: true });
+    const feedId = (await s.t.run(async (ctx) => (await ctx.db.query('feeds').first())!))._id;
+    // The same Articles at a new address, and one more.
+    serve(['g2', 'g1']);
+    expect(await s.a.action(api.feeds.newAddress, { id: feedId, url: 'https://a.example.com/new-feed' })).toMatchObject({ ok: true });
+    expect(imageReads()).toEqual(['https://a.example.com/img/g1.png', 'https://a.example.com/img/g2.png']);
+  });
 });

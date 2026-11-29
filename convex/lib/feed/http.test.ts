@@ -1,7 +1,7 @@
 import { Effect, Exit } from 'effect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { FeedHttp, MAX_BYTES, MAX_REDIRECTS, MAX_VALIDATOR, type Validators } from './http';
+import { FeedHttp, MAX_BYTES, MAX_HEADER, MAX_REDIRECTS, MAX_VALIDATOR, type Validators } from './http';
 
 type Fake = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -271,5 +271,54 @@ describe('a network blip is retried inside the fetch limit (FEE-111, T18)', () =
     for (const [, init] of fetch.mock.calls) {
       expect(init.headers).toMatchObject({ 'if-none-match': '"v1"', 'if-modified-since': 'Sat, 21 Nov 2026 12:00:00 GMT' });
     }
+  });
+});
+
+describe("an image's header is read as bytes, never more than 16 KB (FEE-166)", () => {
+  /** A body of `chunks` chunks of 4 KB, counting how many were pulled from it. */
+  function streamed(chunks: number) {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (pulled >= chunks) return controller.close();
+        pulled++;
+        controller.enqueue(new Uint8Array(4096).fill(pulled));
+      },
+    });
+    return { body, pulled: () => pulled };
+  }
+
+  async function head(url: string, fake: Fake) {
+    const fetch = vi.fn(fake);
+    const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs: 1000 });
+    return { exit: await Effect.runPromiseExit(http.head(url)), fetch };
+  }
+
+  test(`a long body stops being read at ${MAX_HEADER} bytes, and only those are kept`, async () => {
+    const { body, pulled } = streamed(1000);
+    const { exit } = await head('https://img.example.com/a.jpg', async () => new Response(body, { status: 200 }));
+    if (!Exit.isSuccess(exit)) throw new Error('expected bytes');
+    expect(exit.value.byteLength).toBe(MAX_HEADER);
+    // Four 4 KB chunks make 16 KB; at most one more is pulled before reading stops.
+    expect(pulled()).toBeLessThanOrEqual(MAX_HEADER / 4096 + 1);
+  });
+
+  test('a short body is kept whole, as bytes', async () => {
+    const { exit } = await head('https://img.example.com/a.png', async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+    expect(exit).toEqual(Exit.succeed(new Uint8Array([1, 2, 3])));
+  });
+
+  test('it asks for the first 16 KB only, and an image', async () => {
+    const { fetch } = await head('https://img.example.com/a.png', async () => new Response(new Uint8Array([1]), { status: 206 }));
+    const headers = fetch.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers.range).toBe(`bytes=0-${MAX_HEADER - 1}`);
+    expect(headers.accept).toMatch(/^image\//);
+  });
+
+  test('it keeps the fetch policy: an unsafe address is never fetched, nor a redirect to one', async () => {
+    expect((await head('https://127.0.0.1/a.png', ok())).fetch).not.toHaveBeenCalled();
+    const { exit, fetch } = await head('https://img.example.com/a.png', async () => redirect('https://10.0.0.1/a.png'));
+    expect(Exit.isFailure(exit)).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

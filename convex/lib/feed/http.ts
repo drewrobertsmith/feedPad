@@ -5,6 +5,8 @@ import { Blocked, InvalidUrl, TooLarge, Timeout, Unreachable, type FetchError } 
 /** The fetch policy (T18). */
 export const MAX_REDIRECTS = 3;
 export const MAX_BYTES = 2 * 1024 * 1024;
+/** An image's header is read only this far: enough for its size, never its picture (FEE-166). */
+export const MAX_HEADER = 16 * 1024;
 const TIMEOUT_MS = 10_000;
 /** An ETag or Last-Modified longer than this isn't kept or sent. */
 export const MAX_VALIDATOR = 256;
@@ -81,6 +83,26 @@ async function readCapped(response: Response): Promise<string | null> {
   return new TextDecoder().decode(bytes);
 }
 
+/** The body's first `MAX_HEADER` bytes, or all of a shorter one; the rest is never read (FEE-166). */
+async function readHeader(response: Response): Promise<Uint8Array> {
+  if (!response.body) return new Uint8Array(0);
+  const reader = response.body.getReader();
+  const out = new Uint8Array(MAX_HEADER);
+  let size = 0;
+  while (size < MAX_HEADER) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const take = Math.min(value.byteLength, MAX_HEADER - size);
+    out.set(value.subarray(0, take), size);
+    size += take;
+  }
+  await reader.cancel();
+  return out.slice(0, size);
+}
+
+/** What asking for an image's header sends: the first `MAX_HEADER` bytes, of an image. */
+const HEADER_HEADERS = { accept: 'image/*', range: `bytes=0-${MAX_HEADER - 1}`, 'user-agent': 'feedSmith/1.0' };
+
 type Fetch = typeof globalThis.fetch;
 
 /**
@@ -114,6 +136,8 @@ export class FeedHttp extends Context.Service<
      * `NotModified`; otherwise the body comes back as text with the Feed's new validators.
      */
     get(url: string, validators?: Validators): Effect.Effect<FetchResult, FetchError>;
+    /** An image's first `MAX_HEADER` bytes, or fewer, under the same policy (FEE-166). */
+    head(url: string): Effect.Effect<Uint8Array, FetchError>;
   }
 >()('feedsmith/feed/FeedHttp') {
   static make(fetch: Fetch, options: { timeoutMs?: number } = {}): FeedHttp['Service'] {
@@ -123,22 +147,16 @@ export class FeedHttp extends Context.Service<
         catch: () => new Blip(),
       });
 
-    const attempt = Effect.fnUntraced(function* (input: string, validators: Validators = {}): Effect.fn.Return<FetchResult, FetchError | Blip> {
-      const etag = cleanValidator(validators.etag);
-      const lastModified = cleanValidator(validators.lastModified);
-      const headers: Record<string, string> = { ...HEADERS };
-      if (etag) headers['if-none-match'] = etag;
-      if (lastModified) headers['if-modified-since'] = lastModified;
+    /**
+     * Asks for `input`, following up to `MAX_REDIRECTS` redirects, each re-checked, and answers the final response,
+     * a 304 included. Busy answers are blips; a refusal is `Blocked`. The body isn't read here.
+     */
+    const follow = Effect.fnUntraced(function* (input: string, headers: Record<string, string>): Effect.fn.Return<{ response: Response; url: URL }, FetchError | Blip> {
       let url = safeUrl(input);
       if (!url) return yield* new InvalidUrl();
       for (let hop = 0; ; hop++) {
         const response = yield* once(url, headers);
-        if (response.status === 304) {
-          // Only meaningful as an answer to our validators.
-          if (!etag && !lastModified) return yield* new Unreachable();
-          return { _tag: 'NotModified' } as const;
-        }
-        if (response.status >= 300 && response.status < 400) {
+        if (response.status >= 300 && response.status < 400 && response.status !== 304) {
           if (hop >= MAX_REDIRECTS) return yield* new Unreachable();
           const next = safeUrl(response.headers.get('location') ?? '', url.href);
           if (!next) return yield* new InvalidUrl();
@@ -150,28 +168,53 @@ export class FeedHttp extends Context.Service<
           return yield* new Blip();
         }
         if (response.status === 401 || response.status === 403) return yield* new Blocked();
-        if (!response.ok) return yield* new Unreachable();
-        const body = yield* Effect.tryPromise({ try: () => readCapped(response), catch: () => new Blip() });
-        if (body === null) return yield* new TooLarge();
-        const result: FetchResult = { _tag: 'Fetched', body, url: url.href };
-        const newEtag = cleanValidator(response.headers.get('etag'));
-        const newLastModified = cleanValidator(response.headers.get('last-modified'));
-        if (newEtag) result.etag = newEtag;
-        if (newLastModified) result.lastModified = newLastModified;
-        return result;
+        return { response, url };
       }
     });
 
+    const attempt = Effect.fnUntraced(function* (input: string, validators: Validators = {}): Effect.fn.Return<FetchResult, FetchError | Blip> {
+      const etag = cleanValidator(validators.etag);
+      const lastModified = cleanValidator(validators.lastModified);
+      const headers: Record<string, string> = { ...HEADERS };
+      if (etag) headers['if-none-match'] = etag;
+      if (lastModified) headers['if-modified-since'] = lastModified;
+      const { response, url } = yield* follow(input, headers);
+      if (response.status === 304) {
+        // Only meaningful as an answer to our validators.
+        if (!etag && !lastModified) return yield* new Unreachable();
+        return { _tag: 'NotModified' } as const;
+      }
+      if (!response.ok) return yield* new Unreachable();
+      const body = yield* Effect.tryPromise({ try: () => readCapped(response), catch: () => new Blip() });
+      if (body === null) return yield* new TooLarge();
+      const result: FetchResult = { _tag: 'Fetched', body, url: url.href };
+      const newEtag = cleanValidator(response.headers.get('etag'));
+      const newLastModified = cleanValidator(response.headers.get('last-modified'));
+      if (newEtag) result.etag = newEtag;
+      if (newLastModified) result.lastModified = newLastModified;
+      return result;
+    });
+
+    const attemptHead = Effect.fnUntraced(function* (input: string): Effect.fn.Return<Uint8Array, FetchError | Blip> {
+      const { response } = yield* follow(input, HEADER_HEADERS);
+      if (!response.ok) return yield* new Unreachable();
+      return yield* Effect.tryPromise({ try: () => readHeader(response), catch: () => new Blip() });
+    });
+
+    /** The policy every request keeps: blips retried, then unreachable, all within the time limit (T18, FEE-111). */
+    const policed = <A>(request: Effect.Effect<A, FetchError | Blip>): Effect.Effect<A, FetchError> =>
+      request.pipe(
+        Effect.retry({ schedule: RETRY, while: (error) => error._tag === 'Blip' }),
+        Effect.catchTag('Blip', () => Effect.fail(new Unreachable())),
+        Effect.timeoutOrElse({
+          duration: options.timeoutMs ?? TIMEOUT_MS,
+          orElse: () => Effect.fail(new Timeout()),
+        }),
+      );
+
     return FeedHttp.of({
-      get: (url, validators) =>
-        attempt(url, validators).pipe(
-          Effect.retry({ schedule: RETRY, while: (error) => error._tag === 'Blip' }),
-          Effect.catchTag('Blip', () => Effect.fail(new Unreachable())),
-          Effect.timeoutOrElse({
-            duration: options.timeoutMs ?? TIMEOUT_MS,
-            orElse: () => Effect.fail(new Timeout()),
-          }),
-        ),
+      get: (url, validators) => policed(attempt(url, validators)),
+      head: (url) => policed(attemptHead(url)),
     });
   }
 

@@ -8,7 +8,7 @@ import { MAX_FEED_NAME } from './lib/feedName';
 import type { Id } from './_generated/dataModel';
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { findFeed, findFeedToAdd, homepageMeta, type AddAnswer, type Book } from './lib/feed/add';
+import { findFeedToAdd, findFeedToMove, homepageMeta, type AddAnswer, type Book } from './lib/feed/add';
 import { faviconOf, hostOf } from './lib/feed/face';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
@@ -124,7 +124,7 @@ export const newAddress = action({
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
     const feedId = await ctx.runQuery(internal.feeds.owned, { userId, id });
     if (!feedId) return { ok: false, reason: 'not-found' };
-    const found = await Effect.runPromise(findFeed(url, bookOf(ctx, userId, feedId)).pipe(Effect.provide(ServerLayer)));
+    const found = await Effect.runPromise(findFeedToMove(url, bookOf(ctx, userId, feedId)).pipe(Effect.provide(ServerLayer)));
     if (!found.ok) return found.answer;
     const { feedUrl, outcome } = found;
     return ctx.runMutation(internal.feeds.moveFeed, {

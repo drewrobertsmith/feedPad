@@ -7,6 +7,7 @@ import type { Id } from './_generated/dataModel';
 import verge from './lib/feed/fixtures/verge.xml?raw';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import twins from './lib/feed/fixtures/page-format-twins.html?raw';
+import { pngHeader } from './lib/feed/fixtures/png';
 import schema from './schema';
 import { GUESSES_PER_HOUR } from './rateLimits';
 
@@ -714,5 +715,33 @@ describe("finding the feed a site doesn't advertise (FEE-162)", () => {
     });
     await t.mutation(internal.feeds.forgetAddFailures, {});
     expect((await failures(t)).map((row) => row.host)).toEqual(['new.example.com']);
+  });
+});
+
+describe("a new Feed's images keep their own shape (FEE-166)", () => {
+  test("its images without a size get one from their header, and the Reading view gets the lead's", async () => {
+    const { a } = await setup();
+    const feed =
+      '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Shapes</title><link>https://shapes.example.com/</link>' +
+      '<item><title>Tall</title><guid>t1</guid><link>https://shapes.example.com/t1</link>' +
+      '<content:encoded><![CDATA[<p>A tall picture.</p><img src="https://shapes.example.com/tall.png"><img src="https://shapes.example.com/huge.png">]]></content:encoded></item></channel></rss>';
+    network.mockImplementation(async (url) => {
+      if (url === 'https://shapes.example.com/tall.png') return new Response(pngHeader(600, 1800));
+      // A header claiming 100 megapixels is no size at all.
+      if (url === 'https://shapes.example.com/huge.png') return new Response(pngHeader(20_000, 5_000));
+      if (url === 'https://shapes.example.com/feed') return new Response(feed);
+      return new Response('nope', { status: 404 });
+    });
+    const added = await a.action(api.feeds.add, { url: 'https://shapes.example.com/feed' });
+    if (!added.ok) throw new Error('expected the Feed to be added');
+    const [row] = await a.query(api.articles.all, {});
+    const article = await a.query(api.articles.get, { id: row.id });
+    // The text's first image is the lead: read once, sized for both.
+    expect(article?.imageSize).toEqual({ width: 600, height: 1800 });
+    expect(article?.blocks.filter((block) => block.type === 'image')).toEqual([
+      { type: 'image', src: 'https://shapes.example.com/tall.png', width: 600, height: 1800 },
+      { type: 'image', src: 'https://shapes.example.com/huge.png' },
+    ]);
+    expect(network.mock.calls.filter(([url]) => url === 'https://shapes.example.com/tall.png')).toHaveLength(1);
   });
 });

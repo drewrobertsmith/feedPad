@@ -9,6 +9,7 @@ import { captureLogs } from '../test/log-lines';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { MAX_INTERVAL, backoff } from './lib/feed/pace';
+import { pngHeader } from './lib/feed/fixtures/png';
 import schema from './schema';
 
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -773,5 +774,39 @@ describe('cleaning up old Articles (P14)', () => {
     const s = await setup();
     const feed = await follow(s, [{ guid: 'months', ago: 90 * DAY }]);
     expect(await s.b.query(api.articles.all, { feedId: feed._id })).toEqual([]);
+  });
+});
+
+describe('images are sized when their Articles are first stored (FEE-166)', () => {
+  /** A feed whose Articles each carry one image in their text: `img/<guid>.png`. */
+  const withImages = (guids: string[]) =>
+    `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Example</title><link>https://a.example.com/</link>${guids
+      .map(
+        (guid, i) =>
+          `<item><title>${guid}</title><guid>${guid}</guid><link>https://a.example.com/${guid}</link><pubDate>${new Date(Date.now() - (i + 1) * HOUR).toUTCString()}</pubDate>` +
+          `<content:encoded><![CDATA[<p>Text.</p><img src="https://a.example.com/img/${guid}.png">]]></content:encoded></item>`,
+      )
+      .join('')}</channel></rss>`;
+  const serve = (guids: string[]) =>
+    network.mockImplementation(async (url) =>
+      url.startsWith('https://a.example.com/img/') ? new Response(pngHeader(800, 1200), { status: 200 }) : new Response(withImages(guids)),
+    );
+  const imageReads = () => network.mock.calls.filter(([url]) => url.startsWith('https://a.example.com/img/')).map(([url]) => url);
+
+  test("a fetch reads the headers of its new Articles' images only, never again for those it already holds", async () => {
+    const s = await setup();
+    serve(['g1']);
+    expect(await s.a.action(api.feeds.add, { url: URL_A })).toMatchObject({ ok: true });
+    const feedId = (await s.t.run(async (ctx) => (await ctx.db.query('feeds').first())!))._id;
+    expect(imageReads()).toEqual(['https://a.example.com/img/g1.png']);
+
+    serve(['g2', 'g1']);
+    await refresh(s, feedId);
+    expect(imageReads()).toEqual(['https://a.example.com/img/g1.png', 'https://a.example.com/img/g2.png']);
+    const bodies = await s.t.run((ctx) => ctx.db.query('articleBodies').collect());
+    expect(bodies.flatMap((body) => body.blocks).filter((block) => block.type === 'image')).toEqual([
+      expect.objectContaining({ width: 800, height: 1200 }),
+      expect.objectContaining({ width: 800, height: 1200 }),
+    ]);
   });
 });

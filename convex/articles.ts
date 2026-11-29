@@ -7,7 +7,7 @@ import { ownFeed, pinnedFeeds } from './feeds';
 import { PINNED } from './lib/pinned';
 import { faviconOf } from './lib/feed/face';
 import { RETENTION } from './lib/feed/record';
-import { type ReadingPage, vBlock, vOmittedKind, vReadingPage } from './lib/feed/validators';
+import { type ReadingPage, vBlock, vImageSize, vOmittedKind, vReadingPage } from './lib/feed/validators';
 
 /** All shows a User's newest Articles, up to this many: the scrolling budget's 300 (FEE-27). */
 const ALL_LIMIT = 300;
@@ -158,6 +158,8 @@ export const get = query({
       link: v.optional(v.string()),
       subtitle: v.optional(v.string()),
       imageUrl: v.optional(v.string()),
+      /** The lead image's size, so it keeps its own shape (FEE-166). */
+      imageSize: v.optional(vImageSize),
       authors: v.optional(v.array(v.string())),
       blocks: v.array(vBlock),
       omitted: v.array(vOmittedKind),
@@ -192,6 +194,7 @@ export const get = query({
       link: article.link,
       subtitle: article.subtitle,
       imageUrl: article.imageUrl,
+      ...(article.imageSize ? { imageSize: article.imageSize } : {}),
       authors: article.authors,
       blocks: body?.blocks ?? [],
       omitted: body?.omitted ?? [],

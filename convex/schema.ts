@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
-import { vAddFailure, vBlock, vExtraction, vFetchFailure, vOmittedKind } from './lib/feed/validators';
+import { vAddFailure, vBlock, vExtraction, vFetchFailure, vImageSize, vOmittedKind } from './lib/feed/validators';
 
 export default defineSchema({
   users: defineTable({
@@ -111,6 +111,8 @@ export default defineSchema({
     publishedAt: v.number(),
     /** The lead image All shows beside it (https). */
     imageUrl: v.optional(v.string()),
+    /** The lead image's size, read from its header; absent when it couldn't be (FEE-166). */
+    imageSize: v.optional(vImageSize),
     /** Who wrote it, by name only; never an email (FEE-41). */
     authors: v.optional(v.array(v.string())),
     /** When the User first opened it (P7). */

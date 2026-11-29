@@ -6,7 +6,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { action, internalAction, internalMutation, query, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
 import { faviconOf, hostOf, siteHost } from './lib/feed/face';
-import { fetchFeed } from './lib/feed/fetch';
+import { fetchFeedEffect } from './lib/feed/fetch';
 import { candidates, hostMatch, isStrong, nameMatch, rank, searchTerms, siteLabel } from './lib/feed/find';
 import { safeUrl } from './lib/feed/http';
 import { Budget, proveSite } from './lib/feed/prove';
@@ -267,7 +267,7 @@ export const rememberDeclared = internalAction({
   args: { url: v.string(), name: v.string(), siteUrl: v.string(), iconUrl: v.optional(v.string()) },
   returns: v.null(),
   handler: async (ctx, { url, name, siteUrl, iconUrl }) => {
-    const outcome = await fetchFeed(url);
+    const outcome = await Effect.runPromise(fetchFeedEffect(url).pipe(Effect.provide(ServerLayer)));
     if (outcome._tag !== 'Fetched') return null;
     const host = siteHost(siteUrl);
     await ctx.runMutation(internal.catalog.remember, { url, name, host, siteUrl, iconUrl, source: 'declared', now: Date.now() });

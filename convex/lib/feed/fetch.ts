@@ -1,16 +1,13 @@
-import { Effect } from 'effect';
+import { Clock, Effect } from 'effect';
 
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
 import { parseFeed } from './parse';
 import { MAX_THUMBNAILS, wantsThumbnail, withVideoThumbnails } from './thumbnails';
-import { ServerLayer } from './server';
 import { articlesToStore } from './store';
 import type { FetchFailure, StoredArticle } from './validators';
 
 export type { FetchFailure };
-
-
 
 /** The one place a fetch's typed failure becomes the reason the app shows (T44). */
 export const REASONS = {
@@ -40,7 +37,7 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
     const http = yield* FeedHttp;
     const response = yield* http.get(url, validators);
     if (response._tag === 'NotModified') return response;
-    const feed = yield* parseFeed(response.body, Date.now()).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
+    const feed = yield* parseFeed(response.body, yield* Clock.currentTimeMillis).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
     if (!feed) return { _tag: 'Page', body: response.body, url: response.url };
     const { etag, lastModified } = response;
     // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).
@@ -72,7 +69,3 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
   ),
 );
 
-/** `fetchFeedEffect` on the live network and logger, for Promise callers. */
-export function fetchFeed(url: string, validators?: Validators): Promise<FetchOutcome> {
-  return Effect.runPromise(fetchFeedEffect(url, validators).pipe(Effect.provide(ServerLayer)));
-}

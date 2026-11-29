@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { thumbHashToApproximateAspectRatio } from 'thumbhash';
 import { expect, test } from 'vitest';
 
-import { ImageDecoderLive } from './decoder-live';
+import { ImageDecoderLive } from './decoderLive';
 import { FeedHttp } from './http';
 import { thumbhashOf } from './thumbhash';
 

@@ -113,6 +113,8 @@ export default defineSchema({
     imageUrl: v.optional(v.string()),
     /** The lead image's size, read from its header; absent when it couldn't be (FEE-166). */
     imageSize: v.optional(vImageSize),
+    /** A blur of the lead image's colours, as a base64 thumbhash, for its row while it loads (FEE-167). */
+    thumbhash: v.optional(v.string()),
     /** Who wrote it, by name only; never an email (FEE-41). */
     authors: v.optional(v.array(v.string())),
     /** When the User first opened it (P7). */

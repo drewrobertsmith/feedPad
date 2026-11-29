@@ -26,6 +26,8 @@ import type * as lib_deleteArticles from "../lib/deleteArticles.js";
 import type * as lib_feed_add from "../lib/feed/add.js";
 import type * as lib_feed_blocks from "../lib/feed/blocks.js";
 import type * as lib_feed_code from "../lib/feed/code.js";
+import type * as lib_feed_decoder from "../lib/feed/decoder.js";
+import type * as lib_feed_decoderLive from "../lib/feed/decoderLive.js";
 import type * as lib_feed_discover from "../lib/feed/discover.js";
 import type * as lib_feed_errors from "../lib/feed/errors.js";
 import type * as lib_feed_extract from "../lib/feed/extract.js";
@@ -46,6 +48,7 @@ import type * as lib_feed_server from "../lib/feed/server.js";
 import type * as lib_feed_sizes from "../lib/feed/sizes.js";
 import type * as lib_feed_store from "../lib/feed/store.js";
 import type * as lib_feed_streamed from "../lib/feed/streamed.js";
+import type * as lib_feed_thumbhash from "../lib/feed/thumbhash.js";
 import type * as lib_feed_thumbnails from "../lib/feed/thumbnails.js";
 import type * as lib_feed_timer from "../lib/feed/timer.js";
 import type * as lib_feed_typed from "../lib/feed/typed.js";
@@ -58,6 +61,8 @@ import type * as lib_signUp from "../lib/signUp.js";
 import type * as migrations from "../migrations.js";
 import type * as rateLimits from "../rateLimits.js";
 import type * as refresh from "../refresh.js";
+import type * as thumbhashStore from "../thumbhashStore.js";
+import type * as thumbhashes from "../thumbhashes.js";
 import type * as users from "../users.js";
 
 import type {
@@ -85,6 +90,8 @@ declare const fullApi: ApiFromModules<{
   "lib/feed/add": typeof lib_feed_add;
   "lib/feed/blocks": typeof lib_feed_blocks;
   "lib/feed/code": typeof lib_feed_code;
+  "lib/feed/decoder": typeof lib_feed_decoder;
+  "lib/feed/decoderLive": typeof lib_feed_decoderLive;
   "lib/feed/discover": typeof lib_feed_discover;
   "lib/feed/errors": typeof lib_feed_errors;
   "lib/feed/extract": typeof lib_feed_extract;
@@ -105,6 +112,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feed/sizes": typeof lib_feed_sizes;
   "lib/feed/store": typeof lib_feed_store;
   "lib/feed/streamed": typeof lib_feed_streamed;
+  "lib/feed/thumbhash": typeof lib_feed_thumbhash;
   "lib/feed/thumbnails": typeof lib_feed_thumbnails;
   "lib/feed/timer": typeof lib_feed_timer;
   "lib/feed/typed": typeof lib_feed_typed;
@@ -117,6 +125,8 @@ declare const fullApi: ApiFromModules<{
   migrations: typeof migrations;
   rateLimits: typeof rateLimits;
   refresh: typeof refresh;
+  thumbhashStore: typeof thumbhashStore;
+  thumbhashes: typeof thumbhashes;
   users: typeof users;
 }>;
 

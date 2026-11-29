@@ -1,3 +1,5 @@
+'use node';
+
 import { Effect, Layer } from 'effect';
 import sharp from 'sharp';
 

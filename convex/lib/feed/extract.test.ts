@@ -124,6 +124,16 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
   /** A streamed page: the body as given, then the browser's swap instructions, as text the page would run. */
   const page = (body: string, swaps: [string, string][]) =>
     `<html><body><main>${body}</main>${swaps.map(([b, s]) => `<script>$RC("${b}","${s}")</script>`).join('')}</body></html>`;
+  /**
+   * The CPU time `work` takes, in ms. Unlike the wall clock, it doesn't stretch while the Mac runs other work, such
+   * as the rest of the test gate's workers, so a time bound fails only when the work itself grows (FEE-158).
+   */
+  const cpuMs = (work: () => void) => {
+    const start = process.cpuUsage();
+    work();
+    const { user, system } = process.cpuUsage(start);
+    return (user + system) / 1000;
+  };
   const textOf = (html: string) => {
     const result = extractFromPage(html, URL);
     return result._tag === 'Extracted' ? flatten(result.blocks) : '';
@@ -200,9 +210,7 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     expect(html.length).toBeGreaterThan(1_500_000);
     const { document } = parseHTML(html);
     // Timed alone: parsing and Readability cost every page the same, streamed or not.
-    const start = performance.now();
-    expect(revealStreamed(document)).toBe(true);
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMs(() => expect(revealStreamed(document)).toBe(true))).toBeLessThan(500);
     expect(document.querySelectorAll('div[hidden]').length).toBe(0);
   });
 
@@ -210,9 +218,9 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     const deep = (n: number) => `${'<div>'.repeat(100)}<template id="B:${n + 1}"></template>${'</div>'.repeat(100)}`;
     const segments = Array.from({ length: 500 }, (_, n) => `<div hidden id="S:${n}">${deep(n)}</div>`).join('');
     const swaps = Array.from({ length: 500 }, (_, n): [string, string] => [`B:${n}`, `S:${n}`]);
-    const start = performance.now();
-    expect(() => extractFromPage(page(`<template id="B:0"></template>${segments}`, swaps), URL)).not.toThrow();
-    expect(performance.now() - start).toBeLessThan(1000);
+    const html = page(`<template id="B:0"></template>${segments}`, swaps);
+    // About a tenth of a second of work; unbounded, the parse would cost the square of the depth (FEE-57).
+    expect(cpuMs(() => expect(() => extractFromPage(html, URL)).not.toThrow())).toBeLessThan(1000);
   });
 });
 

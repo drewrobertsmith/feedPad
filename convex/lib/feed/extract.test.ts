@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { Block } from './blocks';
 import { extractFromPage } from './extract';
 import { revealStreamed } from './streamed';
+import { cpuMs } from '../../../test/cpu-time';
 import article from './fixtures/page-article.html?raw';
 import index from './fixtures/page-index.html?raw';
 import paywall from './fixtures/page-paywall.html?raw';
@@ -105,17 +106,13 @@ describe('the paywall check reads JSON-LD through Effect Schema (FEE-112, Q6)', 
 
   test('JSON-LD nested 100,000 deep is read normally, quickly, and never throws (Q8)', () => {
     const page = declaring('['.repeat(100_000) + '{"isAccessibleForFree":false}' + ']'.repeat(100_000));
-    const start = performance.now();
-    expect(extractFromPage(page, URL)._tag).toBe('Extracted');
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMs(() => expect(extractFromPage(page, URL)._tag).toBe('Extracted'))).toBeLessThan(500);
   });
 });
 
 test('a page nested 50,000 deep is read in well under a second, never at the parser\'s quadratic cost (FEE-57)', () => {
   const page = `<html><body>${'<div>'.repeat(50_000)}deep${'</div>'.repeat(50_000)}</body></html>`;
-  const start = performance.now();
-  expect(() => extractFromPage(page, URL)).not.toThrow();
-  expect(performance.now() - start).toBeLessThan(500);
+  expect(cpuMs(() => expect(() => extractFromPage(page, URL)).not.toThrow())).toBeLessThan(500);
 });
 
 describe("a page streamed by React's server rendering is read in full (FEE-145)", () => {
@@ -200,9 +197,7 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     expect(html.length).toBeGreaterThan(1_500_000);
     const { document } = parseHTML(html);
     // Timed alone: parsing and Readability cost every page the same, streamed or not.
-    const start = performance.now();
-    expect(revealStreamed(document)).toBe(true);
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMs(() => expect(revealStreamed(document)).toBe(true))).toBeLessThan(500);
     expect(document.querySelectorAll('div[hidden]').length).toBe(0);
   });
 
@@ -210,9 +205,9 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     const deep = (n: number) => `${'<div>'.repeat(100)}<template id="B:${n + 1}"></template>${'</div>'.repeat(100)}`;
     const segments = Array.from({ length: 500 }, (_, n) => `<div hidden id="S:${n}">${deep(n)}</div>`).join('');
     const swaps = Array.from({ length: 500 }, (_, n): [string, string] => [`B:${n}`, `S:${n}`]);
-    const start = performance.now();
-    expect(() => extractFromPage(page(`<template id="B:0"></template>${segments}`, swaps), URL)).not.toThrow();
-    expect(performance.now() - start).toBeLessThan(1000);
+    const html = page(`<template id="B:0"></template>${segments}`, swaps);
+    // About a tenth of a second of work; unbounded, the parse would cost the square of the depth (FEE-57).
+    expect(cpuMs(() => expect(() => extractFromPage(html, URL)).not.toThrow())).toBeLessThan(1000);
   });
 });
 

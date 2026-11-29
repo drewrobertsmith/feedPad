@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { type Block, htmlToBlocks, MAX_ENTRIES, MAX_SIZE, MAX_SPANS } from './blocks';
+import { cpuMs } from '../../../test/cpu-time';
 
 const BASE = 'https://example.com/posts/1';
 
@@ -125,8 +126,6 @@ describe('hostile code stays within the caps (FEE-149, Q8)', () => {
 
   test('code nested 10,000 deep is read quickly and never throws', () => {
     const html = `<pre>${'<span class="token keyword">'.repeat(10_000)}deep${'</span>'.repeat(10_000)}</pre>`;
-    const start = performance.now();
-    expect(() => htmlToBlocks(html, BASE)).not.toThrow();
-    expect(performance.now() - start).toBeLessThan(500);
+    expect(cpuMs(() => expect(() => htmlToBlocks(html, BASE)).not.toThrow())).toBeLessThan(500);
   });
 });

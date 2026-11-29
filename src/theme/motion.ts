@@ -10,6 +10,13 @@ export const motion = {
    */
   chipSelect: { duration: 150, easing: [0.2, 0, 0, 1] },
   /**
+   * The chip row reorders (FEE-157): a Return arriving or ending. Every chip glides to its new place together over
+   * `duration` on Material's emphasized curve, the chip that travels furthest riding on top, raised, so you can follow
+   * it and two chips never share a place unseen. A Return arriving holds that lift `settle` longer once it lands, then
+   * sets down: the row's one beat of emphasis, since it marks the rare thing the chip row exists for.
+   */
+  chipMove: { duration: 300, easing: [0.2, 0, 0, 1], settle: 600 },
+  /**
    * Choosing another chip (FEE-116) moves the list on Material's shared axis X: the old chip's rows slide
    * `distance` away from the new chip's side and fade out over `out`, accelerating away, and only then do the
    * new chip's rows slide in from that side and fade up over `in`, settling. The header stays still.

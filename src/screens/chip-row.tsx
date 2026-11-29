@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Animated, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
-import Reanimated, { cubicBezier } from 'react-native-reanimated';
+import Reanimated, { cubicBezier, Easing, LinearTransition } from 'react-native-reanimated';
 
 import { AppSymbol } from '@/components/app-symbol';
 import { DepthPressable } from '@/components/depth-pressable';
@@ -10,7 +10,9 @@ import { NativeMenu } from '@/components/native-menu';
 import { useStartState } from '@/navigation/start-state';
 import { useEnvironment, useMinuteClock, useSizeScale } from '@/environment';
 import type { FeedChip } from '@/feeds/feeds-data';
+import { useChipMoves } from '@/screens/chip-moves';
 import { chipLabel, chipSettle, chipTone, fadeRanges, notUpdating, revealOffset, transparent, type ChipTone } from '@/screens/chip-row-layout';
+import { motion } from '@/theme/motion';
 import { typeScale } from '@/theme/type';
 import { SHADOW_REACH } from '@/theme/depth';
 import { spacing } from '@/theme/spacing';
@@ -37,6 +39,7 @@ function Chip({
   onLongPress,
   remove,
   notUpdating: failing = false,
+  lifted = false,
 }: {
   accessibleName: string;
   selected: boolean;
@@ -47,6 +50,8 @@ function Chip({
   remove?: { label: string; onRemove: () => void };
   /** Its Feed has failed every try for a day (FEE-126): a badge on its corner, and its name says so. */
   notUpdating?: boolean;
+  /** It's riding on top while the row reorders (FEE-157): raised, as a chip picked up. */
+  lifted?: boolean;
 }) {
   const settle = useChipSettle();
   // A badged chip makes room on its right, so its name never runs under the badge's notch, at any size.
@@ -54,7 +59,7 @@ function Chip({
   return (
     <View onLayout={onLayout}>
       <DepthPressable
-        level={selected ? 'raised' : 'soft'}
+        level={selected || lifted ? 'raised' : 'soft'}
         settle={settle}
         role="tab"
         aria-label={failing ? `${accessibleName}, not updating` : accessibleName}
@@ -186,6 +191,10 @@ export function ChipRow({
     Animated.event([{ nativeEvent: { contentOffset: { x: scroll } } }], { useNativeDriver: true }),
   );
   const fades = fadeRanges(row.width, row.content, FADE);
+  // The row reorders when a Return arrives or ends (FEE-157): chips glide to their places, the furthest-travelling on top.
+  const lifted = useChipMoves(chips, reduceMotion);
+  const { duration, easing } = motion.chipMove;
+  const move = reduceMotion ? undefined : LinearTransition.duration(duration).easing(Easing.bezier(...easing));
   /** The choice last brought into view; undefined until the row has laid out once. */
   const revealed = useRef<string | null | undefined>(undefined);
 
@@ -236,19 +245,22 @@ export function ChipRow({
         {/* Every chip stays mounted: a chosen one is measured to scroll into view, and a person's Feeds are tens of small pills. */}
         {/* react-doctor-disable-next-line react-doctor/rn-no-scrollview-mapped-list */}
         {chips.map((chip) => (
-          <Chip
-            key={chip.id}
-            accessibleName={chip.title}
-            selected={selected === chip.id}
-            onPress={() => onSelect(chip.id)}
-            onLayout={(event) => place(event, chip.id)}
-            onLongPress={() => openMenu(chip.id)}
-            remove={{ label: `Remove ${chip.title}`, onRemove: () => onRemove(chip) }}
-            notUpdating={notUpdating(chip, now)}
-          >
-            <FeedIcon key={chip.faviconUrl} url={chip.faviconUrl} title={chip.title} size={ICON} fallback="none" />
-            <ChipLabel label={chipLabel(chip.title)} tone={chipTone({ selected: selected === chip.id })} />
-          </Chip>
+          <Reanimated.View key={chip.id} testID={`chip-slot-${chip.id}`} layout={move} style={{ zIndex: lifted.has(chip.id) ? 1 : 0 }}>
+            <Chip
+              lifted={lifted.has(chip.id)}
+              // A Return is told in the chip's name too, so the lit look isn't only visual (FEE-157).
+              accessibleName={chip.returned ? `${chip.title}, new post` : chip.title}
+              selected={selected === chip.id}
+              onPress={() => onSelect(chip.id)}
+              onLayout={(event) => place(event, chip.id)}
+              onLongPress={() => openMenu(chip.id)}
+              remove={{ label: `Remove ${chip.title}`, onRemove: () => onRemove(chip) }}
+              notUpdating={notUpdating(chip, now)}
+            >
+              <FeedIcon key={chip.faviconUrl} url={chip.faviconUrl} title={chip.title} size={ICON} fallback="none" />
+              <ChipLabel label={chipLabel(chip.title)} tone={chipTone({ selected: selected === chip.id, lit: chip.returned })} />
+            </Chip>
+          </Reanimated.View>
         ))}
         {menu && menuChip ? (
           // The menu's anchor: an empty box over the chip, scrolling with it, that never takes a touch. The chips

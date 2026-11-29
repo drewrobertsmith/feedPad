@@ -41,11 +41,14 @@ export function revealOffset(
 export { transparent } from '@/theme/tokens';
 
 /** The theme colour a chip's label takes (D5). */
-export type ChipTone = 'accent' | 'textMuted';
+export type ChipTone = 'accent' | 'text' | 'textMuted';
 
-/** Chosen is Gold (D5); every other chip is muted, so the row never competes with the Articles. */
-export function chipTone({ selected }: { selected: boolean }): ChipTone {
-  return selected ? 'accent' : 'textMuted';
+/**
+ * Chosen is Gold (D5) and beats lit; a Feed with a Return shows at full strength (FEE-157); every other chip is
+ * muted, so the row never competes with the Articles.
+ */
+export function chipTone({ selected, lit = false }: { selected: boolean; lit?: boolean }): ChipTone {
+  return selected ? 'accent' : lit ? 'text' : 'textMuted';
 }
 
 /** How a chip changes state (FEE-117): its face and label ease over a short, standard curve, or at once (Q17). */

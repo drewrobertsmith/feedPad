@@ -91,12 +91,18 @@ type Miss = { ok: false; answer: Exclude<AddResult, { ok: true }>; failure?: { h
 /** Failure rows are kept this long, then forgotten by the daily cleanup (FEE-162). */
 const FAILURE_RETENTION = 90 * 24 * 60 * 60 * 1000;
 
+/** Guessing stops starting new guesses once it has taken this long (FEE-162). */
+const GUESS_DEADLINE = 20_000;
+
 /**
  * The first guessed address for the page at `pageUrl` that's a working feed (FEE-162), or null. Each guess keeps the
- * fetch policy (T18); one that times out ends the guessing, since the site would likely keep doing it.
+ * fetch policy (T18); one that times out ends the guessing, since the site would likely keep doing it, and no guess
+ * starts after `GUESS_DEADLINE`, so a slow site can't hold an add for ten whole fetches.
  */
 async function guessFeed(pageUrl: string): Promise<{ url: string; outcome: Extract<FetchOutcome, { _tag: 'Fetched' }> } | null> {
+  const started = Date.now();
   for (const url of commonFeedUrls(pageUrl)) {
+    if (Date.now() - started >= GUESS_DEADLINE) return null;
     const outcome = await fetchFeed(url);
     if (outcome._tag === 'Fetched') return { url, outcome };
     if (outcome._tag === 'Failed' && outcome.reason === 'timeout') return null;

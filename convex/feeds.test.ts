@@ -592,6 +592,23 @@ describe("finding the feed a site doesn't advertise (FEE-162)", () => {
       expect(fetched()).toEqual(['https://slow.example.com/', 'https://slow.example.com/feed']);
     });
 
+    test('guessing stops once it has taken 20 seconds, whatever each guess takes', async () => {
+      const { a } = await setup();
+      // Each guess answers a 404 eight seconds later, by the clock the server reads.
+      let now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      route({ 'https://slowish.example.com/': () => page() });
+      const answer = network.getMockImplementation()!;
+      network.mockImplementation(async (url) => {
+        if (url !== 'https://slowish.example.com/') now += 8_000;
+        return answer(url);
+      });
+      expect(await a.action(api.feeds.add, { url: 'slowish.example.com' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      clock.mockRestore();
+      // The page, then guesses until 20 seconds have passed: three of them.
+      expect(fetched()).toHaveLength(4);
+    });
+
     test('a failure is recorded by host alone: no path, no query, no User', async () => {
       const { t, a } = await setup();
       route({ 'https://shop.example.com/private/page?key=SECRET': () => page() });

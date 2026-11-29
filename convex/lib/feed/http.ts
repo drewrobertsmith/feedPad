@@ -176,5 +176,6 @@ export class FeedHttp extends Context.Service<
   }
 
   /** The live network: the runtime's `fetch`. */
+  // eslint-disable-next-line no-restricted-globals -- the one place the server calls the runtime's fetch (T44).
   static readonly layer = Layer.sync(FeedHttp, () => FeedHttp.make((input, init) => fetch(input, init)));
 }

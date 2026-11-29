@@ -297,6 +297,7 @@ export const RETURN_WORLDS = [
   { id: 'return-chosen', label: 'A Return, its chip chosen', spec: { colorScheme: 'dark', feeds: 'some', returned: ['f3'], feed: 'f3' } },
   { id: 'returns-several', label: 'Several Returns', spec: { colorScheme: 'dark', feeds: 'some', chips: 'many', returned: ['f6', 'f3'] } },
   { id: 'return-largest-font', label: 'A Return, largest font size', spec: { colorScheme: 'dark', feeds: 'some', returned: ['f3'], fontScale: 2 } },
+  { id: 'return-remove-animations', label: 'A Return, Remove animations', spec: { colorScheme: 'dark', feeds: 'some', returned: ['f3'], reduceMotion: true } },
 ] as const satisfies readonly CatalogWorld[];
 
 export type ReturnWorldId = (typeof RETURN_WORLDS)[number]['id'];

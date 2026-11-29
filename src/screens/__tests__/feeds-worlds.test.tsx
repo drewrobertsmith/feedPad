@@ -1022,6 +1022,7 @@ describe('a Return lights its chip (FEE-157)', () => {
       theme: 'dark',
     },
     'return-largest-font': { chips: DF_BACK, lit: ['Daring Fireball'], chosen: 'All', theme: 'dark' },
+    'return-remove-animations': { chips: DF_BACK, lit: ['Daring Fireball'], chosen: 'All', theme: 'dark' },
   };
   /** A chip's label, by the Feed's name as it shows (its name may say more: ", new post"). */
   const label = (name: string) => within(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).getByText(name);

@@ -6,8 +6,8 @@ import { chipDirection } from '@/components/chip-direction';
 import type { ArticleRow } from '@/feeds/feeds-data';
 import { motion } from '@/theme/motion';
 
-/** The rows the list shows, and the chip they belong to: its id ('' for All) and its place in the row. */
-export type ShownRows = { articles: ArticleRow[]; index: number; chip: string };
+/** The rows the list shows, and the chip they belong to: its Feed's id (null for All) and its place in the row. */
+export type ShownRows = { articles: ArticleRow[]; index: number; chip: string | null };
 /** Where the list's rows are on their way between chips: across, and how faded. */
 export type ChipSlide = { shift: SharedValue<number>; fade: SharedValue<number> };
 

@@ -7,7 +7,7 @@ import { motion } from '@/theme/motion';
 // The Feeds tests replace the chip switch (test/jest-setup.js); here it's the real one.
 const { useChipSwitch } = jest.requireActual<typeof import('@/components/chip-switch')>('@/components/chip-switch');
 
-const all = { articles: FIXTURE_ROWS, index: 0, chip: '' };
+const all = { articles: FIXTURE_ROWS, index: 0, chip: null };
 const verge = { articles: FIXTURE_ROWS.filter((row) => row.feedId === 'f1'), index: 1, chip: 'f1' };
 const { out } = motion.chipSwitch;
 
@@ -31,7 +31,7 @@ describe('which rows the list shows while switching chips (FEE-116)', () => {
 
   test('new rows for the same chip show at once: nothing leaves', async () => {
     const { result, rerender } = await render();
-    const refreshed = { articles: FIXTURE_ROWS.slice(1), index: 0, chip: '' };
+    const refreshed = { articles: FIXTURE_ROWS.slice(1), index: 0, chip: null };
     await rerender({ shown: refreshed });
     expect(result.current.shown).toBe(refreshed);
   });

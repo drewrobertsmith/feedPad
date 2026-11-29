@@ -7,8 +7,8 @@ import { motion } from '@/theme/motion';
 // The Feeds tests replace the chip switch (test/jest-setup.js); here it's the real one.
 const { useChipSwitch } = jest.requireActual<typeof import('@/components/chip-switch')>('@/components/chip-switch');
 
-const all = { articles: FIXTURE_ROWS, index: 0 };
-const verge = { articles: FIXTURE_ROWS.filter((row) => row.feedId === 'f1'), index: 1 };
+const all = { articles: FIXTURE_ROWS, index: 0, chip: '' };
+const verge = { articles: FIXTURE_ROWS.filter((row) => row.feedId === 'f1'), index: 1, chip: 'f1' };
 const { out } = motion.chipSwitch;
 
 beforeEach(() => jest.useFakeTimers());
@@ -31,9 +31,18 @@ describe('which rows the list shows while switching chips (FEE-116)', () => {
 
   test('new rows for the same chip show at once: nothing leaves', async () => {
     const { result, rerender } = await render();
-    const refreshed = { articles: FIXTURE_ROWS.slice(1), index: 0 };
+    const refreshed = { articles: FIXTURE_ROWS.slice(1), index: 0, chip: '' };
     await rerender({ shown: refreshed });
     expect(result.current.shown).toBe(refreshed);
+  });
+
+  test('the same chip at a new place in the row (an arrival, FEE-154) shows its rows at once: nothing slides', async () => {
+    const { result, rerender } = await render();
+    await rerender({ shown: verge });
+    await act(async () => jest.advanceTimersByTime(out + 50));
+    const moved = { ...verge, index: 3 };
+    await rerender({ shown: moved });
+    expect(result.current.shown).toBe(moved);
   });
 
   test('with Remove animations on, the new chip’s rows show at once (Q17)', async () => {
@@ -44,7 +53,7 @@ describe('which rows the list shows while switching chips (FEE-116)', () => {
 
   test('a chip that’s gone (a removed Feed) swaps at once, with no direction to move in', async () => {
     const { result, rerender } = await render();
-    const gone = { articles: [], index: -1 };
+    const gone = { articles: [], index: -1, chip: 'f9' };
     await rerender({ shown: gone });
     expect(result.current.shown).toBe(gone);
   });
@@ -52,7 +61,7 @@ describe('which rows the list shows while switching chips (FEE-116)', () => {
   test('choosing again while the old rows leave lands on the latest chip', async () => {
     const { result, rerender } = await render();
     await rerender({ shown: verge });
-    const calm = { articles: FIXTURE_ROWS.filter((row) => row.feedId !== 'f1'), index: 2 };
+    const calm = { articles: FIXTURE_ROWS.filter((row) => row.feedId !== 'f1'), index: 2, chip: 'f2' };
     await rerender({ shown: calm });
     await act(async () => jest.advanceTimersByTime(out + 50));
     expect(result.current.shown).toBe(calm);

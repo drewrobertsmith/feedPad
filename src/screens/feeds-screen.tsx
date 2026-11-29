@@ -142,7 +142,7 @@ export function FeedsScreen({
   // What the list shows: the last ready rows while a newly chosen Feed's load (FEE-42).
   const { colorScheme, reduceMotion } = useEnvironment();
   // The rows on screen: the old chip's stay while they leave, so everything below reads what's shown (FEE-116).
-  const { shown, slide } = useChipSwitch(useShownRows(all, chipIndex), reduceMotion);
+  const { shown, slide } = useChipSwitch(useShownRows(all, chipIndex, selection ?? ''), reduceMotion);
   // All mixes Feeds, so its rows name theirs; one Feed's chip already names it (P20).
   const rowsNameFeeds = order[shown.index] === '';
   // Scrolled down, new Articles wait above you, and the list holds your place (FEE-102); at the top they're in view.

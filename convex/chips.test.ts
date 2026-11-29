@@ -39,6 +39,16 @@ async function setup(feeds: { title: string; ago: number }[]) {
 }
 
 const titles = async (s: Awaited<ReturnType<typeof setup>>) => (await s.a.query(api.feeds.chips, {})).map((c) => c.title);
+/** User A's Pinned Feeds in Pin order, from the Pin index: chips no longer show it (FEE-153). */
+const pinTitles = async (s: Awaited<ReturnType<typeof setup>>) =>
+  s.t.run(async (ctx) => {
+    const user = (await ctx.db.query('users').first())!._id;
+    const pins = await ctx.db
+      .query('feeds')
+      .withIndex('by_user_pin', (q) => q.eq('userId', user).gte('pinOrder', 0))
+      .take(10);
+    return pins.map((feed) => feed.title);
+  });
 
 describe('chip order (P9)', () => {
   test('without Pins, Feeds come by their newest Article', async () => {
@@ -50,20 +60,18 @@ describe('chip order (P9)', () => {
     expect(await titles(s)).toEqual(['New', 'Middle', 'Old']);
   });
 
-  test('Pinned Feeds come first, in the order they were Pinned, then the rest by newest', async () => {
+  test('a Feed with a leftover Pin value sorts by its newest Article like the rest (D40, FEE-153)', async () => {
     const s = await setup([
       { title: 'Old', ago: 30 * HOUR },
       { title: 'New', ago: HOUR },
-      { title: 'Middle', ago: 5 * HOUR },
       { title: 'Quiet', ago: 100 * HOUR },
     ]);
-    const [old, , , quiet] = s.feedIds;
-    expect(await s.a.mutation(api.feeds.setPinned, { id: quiet, pinned: true })).toEqual({ ok: true });
-    expect(await s.a.mutation(api.feeds.setPinned, { id: old, pinned: true })).toEqual({ ok: true });
-    expect(await titles(s)).toEqual(['Quiet', 'Old', 'New', 'Middle']);
-    const chips = await s.a.query(api.feeds.chips, {});
-    expect(chips.map((c) => c.pinned)).toEqual([true, true, false, false]);
-    expect(chips[0]).toMatchObject({ faviconUrl: 'https://f3.example.com/favicon.ico' });
+    const [old, , quiet] = s.feedIds;
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(quiet, { pinOrder: 1 });
+      await ctx.db.patch(old, { pinOrder: 2 });
+    });
+    expect(await titles(s)).toEqual(['New', 'Old', 'Quiet']);
   });
 
   test('unpinning puts a Feed back among the rest', async () => {
@@ -91,7 +99,7 @@ describe('chip order (P9)', () => {
     await s.a.mutation(api.feeds.setPinned, { id: s.feedIds[1], pinned: true });
     await s.a.mutation(api.feeds.setPinned, { id: s.feedIds[0], pinned: true });
     await s.a.mutation(api.feeds.setPinned, { id: s.feedIds[1], pinned: true });
-    expect(await titles(s)).toEqual(['B', 'A']);
+    expect(await pinTitles(s)).toEqual(['B', 'A']);
   });
 });
 
@@ -112,10 +120,10 @@ describe('Undo for Pin and Unpin (FEE-46, Q35)', () => {
     await pinAll(s, [c, a, b]);
     const result = await s.a.mutation(api.feeds.setPinned, { id: a, pinned: false });
     expect(result).toEqual({ ok: true, place: 1 });
-    expect((await titles(s)).slice(0, 2)).toEqual(['C', 'B']);
+    expect(await pinTitles(s)).toEqual(['C', 'B']);
 
     expect(await s.a.mutation(api.feeds.restorePin, { id: a, place: 1 })).toEqual({ ok: true });
-    expect((await titles(s)).slice(0, 3)).toEqual(['C', 'A', 'B']);
+    expect(await pinTitles(s)).toEqual(['C', 'A', 'B']);
   });
 
   test('Undo still works after the Pins were reordered meanwhile, as near its place as it can', async () => {
@@ -125,7 +133,7 @@ describe('Undo for Pin and Unpin (FEE-46, Q35)', () => {
     await s.a.mutation(api.feeds.setPinned, { id: a, pinned: false });
     await s.a.mutation(api.feeds.orderPins, { ids: [c, b] });
     await s.a.mutation(api.feeds.restorePin, { id: a, place: 0 });
-    expect((await titles(s)).slice(0, 3)).toEqual(['A', 'C', 'B']);
+    expect(await pinTitles(s)).toEqual(['A', 'C', 'B']);
   });
 
   test('Undo is refused when three other Feeds were Pinned meanwhile', async () => {
@@ -135,7 +143,7 @@ describe('Undo for Pin and Unpin (FEE-46, Q35)', () => {
     await s.a.mutation(api.feeds.setPinned, { id: a, pinned: false });
     await s.a.mutation(api.feeds.setPinned, { id: d, pinned: true });
     expect(await s.a.mutation(api.feeds.restorePin, { id: a, place: 0 })).toEqual({ ok: false, reason: 'pins-full' });
-    expect((await titles(s)).slice(0, 3)).toEqual(['B', 'C', 'D']);
+    expect(await pinTitles(s)).toEqual(['B', 'C', 'D']);
   });
 
   test('no place, or a place that is no place, puts it last; a Feed already Pinned stays where it is', async () => {
@@ -144,11 +152,11 @@ describe('Undo for Pin and Unpin (FEE-46, Q35)', () => {
     await pinAll(s, [b, c]);
     for (const place of [Number.NaN, Number.POSITIVE_INFINITY, -3, 1.5, 99, undefined]) {
       await s.a.mutation(api.feeds.restorePin, { id: a, place });
-      expect((await titles(s)).slice(0, 3)).toEqual(['B', 'C', 'A']);
+      expect(await pinTitles(s)).toEqual(['B', 'C', 'A']);
       await s.a.mutation(api.feeds.setPinned, { id: a, pinned: false });
     }
     await s.a.mutation(api.feeds.restorePin, { id: b, place: 1 });
-    expect((await titles(s)).slice(0, 2)).toEqual(['B', 'C']);
+    expect(await pinTitles(s)).toEqual(['B', 'C']);
   });
 
   test("only the User's own Feed, and never signed out (Q10)", async () => {
@@ -263,7 +271,7 @@ describe('more Feeds than the row shows (P9)', () => {
     // The last three by URL order are Pinned: they sort after the first 200.
     for (const id of ids.slice(-3)) expect(await s.a.mutation(api.feeds.setPinned, { id, pinned: true })).toEqual({ ok: true });
     expect(await s.a.mutation(api.feeds.setPinned, { id: ids[0], pinned: true })).toEqual({ ok: false, reason: 'pins-full' });
-    expect((await s.a.query(api.feeds.chips, {})).slice(0, 3).map((c) => c.title)).toEqual(['F207', 'F208', 'F209']);
+    expect(await pinTitles(s)).toEqual(['F207', 'F208', 'F209']);
   });
 });
 
@@ -324,5 +332,33 @@ describe('a Feed that stops updating (FEE-126, Q7)', () => {
     const s = await setup([{ title: 'The Verge', ago: HOUR }]);
     await s.t.mutation(internal.refresh.recordFailure, { feedId: s.feedIds[0], now: NOW, reason: 'timeout' });
     expect(await s.b.query(api.feeds.chips, {})).toEqual([]);
+  });
+});
+
+describe('stale Pin values are cleared (FEE-153 migration)', () => {
+  test("every Feed's leftover Pin value goes, every User's, across batches; nothing else changes", async () => {
+    vi.useFakeTimers();
+    const s = await setup([
+      { title: 'A', ago: HOUR },
+      { title: 'B', ago: 2 * HOUR },
+    ]);
+    await s.t.run(async (ctx) => {
+      const b = (await ctx.db.query('users').order('desc').first())!._id;
+      await ctx.db.insert('feeds', { userId: b, url: 'https://b.example.com/feed', title: 'Theirs', pinOrder: 1 });
+      for (let i = 0; i < 150; i++)
+        await ctx.db.insert('feeds', { userId: b, url: `https://m${i}.example.com/feed`, title: `M${i}`, pinOrder: i + 2 });
+      await ctx.db.patch(s.feedIds[1], { pinOrder: 1 });
+    });
+    const unpinned = await s.t.run((ctx) => ctx.db.get(s.feedIds[0]));
+
+    await s.t.mutation(internal.migrations.clearPins, {});
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
+
+    const feeds = await s.t.run((ctx) => ctx.db.query('feeds').take(500));
+    expect(feeds).toHaveLength(153);
+    expect(feeds.filter((feed) => feed.pinOrder !== undefined)).toEqual([]);
+    expect(await s.t.run((ctx) => ctx.db.get(s.feedIds[0]))).toEqual(unpinned);
+    expect(await s.t.run((ctx) => ctx.db.get(s.feedIds[1]))).toMatchObject({ title: 'B', url: 'https://f1.example.com/feed' });
   });
 });

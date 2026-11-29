@@ -10,7 +10,7 @@ async function get(url: string, fake: Fake, timeoutMs = 1000, validators?: Valid
   const fetch = vi.fn(fake);
   const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs });
   const exit = await Effect.runPromiseExit(http.get(url, validators));
-  return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|Timeout|TooLarge)/)?.[1] : 'ok' };
+  return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
 }
 
 const ok = (body = '<rss/>', headers: Record<string, string> = {}) => async () => new Response(body, { status: 200, headers });
@@ -203,9 +203,17 @@ describe('a network blip is retried inside the fetch limit (FEE-111, T18)', () =
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  test.each([400, 401, 403, 404, 410, 500])('a %i is never retried', async (code) => {
+  test.each([
+    [400, 'Unreachable'],
+    // A refusal, told apart so the failure table can say so (FEE-162).
+    [401, 'Blocked'],
+    [403, 'Blocked'],
+    [404, 'Unreachable'],
+    [410, 'Unreachable'],
+    [500, 'Unreachable'],
+  ])('a %i is never retried', async (code, expected) => {
     const { tag, fetch } = await settled('https://example.com/feed', status(code));
-    expect(tag).toBe('Unreachable');
+    expect(tag).toBe(expected);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 

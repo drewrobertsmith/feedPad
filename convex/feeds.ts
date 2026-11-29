@@ -15,7 +15,8 @@ import { safeUrl } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
 import { returnOf } from './lib/feed/returns';
-import { vAddFeedReason, vFeedChoice, vFetchFailure, vStoredArticle, vValidators, type AddFeedReason, type FetchFailure } from './lib/feed/validators';
+import { commonFeedUrls } from './lib/feed/find';
+import { vAddFailure, vAddFeedReason, vFeedChoice, vFetchFailure, vStoredArticle, vValidators, type AddFailure, type AddFeedReason, type FetchFailure } from './lib/feed/validators';
 import { rateLimiter } from './rateLimits';
 import { refreshFeedEffect } from './refresh';
 
@@ -84,16 +85,34 @@ export const renameFromPageTitle = internalMutation({
 
 /** A working feed found at a typed address: its URL, the fetch that proved it, and what its site said, when a website led to it. */
 type Found = { ok: true; feedUrl: string; outcome: Extract<FetchOutcome, { _tag: 'Fetched' }>; meta?: SiteMeta };
+/** No feed at a typed address: the answer for the app, and what the failure table records, if it's a failure (FEE-162). */
+type Miss = { ok: false; answer: Exclude<AddResult, { ok: true }>; failure?: { host: string; reason: AddFailure } };
+
+/** Failure rows are kept this long, then forgotten by the daily cleanup (FEE-162). */
+const FAILURE_RETENTION = 90 * 24 * 60 * 60 * 1000;
+
+/**
+ * The first guessed address for the page at `pageUrl` that's a working feed (FEE-162), or null. Each guess keeps the
+ * fetch policy (T18); one that times out ends the guessing, since the site would likely keep doing it.
+ */
+async function guessFeed(pageUrl: string): Promise<{ url: string; outcome: Extract<FetchOutcome, { _tag: 'Fetched' }> } | null> {
+  for (const url of commonFeedUrls(pageUrl)) {
+    const outcome = await fetchFeed(url);
+    if (outcome._tag === 'Fetched') return { url, outcome };
+    if (outcome._tag === 'Failed' && outcome.reason === 'timeout') return null;
+  }
+  return null;
+}
 
 /**
  * Finds the feed at a typed address, as adding does (T21, T22): a feed URL, or a website's one feed link; several
  * links to choose from; or why not. A Feed the User already follows at that URL is found before anything is fetched,
  * except `self`, the Feed being given a new address (FEE-129). The URL is never logged (Q9).
  */
-async function findFeed(ctx: ActionCtx, userId: Id<'users'>, url: string, self?: Id<'feeds'>): Promise<Found | Exclude<AddResult, { ok: true }>> {
+async function findFeed(ctx: ActionCtx, userId: Id<'users'>, url: string, self?: Id<'feeds'>): Promise<Found | Miss> {
   // One spelling per Feed: the parsed URL, its host lower-cased and its spaces trimmed.
   const typed = url.length <= MAX_URL ? safeUrl(withScheme(url))?.href : undefined;
-  if (!typed) return { ok: false, reason: 'invalid-url' };
+  if (!typed) return { ok: false, answer: { ok: false, reason: 'invalid-url' } };
   /** Another of the User's Feeds at any of these addresses: one feed's twins in other formats count too (FEE-133). */
   const followedOther = async (...addresses: string[]) => {
     for (const at of addresses) {
@@ -105,7 +124,20 @@ async function findFeed(ctx: ActionCtx, userId: Id<'users'>, url: string, self?:
 
   // Already followed at this URL: known before fetching anything.
   const following = await followedOther(typed);
-  if (following !== null) return { ok: false, reason: 'already-added', ...following };
+  if (following !== null) return { ok: false, answer: { ok: false, reason: 'already-added', ...following } };
+
+  /** A failure, recorded by the typed site's host alone (T9); a refusal is recorded as `blocked`. */
+  const host = new URL(typed).hostname;
+  const fail = (reason: AddFeedReason, blocked?: true): Miss => ({
+    ok: false,
+    answer: { ok: false, reason },
+    failure: { host, reason: blocked ? 'blocked' : reason },
+  });
+  /** A guessed feed already followed counts as that Feed, like a feed link (T22). */
+  const alreadyAt = async (feedUrl: string, ...twins: string[]): Promise<Miss | null> => {
+    const followingAt = await followedOther(feedUrl, ...twins);
+    return followingAt === null ? null : { ok: false, answer: { ok: false, reason: 'already-added', ...followingAt } };
+  };
 
   let feedUrl = typed;
   let outcome: FetchOutcome = await fetchFeed(typed);
@@ -113,20 +145,35 @@ async function findFeed(ctx: ActionCtx, userId: Id<'users'>, url: string, self?:
   if (outcome._tag === 'Page') {
     // A web page: its feed links are its feeds, followed one level only (T21).
     const links = findFeedLinks(outcome.body, outcome.url);
-    if (links.length === 0) return { ok: false, reason: 'no-feed-found' };
     // A choice offers each feed by its address and title only.
-    if (links.length > 1) return { ok: false, reason: 'choose', choices: links.map(({ url, title }) => ({ url, title })) };
+    if (links.length > 1) return { ok: false, answer: { ok: false, reason: 'choose', choices: links.map(({ url, title }) => ({ url, title })) } };
     meta = siteMeta(outcome.body, outcome.url);
-    feedUrl = links[0].url;
-    const followingLink = await followedOther(feedUrl, ...(links[0].twins ?? []));
-    if (followingLink !== null) return { ok: false, reason: 'already-added', ...followingLink };
-    outcome = await fetchFeed(feedUrl);
+    if (links.length === 0) {
+      // None advertised: a feed at a common address is still the site's (FEE-162).
+      const guessed = await guessFeed(outcome.url);
+      if (!guessed) return fail('no-feed-found');
+      ({ url: feedUrl, outcome } = guessed);
+      const followingGuess = await alreadyAt(feedUrl);
+      if (followingGuess) return followingGuess;
+    } else {
+      feedUrl = links[0].url;
+      const followingLink = await alreadyAt(feedUrl, ...(links[0].twins ?? []));
+      if (followingLink) return followingLink;
+      outcome = await fetchFeed(feedUrl);
+    }
+  } else if (outcome._tag === 'Failed' && outcome.blocked) {
+    // A site that refuses its page may still serve its feed (FEE-162).
+    const guessed = await guessFeed(typed);
+    if (!guessed) return fail('unreachable', true);
+    ({ url: feedUrl, outcome } = guessed);
+    const followingGuess = await alreadyAt(feedUrl);
+    if (followingGuess) return followingGuess;
   }
-  if (outcome._tag === 'Failed') return { ok: false, reason: outcome.reason };
+  if (outcome._tag === 'Failed') return fail(outcome.reason, outcome.blocked);
   // A feed link that led to another page: links are followed one level only (T21).
-  if (outcome._tag === 'Page') return { ok: false, reason: 'not-a-feed' };
+  if (outcome._tag === 'Page') return fail('not-a-feed');
   // Without validators of ours, a "not modified" answer is no answer at all.
-  if (outcome._tag === 'NotModified') return { ok: false, reason: 'unreachable' };
+  if (outcome._tag === 'NotModified') return fail('unreachable');
   return { ok: true, feedUrl, outcome, meta };
 }
 
@@ -140,7 +187,10 @@ export const add = action({
   handler: async (ctx, { url }): Promise<AddResult> => {
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
     const found = await findFeed(ctx, userId, url);
-    if (!found.ok) return found;
+    if (!found.ok) {
+      if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
+      return found.answer;
+    }
     const { feedUrl, outcome } = found;
     // A new Feed is named and pictured by its site: read from its homepage when a website didn't lead here.
     const meta = found.meta ?? (await homepageMeta(outcome.siteUrl));
@@ -178,7 +228,7 @@ export const newAddress = action({
     const feedId = await ctx.runQuery(internal.feeds.owned, { userId, id });
     if (!feedId) return { ok: false, reason: 'not-found' };
     const found = await findFeed(ctx, userId, url, feedId);
-    if (!found.ok) return found;
+    if (!found.ok) return found.answer;
     const { feedUrl, outcome } = found;
     return ctx.runMutation(internal.feeds.moveFeed, {
       userId,
@@ -645,5 +695,30 @@ export const orderPins = mutation({
     if (!same) return { ok: false as const, reason: 'not-pinned' as const };
     await Promise.all(ids.map((id, i) => ctx.db.patch(byId.get(id)!._id, { pinOrder: i + 1 })));
     return { ok: true as const };
+  },
+});
+
+/** Records why a typed site couldn't become a Feed (FEE-162): its host, the reason and when; no User. */
+export const recordAddFailure = internalMutation({
+  args: { host: v.string(), reason: vAddFailure },
+  returns: v.null(),
+  handler: async (ctx, { host, reason }) => {
+    await ctx.db.insert('addFailures', { host, reason, at: Date.now() });
+    return null;
+  },
+});
+
+/** Forgets failure rows past retention, a batch at a time (FEE-162). Run by the daily cleanup. */
+export const forgetAddFailures = internalMutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const old = await ctx.db
+      .query('addFailures')
+      .withIndex('by_at', (q) => q.lt('at', Date.now() - FAILURE_RETENTION))
+      .take(DELETE_BATCH);
+    await Promise.all(old.map((row) => ctx.db.delete(row._id)));
+    if (old.length === DELETE_BATCH) await ctx.scheduler.runAfter(0, internal.feeds.forgetAddFailures, {});
+    return null;
   },
 });

@@ -26,6 +26,21 @@ const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** Where a site's feed usually is, when its homepage doesn't say (tried in this order). */
 export const COMMON_PATHS = ['/feed', '/rss', '/feed.xml', '/rss.xml', '/atom.xml', '/index.xml', '/feeds/posts/default'];
 
+/** One add guesses at most this many addresses (FEE-162). */
+export const MAX_GUESSES = 10;
+
+/**
+ * Where an unadvertised feed may be for the page at `pageUrl`, in the order to try (FEE-162): the common paths under
+ * the page's own path when it has one (`/blog/feed`), then at the site's root, at most `MAX_GUESSES`.
+ */
+export function commonFeedUrls(pageUrl: string): string[] {
+  const page = new URL(pageUrl);
+  const folder = page.pathname.replace(/\/+$/, '');
+  const under = folder ? COMMON_PATHS.map((path) => `${page.origin}${folder}${path}`) : [];
+  const root = COMMON_PATHS.map((path) => `${page.origin}${path}`);
+  return [...under, ...root].slice(0, MAX_GUESSES);
+}
+
 /** Lower case, accents gone, split on anything but ASCII letters and digits. */
 function words(text: string): string[] {
   return text

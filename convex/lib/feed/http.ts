@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Schedule, Schema } from 'effect';
 
-import { InvalidUrl, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
+import { Blocked, InvalidUrl, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
 
 /** The fetch policy (T18). */
 export const MAX_REDIRECTS = 3;
@@ -149,6 +149,7 @@ export class FeedHttp extends Context.Service<
           yield* Effect.promise(async () => response.body?.cancel());
           return yield* new Blip();
         }
+        if (response.status === 401 || response.status === 403) return yield* new Blocked();
         if (!response.ok) return yield* new Unreachable();
         const body = yield* Effect.tryPromise({ try: () => readCapped(response), catch: () => new Blip() });
         if (body === null) return yield* new TooLarge();

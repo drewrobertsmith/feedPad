@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import { findFeedLinks, siteMeta } from './discover';
 import { siteHost } from './face';
 import { fetchFeedEffect, type FetchOutcome } from './fetch';
-import { COMMON_PATHS, looksParked, nameMatch } from './find';
+import { commonFeedUrls, looksParked, nameMatch } from './find';
 import type { FeedHttp } from './http';
 
 /** A Feed proven for a typed name: a real site of that name, with a feed that parses (FEE-80). */
@@ -75,7 +75,7 @@ export const proveSite = Effect.fn('proveSite')(function* (
   const tries =
     links.length > 0
       ? links.slice(0, DECLARED_TRIES).map((link) => ({ url: link.url, source: 'declared' as const }))
-      : COMMON_PATHS.map((path) => ({ url: new URL(path, site.origin).href, source: 'common-path' as const }));
+      : commonFeedUrls(site.origin).map((url) => ({ url, source: 'common-path' as const }));
   for (const attempt of tries) {
     const outcome = yield* budget.fetch(attempt.url);
     if (outcome._tag !== 'Fetched') continue;

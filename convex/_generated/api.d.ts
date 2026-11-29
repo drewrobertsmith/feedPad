@@ -17,6 +17,7 @@ import type * as extract from "../extract.js";
 import type * as extractPages from "../extractPages.js";
 import type * as feeds from "../feeds.js";
 import type * as http from "../http.js";
+import type * as imageSizes from "../imageSizes.js";
 import type * as lib_account from "../lib/account.js";
 import type * as lib_appReturn from "../lib/appReturn.js";
 import type * as lib_authErrors from "../lib/authErrors.js";
@@ -75,6 +76,7 @@ declare const fullApi: ApiFromModules<{
   extractPages: typeof extractPages;
   feeds: typeof feeds;
   http: typeof http;
+  imageSizes: typeof imageSizes;
   "lib/account": typeof lib_account;
   "lib/appReturn": typeof lib_appReturn;
   "lib/authErrors": typeof lib_authErrors;

@@ -135,12 +135,11 @@ describe('removing a Feed (T23)', () => {
 });
 
 describe('ordering the Pinned Feeds (P9)', () => {
-  test('sets the order of the Pinned Feeds; the chip row follows', async () => {
+  test('sets the order of the Pinned Feeds', async () => {
     const s = await setup(['A', 'B', 'C']);
     for (const id of s.feedIds) await s.a.mutation(api.feeds.setPinned, { id, pinned: true });
     const [a, b, c] = s.feedIds;
     expect(await s.a.mutation(api.feeds.orderPins, { ids: [c, a, b] })).toEqual({ ok: true });
-    expect((await s.a.query(api.feeds.chips, {})).map((f) => f.title)).toEqual(['C', 'A', 'B']);
     expect((await s.a.query(api.feeds.manage, {})).map((f) => f.title)).toEqual(['C', 'A', 'B']);
   });
 

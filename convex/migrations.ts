@@ -146,3 +146,20 @@ export const rereadCode = internalMutation({
     return null;
   },
 });
+
+/**
+ * FEE-153: clears every Feed's leftover Pin value, so no Feed carries Pinned (removed by D40) any more. Only a Feed
+ * that has one is rewritten, so open chip rows don't re-run for the rest. The field itself goes with FEE-100. Safe to
+ * run more than once. Run once on each deployment after this deploy: `bunx convex run migrations:clearPins`.
+ */
+export const clearPins = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query('feeds').paginate({ cursor: cursor ?? null, numItems: BATCH });
+    const pinned = page.page.filter((feed) => feed.pinOrder !== undefined);
+    await Promise.all(pinned.map((feed) => ctx.db.patch(feed._id, { pinOrder: undefined })));
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.clearPins, { cursor: page.continueCursor });
+    return null;
+  },
+});

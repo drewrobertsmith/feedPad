@@ -381,8 +381,8 @@ export const MAX_PINS = 3;
 const CHIP_LIMIT = 200;
 
 /**
- * The chip row (P5, P9): the signed-in User's Feeds, Pinned first in their order, then the
- * rest by their newest Article. Never a feed URL (Q9).
+ * The chip row (P5): the signed-in User's Feeds by their newest Article. A leftover Pin value
+ * changes nothing (D40, FEE-153). Never a feed URL (Q9).
  */
 export const chips = query({
   args: {},
@@ -398,16 +398,10 @@ export const chips = query({
   ),
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
-    // Pinned Feeds come from their own index, so they're never lost among many Feeds.
-    const pinned = await pinnedFeeds(ctx, userId);
-    const pinnedIds = new Set(pinned.map((feed) => feed._id));
-    const others = (
-      await ctx.db
-        .query('feeds')
-        .withIndex('by_user_url', (q) => q.eq('userId', userId))
-        .take(CHIP_LIMIT)
-    ).filter((feed) => !pinnedIds.has(feed._id));
-    const feeds = [...pinned, ...others];
+    const feeds = await ctx.db
+      .query('feeds')
+      .withIndex('by_user_url', (q) => q.eq('userId', userId))
+      .take(CHIP_LIMIT);
     const newest = await Promise.all(
       feeds.map(async (feed) => {
         const latest = await ctx.db
@@ -419,16 +413,7 @@ export const chips = query({
       }),
     );
     const ranked = feeds.map((feed, i) => ({ feed, newest: newest[i] }));
-    ranked.sort((x, y) => {
-      const xPin = x.feed.pinOrder;
-      const yPin = y.feed.pinOrder;
-      if (xPin !== undefined || yPin !== undefined) {
-        if (xPin === undefined) return 1;
-        if (yPin === undefined) return -1;
-        return xPin - yPin;
-      }
-      return y.newest - x.newest;
-    });
+    ranked.sort((x, y) => y.newest - x.newest);
     return ranked.map(({ feed }) => {
       const chip: {
         id: typeof feed._id;

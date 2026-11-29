@@ -50,38 +50,131 @@ const pinTitles = async (s: Awaited<ReturnType<typeof setup>>) =>
     return pins.map((feed) => feed.title);
   });
 
-describe('chip order (P9)', () => {
-  test('without Pins, Feeds come by their newest Article', async () => {
-    const s = await setup([
-      { title: 'Old', ago: 30 * HOUR },
-      { title: 'New', ago: HOUR },
-      { title: 'Middle', ago: 5 * HOUR },
-    ]);
-    expect(await titles(s)).toEqual(['New', 'Middle', 'Old']);
+const DAY = 24 * HOUR;
+
+/** A fetch of the `i`th Feed stores `count` more posts, `gap` apart, before its first (an hour old). */
+const fetched = (s: Awaited<ReturnType<typeof setup>>, i: number, gap: number, count: number, now = NOW) =>
+  s.t.mutation(internal.refresh.recordFetch, {
+    feedId: s.feedIds[i],
+    now,
+    articles: Array.from({ length: count }, (_, k) => ({
+      guid: `f${i}-${k}`,
+      title: `Post ${k}`,
+      publishedAt: NOW - HOUR - (k + 1) * gap,
+      blocks: [],
+      omitted: [],
+    })),
+  });
+const feedDoc = (s: Awaited<ReturnType<typeof setup>>, i: number) => s.t.run((ctx) => ctx.db.get(s.feedIds[i]));
+
+describe('quiet chips sit rarest first (FEE-155)', () => {
+  test('Feeds come back by their usual gap between posts, longest first', async () => {
+    const s = await setup(['Busy', 'Rare', 'Regular'].map((title) => ({ title, ago: HOUR })));
+    await fetched(s, 0, HOUR, 6);
+    await fetched(s, 1, 40 * DAY, 4);
+    await fetched(s, 2, 3 * DAY, 4);
+    expect(await titles(s)).toEqual(['Rare', 'Regular', 'Busy']);
   });
 
-  test('a Feed with a leftover Pin value sorts by its newest Article like the rest (D40, FEE-153)', async () => {
+  test('a Feed with fewer than two Articles has no usual gap and sorts as rarest', async () => {
+    const s = await setup(['Rare', 'Just added'].map((title) => ({ title, ago: HOUR })));
+    await fetched(s, 0, 40 * DAY, 4);
+    expect(await titles(s)).toEqual(['Just added', 'Rare']);
+    expect((await feedDoc(s, 1))!.usualGap).toBeUndefined();
+  });
+
+  test('ties are stable: Feeds with the same gap keep one order, whatever their newest post', async () => {
     const s = await setup([
-      { title: 'Old', ago: 30 * HOUR },
-      { title: 'New', ago: HOUR },
-      { title: 'Quiet', ago: 100 * HOUR },
+      { title: 'A', ago: 30 * HOUR },
+      { title: 'B', ago: HOUR },
+      { title: 'C', ago: 5 * HOUR },
     ]);
-    const [old, , quiet] = s.feedIds;
-    await s.t.run(async (ctx) => {
-      await ctx.db.patch(quiet, { pinOrder: 1 });
-      await ctx.db.patch(old, { pinOrder: 2 });
+    expect(await titles(s)).toEqual(['A', 'B', 'C']);
+    expect(await titles(s)).toEqual(['A', 'B', 'C']);
+  });
+
+  test('the usual gap is the median gap, so one long silence doesn’t make a busy Feed rare', async () => {
+    const s = await setup([{ title: 'Busy', ago: HOUR }]);
+    await fetched(s, 0, HOUR, 4);
+    // One more post, from a month before the rest.
+    await s.t.mutation(internal.refresh.recordFetch, {
+      feedId: s.feedIds[0],
+      now: NOW + 1,
+      articles: [{ guid: 'old', title: 'Old', publishedAt: NOW - 30 * DAY, blocks: [], omitted: [] }],
     });
-    expect(await titles(s)).toEqual(['New', 'Old', 'Quiet']);
+    expect((await feedDoc(s, 0))!.usualGap).toBe(HOUR);
   });
 
-  test('unpinning puts a Feed back among the rest', async () => {
+  test('a fetch that stores nothing new, or leaves the median as it was, writes nothing to the Feed', async () => {
+    const s = await setup([{ title: 'Busy', ago: HOUR }]);
+    await fetched(s, 0, HOUR, 4);
+    const before = await feedDoc(s, 0);
+    expect(before!.usualGap).toBe(HOUR);
+    await fetched(s, 0, HOUR, 4, NOW + 1);
+    expect(await feedDoc(s, 0)).toEqual(before);
+    // A new post an hour before the oldest: the median is still an hour.
+    await fetched(s, 0, HOUR, 5, NOW + 2);
+    expect(await feedDoc(s, 0)).toEqual(before);
+  });
+
+  test('a rare Feed whose posts are all older than 30 days still gets its usual gap (D39)', async () => {
+    const s = await setup([{ title: 'Busy', ago: HOUR }]);
+    const rare = await s.t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!._id;
+      return ctx.db.insert('feeds', { userId: user, url: 'https://z.example.com/feed', title: 'Rare' });
+    });
+    await fetched(s, 0, HOUR, 4);
+    await s.t.mutation(internal.refresh.recordFetch, {
+      feedId: rare,
+      now: NOW,
+      articles: [60, 100, 140].map((days) => ({ guid: `r${days}`, title: `R${days}`, publishedAt: NOW - days * DAY, blocks: [], omitted: [] })),
+    });
+    expect((await s.t.run((ctx) => ctx.db.get(rare)))!.usualGap).toBe(40 * DAY);
+    expect(await titles(s)).toEqual(['Rare', 'Busy']);
+  });
+
+  test('a Feed with a leftover Pin value doesn’t sort first (D40, FEE-153)', async () => {
+    const s = await setup(['Rare', 'Busy'].map((title) => ({ title, ago: HOUR })));
+    await fetched(s, 0, 40 * DAY, 4);
+    await fetched(s, 1, HOUR, 4);
+    await s.t.run((ctx) => ctx.db.patch(s.feedIds[1], { pinOrder: 1 }));
+    expect(await titles(s)).toEqual(['Rare', 'Busy']);
+  });
+
+  test("the backfill gives every existing Feed its usual gap, every User's, across batches", async () => {
+    vi.useFakeTimers();
+    const s = await setup([]);
+    await s.t.run(async (ctx) => {
+      const [a, b] = (await ctx.db.query('users').take(2)).map((user) => user._id);
+      for (let i = 0; i < 30; i++) {
+        const userId = i % 2 ? a : b;
+        const feedId = await ctx.db.insert('feeds', { userId, url: `https://m${i}.example.com/feed`, title: `M${i}` });
+        // Feed i posts every i+1 hours; M0 has only one post.
+        for (let k = 0; k < (i === 0 ? 1 : 3); k++)
+          await ctx.db.insert('articles', { userId, feedId, guid: `m${i}-${k}`, title: 'x', publishedAt: NOW - k * (i + 1) * HOUR });
+      }
+    });
+    await s.t.mutation(internal.migrations.fillUsualGaps, {});
+    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.useRealTimers();
+    const feeds = await s.t.run((ctx) => ctx.db.query('feeds').take(100));
+    expect(feeds).toHaveLength(30);
+    for (const feed of feeds) {
+      const i = Number(feed.title.slice(1));
+      expect(feed.usualGap).toBe(i === 0 ? undefined : (i + 1) * HOUR);
+    }
+  });
+});
+
+describe('Pin (until FEE-98)', () => {
+  test('unpinning takes a Feed out of the Pins', async () => {
     const s = await setup([
       { title: 'Old', ago: 30 * HOUR },
       { title: 'New', ago: HOUR },
     ]);
     await s.a.mutation(api.feeds.setPinned, { id: s.feedIds[0], pinned: true });
     await s.a.mutation(api.feeds.setPinned, { id: s.feedIds[0], pinned: false });
-    expect(await titles(s)).toEqual(['New', 'Old']);
+    expect(await pinTitles(s)).toEqual([]);
   });
 
   test('a fourth Pin is refused, and nothing changes', async () => {

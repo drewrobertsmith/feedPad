@@ -12,6 +12,31 @@ export const RETENTION = 30 * 24 * 60 * 60_000;
 export const KEEP_NEWEST = 5;
 /** Enough of a Feed's recent Articles to judge its pace; busier Feeds sit at the floor anyway. */
 const PACE_SAMPLE = 700;
+/** A Feed's usual gap is judged from this many of its newest stored posts (FEE-155). */
+const GAP_SAMPLE = 51;
+
+/** The median gap between consecutive posts, by publish date; none with fewer than two posts (FEE-155). */
+export function usualGapOf(publishedAts: number[]): number | undefined {
+  const sorted = publishedAts.toSorted((x, y) => y - x);
+  const gaps = sorted.slice(1).map((at, i) => sorted[i] - at).toSorted((x, y) => x - y);
+  if (gaps.length === 0) return undefined;
+  const middle = Math.floor(gaps.length / 2);
+  return gaps.length % 2 ? gaps[middle] : (gaps[middle - 1] + gaps[middle]) / 2;
+}
+
+/**
+ * Works a Feed's usual gap between posts out again from its newest stored Articles (FEE-155), and writes it only
+ * when it changes: the chip row reads the Feed. Kept on the Feed, not its schedule, which no screen reads (T27).
+ */
+export async function updateUsualGap(ctx: MutationCtx, feed: Doc<'feeds'>) {
+  const newest = await ctx.db
+    .query('articles')
+    .withIndex('by_feed_published', (q) => q.eq('feedId', feed._id))
+    .order('desc')
+    .take(GAP_SAMPLE);
+  const usualGap = usualGapOf(newest.map((article) => article.publishedAt));
+  if (usualGap !== feed.usualGap) await ctx.db.patch(feed._id, { usualGap });
+}
 
 /**
  * Stores the Articles the Feed doesn't have yet, by guid. One past retention is stored only when it's
@@ -45,7 +70,7 @@ export async function storeNewArticles(
   );
   const stored = await Promise.all(
     articles.map(async ({ blocks, omitted, extraction, ...fields }) => {
-      if (fields.publishedAt < now - RETENTION && !newest.has(fields.guid)) return false;
+      if (fields.publishedAt < now - RETENTION && !newest.has(fields.guid)) return 'skipped';
       const existing = await ctx.db
         .query('articles')
         .withIndex('by_feed_guid', (q) => q.eq('feedId', feedId).eq('guid', fields.guid))
@@ -57,17 +82,20 @@ export async function storeNewArticles(
           ...(!existing.authors && fields.authors ? { authors: fields.authors } : {}),
         };
         if (Object.keys(backfill).length > 0) await ctx.db.patch(existing._id, backfill);
-        return false;
+        return 'skipped';
       }
       const articleId = await ctx.db.insert('articles', { userId, feedId, ...fields });
       await ctx.db.insert('articleBodies', { userId, articleId, blocks, omitted });
-      if (extraction !== 'pending') return false;
+      if (extraction !== 'pending') return 'stored';
       // Its page is read later, tracked apart from the Article so All doesn't re-run meanwhile (FEE-62).
       await ctx.db.insert('pageReads', { articleId, feedId, userId, state: 'pending' });
-      return true;
+      return 'to-read';
     }),
   );
-  if (stored.some(Boolean) && !reading.some(Boolean)) await ctx.scheduler.runAfter(0, internal.extractPages.run, { feedId });
+  if (stored.includes('to-read') && !reading.some(Boolean)) await ctx.scheduler.runAfter(0, internal.extractPages.run, { feedId });
+  // Only new posts can change the usual gap (FEE-155).
+  const feed = stored.some((outcome) => outcome !== 'skipped') ? await ctx.db.get(feedId) : null;
+  if (feed) await updateUsualGap(ctx, feed);
 }
 
 /** A Feed's fetch schedule (FEE-54), or null for a Feed stored before schedules existed. */

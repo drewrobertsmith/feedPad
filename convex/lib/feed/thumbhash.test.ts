@@ -41,6 +41,13 @@ describe('abuse cases: an image that makes no hash, and never throws (FEE-167)',
     expect(small).not.toHaveBeenCalled();
   });
 
+  test('an SVG makes no hash, and is never decoded: its size says nothing of what drawing it costs', async () => {
+    const { small, layer } = decoder(decodes.small());
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>');
+    expect(await Effect.runPromise(thumbhashOf(URL).pipe(Effect.provide(Layer.mergeAll(network(Effect.succeed(svg)), layer))))).toBeUndefined();
+    expect(small).not.toHaveBeenCalled();
+  });
+
   test('a decode that fails makes no hash', async () => {
     const { layer } = decoder(Effect.fail(new Undecodable()));
     expect(await Effect.runPromise(thumbhashOf(URL).pipe(Effect.provide(Layer.mergeAll(network(Effect.succeed(pngHeader(40, 20))), layer))))).toBeUndefined();

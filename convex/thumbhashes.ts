@@ -41,9 +41,10 @@ export const make = internalAction({
   args: { articleIds: v.array(v.id('articles')) },
   returns: v.null(),
   handler: async (ctx, { articleIds }) => {
-    await Effect.runPromise(hashLeads(ctx, articleIds.slice(0, HASHES_PER_RUN)).pipe(Effect.provide(Live)));
+    // The rest are booked first, so a run that fails can't drop them.
     const rest = articleIds.slice(HASHES_PER_RUN);
     if (rest.length > 0) await ctx.scheduler.runAfter(0, internal.thumbhashes.make, { articleIds: rest });
+    await Effect.runPromise(hashLeads(ctx, articleIds.slice(0, HASHES_PER_RUN)).pipe(Effect.provide(Live)));
     return null;
   },
 });

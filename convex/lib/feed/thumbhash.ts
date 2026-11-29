@@ -3,7 +3,7 @@ import { rgbaToThumbHash } from 'thumbhash';
 
 import { ImageDecoder } from './decoder';
 import { FeedHttp } from './http';
-import { sizeOf } from './sizes';
+import { webImageOf } from './sizes';
 
 /**
  * A lead image's thumbhash (FEE-167): about 25 bytes that the app draws as a blur of the picture's colours while the
@@ -26,8 +26,10 @@ export const thumbhashOf = Effect.fnUntraced(function* (url: string): Effect.fn.
   const http = yield* FeedHttp;
   const decoder = yield* ImageDecoder;
   const bytes = Option.getOrUndefined(yield* http.image(url).pipe(Effect.option));
-  // The header first: a claimed size past the cap, or no web image at all, is never decoded.
-  if (!bytes || !sizeOf(bytes)) return undefined;
+  // The header first: a claimed size past the cap, or no web image at all, is never decoded; nor is an SVG, whose
+  // size says nothing of what drawing it costs.
+  const image = bytes && webImageOf(bytes);
+  if (!bytes || !image || image.type === 'svg') return undefined;
   const small = yield* decoder.small(bytes).pipe(Effect.option, Effect.timeoutOption(DECODE_DEADLINE));
   if (Option.isNone(small) || Option.isNone(small.value)) return undefined;
   const { width, height, rgba } = small.value.value;

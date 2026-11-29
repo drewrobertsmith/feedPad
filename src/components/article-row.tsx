@@ -36,6 +36,15 @@ const TITLE_LEAD = 4;
  * of it to grow from (FEE-114), with `image` "space" while its image travels on its own, so its words wrap exactly
  * as the row's did.
  */
+
+/**
+ * A blur of the picture's colours while it loads, cropped as it will be, which the picture dissolves over when it
+ * arrives (FEE-167); at once with Remove animations. Nothing without a thumbhash.
+ */
+function blurUntilLoaded(thumbhash: string | undefined, reduceMotion: boolean) {
+  if (!thumbhash) return { transition: null };
+  return { placeholder: { thumbhash }, placeholderContentFit: 'cover' as const, transition: reduceMotion ? null : motion.thumbnailArrive };
+}
 export function ArticleRowContent({
   article,
   feedNamed,
@@ -98,10 +107,7 @@ export function ArticleRowContent({
                 source={{ uri: article.imageUrl }}
                 accessible={false}
                 contentFit="cover"
-                // A blur of the picture's colours while it loads, cropped as it will be, fading into it (FEE-167).
-                placeholder={article.thumbhash ? { thumbhash: article.thumbhash } : undefined}
-                placeholderContentFit="cover"
-                transition={article.thumbhash && !reduceMotion ? motion.thumbnailArrive : null}
+                {...blurUntilLoaded(article.thumbhash, reduceMotion)}
                 recyclingKey={article.id}
                 style={{ width: side, height: side, opacity: article.read ? READ_IMAGE_OPACITY : 1 }}
               />

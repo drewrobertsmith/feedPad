@@ -20,12 +20,14 @@ import {
   NEW_ARTICLES_WORLDS,
   NOT_UPDATING_WORLDS,
   READING_WORLDS,
+  RETURN_WORLDS,
   type AddFeedWorldId,
   type AllWorldId,
   type NewAddressWorldId,
   type NewArticlesWorldId,
   type NotUpdatingWorldId,
   type ReadingWorldId,
+  type ReturnWorldId,
 } from '@/worlds/catalog';
 import {
   FIXTURE_ARRIVED_ROWS,
@@ -905,7 +907,7 @@ describe('your place comes back after Android closes the app (FEE-130, Q4)', () 
   });
 });
 
-describe('chips change place only when you arrive (FEE-154, Q1)', () => {
+describe('on a Feed, chips change place only when you arrive (FEE-154, Q1); on All, at once (FEE-157)', () => {
   const VERGE_FIRST = ['All', 'The Verge', 'Calm Notes', 'Daring Fireball'];
   const REVERSED = ['All', 'Daring Fireball', 'Calm Notes', 'The Verge'];
   /** The chips on screen are these, in this order, by the names TalkBack hears. */
@@ -927,15 +929,32 @@ describe('chips change place only when you arrive (FEE-154, Q1)', () => {
     return { w, emit: appState(before) };
   };
 
-  test('a new server order while Feeds is open leaves the chips where they are', async () => {
-    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+  /** Calm Notes chosen: on a Feed, the order on screen is held. */
+  const ON_A_FEED = { colorScheme: 'dark', feeds: 'some', feed: 'f2' } as const;
+
+  test('on a Feed, a new server order leaves the chips where they are', async () => {
+    const { w } = await openWatching(ON_A_FEED);
     await expectChips(VERGE_FIRST);
     await act(async () => w.feeds.reorder());
     await expectChips(VERGE_FIRST);
   });
 
+  test('on All, a new server order shows at once', async () => {
+    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    await expectChips(VERGE_FIRST);
+    await act(async () => w.feeds.reorder());
+    await expectChips(REVERSED);
+  });
+
+  test('choosing All takes the server’s current order', async () => {
+    const { w } = await openWatching(ON_A_FEED);
+    await act(async () => w.feeds.reorder());
+    await userEvent.press(await screen.findByRole('tab', { name: 'All' }));
+    await expectChips(REVERSED);
+  });
+
   test('coming back from the background applies the server’s current order', async () => {
-    const { w, emit } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    const { w, emit } = await openWatching(ON_A_FEED);
     await act(async () => w.feeds.reorder());
     await act(async () => emit('background'));
     await expectChips(VERGE_FIRST);
@@ -950,18 +969,18 @@ describe('chips change place only when you arrive (FEE-154, Q1)', () => {
     await expectChips(REVERSED);
   });
 
-  test('a removed Feed’s chip goes, and the others stay put', async () => {
-    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+  test('removing a Feed takes its chip away and shows All, in the server’s current order', async () => {
+    const { w } = await openWatching(ON_A_FEED);
     await act(async () => w.feeds.reorder());
-    await userEvent.longPress(await screen.findByRole('tab', { name: 'Calm Notes' }));
-    await userEvent.press(screen.getByRole('menuitem', { name: 'Remove Calm Notes' }));
+    await userEvent.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
+    await userEvent.press(screen.getByRole('menuitem', { name: 'Remove The Verge' }));
     await userEvent.press(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
-    await expectChips(['All', 'The Verge', 'Daring Fireball']);
+    await expectChips(['All', 'Daring Fireball', 'Calm Notes']);
   });
 
   test('an added Feed’s chip joins at the end, and the others stay put', async () => {
     const user = userEvent.setup();
-    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    const { w } = await openWatching(ON_A_FEED);
     await act(async () => w.feeds.reorder());
     await user.press(await screen.findByRole('button', { name: 'Add a Feed' }));
     await user.type(await screen.findByLabelText('Website or feed URL'), 'kottke.org');
@@ -971,11 +990,85 @@ describe('chips change place only when you arrive (FEE-154, Q1)', () => {
   });
 
   test('moving between chips follows the order on screen', async () => {
-    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    const { w } = await openWatching(ON_A_FEED);
     await act(async () => w.feeds.reorder());
     await userEvent.press(await screen.findByRole('tab', { name: 'Daring Fireball' }));
     // Daring Fireball is fourth on screen (All is 0), though the server now puts it first.
     expect(screen.getByTestId('chip-switch').props.index).toBe(3);
+  });
+});
+
+describe('a Return lights its chip (FEE-157)', () => {
+  type Shows = {
+    /** The chips after All, in order, as TalkBack hears them. */
+    chips: string[];
+    /** The chips whose label shows at full strength (lit); the chosen one is Gold instead. */
+    lit: string[];
+    chosen: string;
+    theme: 'dark' | 'light';
+  };
+  const DF_BACK = ['Daring Fireball, new post', 'The Verge', 'Calm Notes'];
+  const SHOWS: Record<ReturnWorldId, Shows> = {
+    'return-dark': { chips: DF_BACK, lit: ['Daring Fireball'], chosen: 'All', theme: 'dark' },
+    'return-light': { chips: DF_BACK, lit: ['Daring Fireball'], chosen: 'All', theme: 'light' },
+    // With the failing badge it says both (D52).
+    'return-failing': { chips: ['The Verge, new post, not updating', 'Calm Notes', 'Daring Fireball'], lit: ['The Verge'], chosen: 'All', theme: 'dark' },
+    // Chosen beats lit: Gold, not full strength.
+    'return-chosen': { chips: DF_BACK, lit: [], chosen: 'Daring Fireball, new post', theme: 'dark' },
+    'returns-several': {
+      chips: ['Six Colors, new post', 'Daring Fireball, new post', 'The Verge - Full RSS for subscribers | The Verge', 'Calm Notes', 'Farnam Street', 'Stratechery', 'MacStories', 'Kottke'],
+      lit: ['Six Colors', 'Daring Fireball'],
+      chosen: 'All',
+      theme: 'dark',
+    },
+    'return-largest-font': { chips: DF_BACK, lit: ['Daring Fireball'], chosen: 'All', theme: 'dark' },
+  };
+  /** A chip's label, by the Feed's name as it shows (its name may say more: ", new post"). */
+  const label = (name: string) => within(screen.getByRole('tab', { name: new RegExp(`^${name}`) })).getByText(name);
+
+  test.each(RETURN_WORLDS)('$label', async ({ id, spec }) => {
+    const shows = SHOWS[id];
+    await open(spec);
+    await screen.findByRole('tab', { name: 'All' });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(shows.chips.length + 1);
+    ['All', ...shows.chips].forEach((name, i) => expect(tabs[i]).toHaveAccessibleName(name));
+    expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(shows.chosen);
+    const theme = themes[shows.theme];
+    for (const name of shows.lit) expect(label(name)).toHaveStyle({ color: theme.text });
+    // Every other Feed's label stays quiet, and no Return adds a mark, a count or Gold (D5, P7).
+    const quiet = ['Calm Notes'].filter((name) => !shows.lit.includes(name));
+    for (const name of quiet) expect(label(name)).toHaveStyle({ color: theme.textMuted });
+    if (id === 'return-chosen') expect(label('Daring Fireball')).toHaveStyle({ color: theme.accent });
+  });
+
+  test('reading a post from the Return quiets its chip at once; on a Feed, it keeps its place', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'some', returned: ['f3'], feed: 'f2' });
+    expect(await screen.findByRole('tab', { name: 'Daring Fireball, new post' })).toBeOnTheScreen();
+    await act(async () => w.feeds.setReturned([]));
+    const tabs = screen.getAllByRole('tab');
+    ['All', 'Daring Fireball', 'The Verge', 'Calm Notes'].forEach((name, i) => expect(tabs[i]).toHaveAccessibleName(name));
+    expect(label('Daring Fireball')).toHaveStyle({ color: themes.dark.textMuted });
+  });
+
+  test('on All, a Return arriving takes its chip to the front, lit, and lifts it for the move', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'some' });
+    await screen.findByRole('tab', { name: 'Daring Fireball' });
+    await act(async () => w.feeds.setReturned(['f3']));
+    const tabs = screen.getAllByRole('tab');
+    ['All', 'Daring Fireball, new post', 'The Verge', 'Calm Notes'].forEach((name, i) => expect(tabs[i]).toHaveAccessibleName(name));
+    expect(faceOf(tabs[1])).toMatchObject(depthStyle('dark', 'raised'));
+    expect(screen.getByTestId('chip-slot-f3').props.layout).toBeDefined();
+  });
+
+  test('with Remove animations on, chips change place and tone at once, with nothing lifted (Q17)', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'some', reduceMotion: true });
+    await screen.findByRole('tab', { name: 'Daring Fireball' });
+    await act(async () => w.feeds.setReturned(['f3']));
+    const chip = screen.getByRole('tab', { name: 'Daring Fireball, new post' });
+    expect(screen.getAllByRole('tab')[1]).toBe(chip);
+    expect(faceOf(chip)).toMatchObject(depthStyle('dark', 'soft'));
+    expect(screen.getByTestId('chip-slot-f3').props.layout).toBeUndefined();
   });
 });
 

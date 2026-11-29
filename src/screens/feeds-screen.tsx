@@ -128,10 +128,11 @@ export function FeedsScreen({
 }) {
   const { startAtRow } = useStartState();
   const insets = useSafeAreaInsets();
-  // Chips change place only when you arrive (FEE-154): the row, the chosen chip's place and the slide all read this order.
-  const chipsView = useHeldChips(useChips());
-  const chips = chipsView.status === 'ready' ? chipsView.chips : [];
   const { asked, select } = useChosenFeed(feed);
+  // On a Feed, chips change place only when you arrive (FEE-154); on All, as the server's order changes (FEE-157).
+  // The row, the chosen chip's place and the slide all read this order.
+  const chipsView = useHeldChips(useChips(), asked);
+  const chips = chipsView.status === 'ready' ? chipsView.chips : [];
   // All or one of the User's Feeds; anything else in a link, `pinned` included (FEE-94), means All (Q25).
   const selectedChip = chips.find((chip) => chip.id === asked) ?? null;
   const selection = selectedChip?.id ?? null;

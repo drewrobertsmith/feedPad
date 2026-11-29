@@ -64,6 +64,8 @@ export type WorldSpec = {
   feeds?: 'none' | 'loading' | 'some' | 'read' | 'busy';
   /** Eight followed Feeds, one with a long name, instead of the usual three (FEE-44). */
   chips?: 'many';
+  /** The Feeds with a live Return (FEE-157), newest first: their chips lead the row, as the server sends them. */
+  returned?: readonly string[];
   /**
    * Where adding a Feed is up to. Defaults to idle, where adding succeeds. `choose`: a site with
    * several feeds. `already`: adding finds The Verge, already followed. Any other is that error.
@@ -179,6 +181,8 @@ export type WorldFeeds = FeedsData & {
   arrive: () => void;
   /** The server's chip order changes (reversed), as a new post would reorder it (FEE-154). */
   reorder: () => void;
+  /** These Feeds now have a live Return, newest first, and no others: one arriving, or one Read (FEE-157). */
+  setReturned: (ids: readonly string[]) => void;
   /** The failing Feed works again (FEE-126), as a working fetch would record. */
   recover: () => void;
   /** Drops or restores the connection, as switching networks or airplane mode would (FEE-32). */
@@ -252,6 +256,11 @@ export function worldFeeds(
   const withHealth = (chip: FeedChip): FeedChip =>
     chip.id === failingId && failingSince !== null ? { ...chip, failing: { since: failingSince, reason: failingReason, ...failingSite } } : chip;
   let reversed = false;
+  let returnedIds: readonly string[] = spec.returned ?? [];
+  const setReturned = (ids: readonly string[]) => {
+    returnedIds = ids;
+    chipListeners.forEach((listener) => listener());
+  };
   const reorder = () => {
     reversed = !reversed;
     chipListeners.forEach((listener) => listener());
@@ -309,6 +318,7 @@ export function worldFeeds(
   return {
     arrive,
     reorder,
+    setReturned,
     recover,
     setNetwork,
     useConnection: () => useSyncExternalStore(subscribeConnection, () => connection),
@@ -333,9 +343,13 @@ export function worldFeeds(
       useSyncExternalStore(subscribeChips, () => failingSince);
       useSyncExternalStore(subscribeChips, () => failingReason);
       const backwards = useSyncExternalStore(subscribeChips, () => reversed);
+      const back = useSyncExternalStore(subscribeChips, () => returnedIds);
       if (feeds === 'loading') return { status: 'loading' };
       const chips = [...(feeds === 'none' ? [] : someChips), ...added].filter((chip) => !removed.has(chip.id)).map(withHealth);
-      return { status: 'ready', chips: backwards ? chips.toReversed() : chips };
+      const ordered = backwards ? chips.toReversed() : chips;
+      // As the server sends them: Returns first, newest first, flagged; then the rest in their order (FEE-156).
+      const returns = back.flatMap((id) => ordered.filter((chip) => chip.id === id)).map((chip) => ({ ...chip, returned: true }));
+      return { status: 'ready', chips: [...returns, ...ordered.filter((chip) => !back.includes(chip.id))] };
     },
     useRemoveFeed: () => async (id) => {
       if (spec.removes === 'fail') return 'failed';

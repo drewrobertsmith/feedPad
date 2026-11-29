@@ -61,6 +61,8 @@ export type FeedChip = {
   faviconUrl?: string;
   /** Since when it has failed every try, and why (FEE-126), and its site for Open site (FEE-127). Never its feed address (Q9). */
   failing?: { since: number; reason: FetchFailure; siteUrl?: string };
+  /** It has a live Return (FEE-156): it came back after a day or more of silence and isn't Read yet. Absent means quiet. */
+  returned?: boolean;
 };
 export type ChipsView = { status: 'loading' } | { status: 'ready'; chips: FeedChip[] };
 /**

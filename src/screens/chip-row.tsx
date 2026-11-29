@@ -1,20 +1,40 @@
-import { useEffect, useRef, useState } from 'react';
-import { Animated, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
-import Reanimated, { cubicBezier } from 'react-native-reanimated';
+import { useEffect, useRef, useState } from "react";
+import {
+  Animated,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from "react-native";
+import Reanimated, {
+  cubicBezier,
+  Easing,
+  LinearTransition,
+} from "react-native-reanimated";
 
-import { AppSymbol } from '@/components/app-symbol';
-import { DepthPressable } from '@/components/depth-pressable';
-import { IN_SCROLLER_PRESS_DELAY } from '@/components/press-delay';
-import { FeedIcon } from '@/components/feed-icon';
-import { NativeMenu } from '@/components/native-menu';
-import { useStartState } from '@/navigation/start-state';
-import { useEnvironment, useMinuteClock, useSizeScale } from '@/environment';
-import type { FeedChip } from '@/feeds/feeds-data';
-import { chipLabel, chipSettle, chipTone, fadeRanges, notUpdating, revealOffset, transparent, type ChipTone } from '@/screens/chip-row-layout';
-import { typeScale } from '@/theme/type';
-import { SHADOW_REACH } from '@/theme/depth';
-import { spacing } from '@/theme/spacing';
-import { themes } from '@/theme/tokens';
+import { AppSymbol } from "@/components/app-symbol";
+import { DepthPressable } from "@/components/depth-pressable";
+import { IN_SCROLLER_PRESS_DELAY } from "@/components/press-delay";
+import { FeedIcon } from "@/components/feed-icon";
+import { NativeMenu } from "@/components/native-menu";
+import { useStartState } from "@/navigation/start-state";
+import { useEnvironment, useMinuteClock, useSizeScale } from "@/environment";
+import type { FeedChip } from "@/feeds/feeds-data";
+import { useChipMoves } from "@/screens/chip-moves";
+import {
+  chipLabel,
+  chipSettle,
+  chipTone,
+  fadeRanges,
+  notUpdating,
+  revealOffset,
+  transparent,
+  type ChipTone,
+} from "@/screens/chip-row-layout";
+import { motion } from "@/theme/motion";
+import { typeScale } from "@/theme/type";
+import { SHADOW_REACH } from "@/theme/depth";
+import { spacing } from "@/theme/spacing";
+import { themes } from "@/theme/tokens";
 
 const ICON = 16;
 /** The not-updating badge: its glyph, and the notch of page colour it sits in on the chip's corner (FEE-126). */
@@ -37,6 +57,7 @@ function Chip({
   onLongPress,
   remove,
   notUpdating: failing = false,
+  lifted = false,
 }: {
   accessibleName: string;
   selected: boolean;
@@ -47,6 +68,8 @@ function Chip({
   remove?: { label: string; onRemove: () => void };
   /** Its Feed has failed every try for a day (FEE-126): a badge on its corner, and its name says so. */
   notUpdating?: boolean;
+  /** It's riding on top while the row reorders (FEE-157): raised, as a chip picked up. */
+  lifted?: boolean;
 }) {
   const settle = useChipSettle();
   // A badged chip makes room on its right, so its name never runs under the badge's notch, at any size.
@@ -54,21 +77,32 @@ function Chip({
   return (
     <View onLayout={onLayout}>
       <DepthPressable
-        level={selected ? 'raised' : 'soft'}
+        level={selected || lifted ? "raised" : "soft"}
         settle={settle}
         role="tab"
-        aria-label={failing ? `${accessibleName}, not updating` : accessibleName}
+        aria-label={
+          failing ? `${accessibleName}, not updating` : accessibleName
+        }
         aria-selected={selected}
         // The row scrolls sideways: a swipe that starts on a chip never sinks it (FEE-147).
         unstable_pressDelay={IN_SCROLLER_PRESS_DELAY}
         onPress={onPress}
         onLongPress={onLongPress}
-        accessibilityActions={remove ? [{ name: 'remove', label: remove.label }] : undefined}
-        onAccessibilityAction={remove ? (event) => event.nativeEvent.actionName === 'remove' && remove.onRemove() : undefined}
+        accessibilityActions={
+          remove ? [{ name: "remove", label: remove.label }] : undefined
+        }
+        onAccessibilityAction={
+          remove
+            ? (event) =>
+                event.nativeEvent.actionName === "remove" && remove.onRemove()
+            : undefined
+        }
         // Every chip is an object, not an outline (FEE-74, D27): soft, the chosen one raised, and one under the finger
         // sinks to pressed. Its label identifies it, at 4.5:1 on every face (Q14, D26).
         className="flex-row items-center gap-inside rounded-full px-group py-related"
-        style={failing ? { paddingRight: spacing.group + badgeRoom } : undefined}
+        style={
+          failing ? { paddingRight: spacing.group + badgeRoom } : undefined
+        }
       >
         {children}
       </DepthPressable>
@@ -91,9 +125,18 @@ function NotUpdatingBadge({ tone }: { tone: ChipTone }) {
       pointerEvents="none"
       accessible={false}
       className="absolute items-center justify-center rounded-full bg-background"
-      style={{ top: -notch / 3, right: -notch / 4, width: notch, height: notch }}
+      style={{
+        top: -notch / 3,
+        right: -notch / 4,
+        width: notch,
+        height: notch,
+      }}
     >
-      <AppSymbol name={{ ios: 'exclamationmark.triangle', android: 'warning' }} size={BADGE} tintColor={themes[colorScheme][tone]} />
+      <AppSymbol
+        name={{ ios: "exclamationmark.triangle", android: "warning" }}
+        size={BADGE}
+        tintColor={themes[colorScheme][tone]}
+      />
     </View>
   );
 }
@@ -120,7 +163,7 @@ function ChipLabel({ label, tone }: { label: string; tone: ChipTone }) {
         fontSize: fontSize * fontScale,
         lineHeight: lineHeight * fontScale,
         color: themes[colorScheme][tone],
-        transitionProperty: 'color',
+        transitionProperty: "color",
         transitionDuration: duration,
         transitionTimingFunction: cubicBezier(...easing),
       }}
@@ -169,23 +212,38 @@ export function ChipRow({
   /** Each chip's place in the row, by Feed id (All is ''), measured as it lays out. */
   const chipAt = useRef(new Map<string, Box>());
   const { chipMenu } = useStartState();
-  const [menu, setMenu] = useState<Menu | null>(chipMenu ? { id: chipMenu, open: true } : null);
+  const [menu, setMenu] = useState<Menu | null>(
+    chipMenu ? { id: chipMenu, open: true } : null,
+  );
   const place = (event: LayoutChangeEvent, id: string) => {
     const { x, y, width, height } = event.nativeEvent.layout;
     chipAt.current.set(id, { x, y, width, height });
     // A menu opened before its chip was measured (the gallery's) finds its place now.
-    setMenu((now) => (now?.id === id && !now.box ? { ...now, box: { x, y, width, height } } : now));
+    setMenu((now) =>
+      now?.id === id && !now.box
+        ? { ...now, box: { x, y, width, height } }
+        : now,
+    );
   };
-  const openMenu = (id: string) => setMenu({ id, open: true, box: chipAt.current.get(id) });
+  const openMenu = (id: string) =>
+    setMenu({ id, open: true, box: chipAt.current.get(id) });
   const menuChip = menu ? chips.find((chip) => chip.id === menu.id) : undefined;
   const [row, setRow] = useState({ width: 0, content: 0 });
   /** Where the row is scrolled to: native for the fades, a ref for the reveal (no React state on a scroll). */
   const [scroll] = useState(() => new Animated.Value(0));
   const scrollX = useRef(0);
   const [onScroll] = useState(() =>
-    Animated.event([{ nativeEvent: { contentOffset: { x: scroll } } }], { useNativeDriver: true }),
+    Animated.event([{ nativeEvent: { contentOffset: { x: scroll } } }], {
+      useNativeDriver: true,
+    }),
   );
   const fades = fadeRanges(row.width, row.content, FADE);
+  // The row reorders when a Return arrives or ends (FEE-157): chips glide to their places, the furthest-travelling on top.
+  const lifted = useChipMoves(chips, reduceMotion);
+  const { duration, easing } = motion.chipMove;
+  const move = reduceMotion
+    ? undefined
+    : LinearTransition.duration(duration).easing(Easing.bezier(...easing));
   /** The choice last brought into view; undefined until the row has laid out once. */
   const revealed = useRef<string | null | undefined>(undefined);
 
@@ -193,10 +251,15 @@ export function ChipRow({
   // half under a fade. It never runs again for the same choice, so nothing (a scroll, a Feed added) pulls the row back.
   useEffect(() => {
     if (revealed.current === selected) return;
-    const chip = chipAt.current.get(selected ?? '');
+    const chip = chipAt.current.get(selected ?? "");
     if (!chip || row.width === 0) return;
     revealed.current = selected;
-    const to = revealOffset(chip, { scrollX: scrollX.current, width: row.width, fade: FADE, edge: spacing.edge });
+    const to = revealOffset(chip, {
+      scrollX: scrollX.current,
+      width: row.width,
+      fade: FADE,
+      edge: spacing.edge,
+    });
     if (to === null) return;
     scroller.current?.scrollTo({ x: to, animated: !reduceMotion });
     scrollX.current = Math.min(to, Math.max(0, row.content - row.width));
@@ -220,35 +283,75 @@ export function ChipRow({
           scrollX.current = event.nativeEvent.contentOffset.x;
         }}
         scrollEventThrottle={16}
-        onLayout={(event) => setRow((now) => ({ ...now, width: event.nativeEvent.layout.width }))}
-        onContentSizeChange={(content) => setRow((now) => ({ ...now, content }))}
+        onLayout={(event) =>
+          setRow((now) => ({ ...now, width: event.nativeEvent.layout.width }))
+        }
+        onContentSizeChange={(content) =>
+          setRow((now) => ({ ...now, content }))
+        }
         contentContainerClassName="items-center gap-related px-edge"
         // Room for a badge grows only with Android's font size, never on a scroll or a keyboard (FEE-126). The row
         // clips what's drawn outside it, so it leaves room for the chosen chip's whole shadow below, and gives the
         // extra back, so the first row still sits `related` below the chips (FEE-148).
         // react-doctor-disable-next-line react-doctor/rn-scrollview-dynamic-padding
-        contentContainerStyle={{ paddingTop: badgeRoom, paddingBottom: SHADOW_REACH }}
+        contentContainerStyle={{
+          paddingTop: badgeRoom,
+          paddingBottom: SHADOW_REACH,
+        }}
         style={{ marginBottom: spacing.related - SHADOW_REACH }}
       >
-        <Chip accessibleName="All" selected={selected === null} onPress={() => onSelect(null)} onLayout={(event) => place(event, '')}>
-          <ChipLabel label="All" tone={chipTone({ selected: selected === null })} />
+        <Chip
+          accessibleName="All"
+          selected={selected === null}
+          onPress={() => onSelect(null)}
+          onLayout={(event) => place(event, "")}
+        >
+          <ChipLabel
+            label="All"
+            tone={chipTone({ selected: selected === null })}
+          />
         </Chip>
         {/* Every chip stays mounted: a chosen one is measured to scroll into view, and a person's Feeds are tens of small pills. */}
         {/* react-doctor-disable-next-line react-doctor/rn-no-scrollview-mapped-list */}
         {chips.map((chip) => (
-          <Chip
+          <Reanimated.View
             key={chip.id}
-            accessibleName={chip.title}
-            selected={selected === chip.id}
-            onPress={() => onSelect(chip.id)}
-            onLayout={(event) => place(event, chip.id)}
-            onLongPress={() => openMenu(chip.id)}
-            remove={{ label: `Remove ${chip.title}`, onRemove: () => onRemove(chip) }}
-            notUpdating={notUpdating(chip, now)}
+            testID={`chip-slot-${chip.id}`}
+            layout={move}
+            style={{ zIndex: lifted.has(chip.id) ? 1 : 0 }}
           >
-            <FeedIcon key={chip.faviconUrl} url={chip.faviconUrl} title={chip.title} size={ICON} fallback="none" />
-            <ChipLabel label={chipLabel(chip.title)} tone={chipTone({ selected: selected === chip.id })} />
-          </Chip>
+            <Chip
+              lifted={lifted.has(chip.id)}
+              // A Return is told in the chip's name too, so the lit look isn't only visual (FEE-157).
+              accessibleName={
+                chip.returned ? `${chip.title}, new post` : chip.title
+              }
+              selected={selected === chip.id}
+              onPress={() => onSelect(chip.id)}
+              onLayout={(event) => place(event, chip.id)}
+              onLongPress={() => openMenu(chip.id)}
+              remove={{
+                label: `Remove ${chip.title}`,
+                onRemove: () => onRemove(chip),
+              }}
+              notUpdating={notUpdating(chip, now)}
+            >
+              <FeedIcon
+                key={chip.faviconUrl}
+                url={chip.faviconUrl}
+                title={chip.title}
+                size={ICON}
+                fallback="none"
+              />
+              <ChipLabel
+                label={chipLabel(chip.title)}
+                tone={chipTone({
+                  selected: selected === chip.id,
+                  lit: chip.returned,
+                })}
+              />
+            </Chip>
+          </Reanimated.View>
         ))}
         {menu && menuChip ? (
           // The menu's anchor: an empty box over the chip, scrolling with it, that never takes a touch. The chips
@@ -256,14 +359,28 @@ export function ChipRow({
           <View
             pointerEvents="box-none"
             className="absolute"
-            style={{ left: (menu.box ?? NO_BOX).x, top: (menu.box ?? NO_BOX).y }}
+            style={{
+              left: (menu.box ?? NO_BOX).x,
+              top: (menu.box ?? NO_BOX).y,
+            }}
           >
             <NativeMenu
               open={menu.open}
               onClose={() => setMenu((now) => now && { ...now, open: false })}
-              actions={[{ label: `Remove ${menuChip.title}`, destructive: true, onPress: () => onRemove(menuChip) }]}
+              actions={[
+                {
+                  label: `Remove ${menuChip.title}`,
+                  destructive: true,
+                  onPress: () => onRemove(menuChip),
+                },
+              ]}
             >
-              <View style={{ width: (menu.box ?? NO_BOX).width, height: (menu.box ?? NO_BOX).height }} />
+              <View
+                style={{
+                  width: (menu.box ?? NO_BOX).width,
+                  height: (menu.box ?? NO_BOX).height,
+                }}
+              />
             </NativeMenu>
           </View>
         ) : null}
@@ -277,7 +394,11 @@ export function ChipRow({
             className="absolute bottom-0 left-0 top-0"
             style={{
               width: FADE,
-              opacity: scroll.interpolate({ inputRange: fades.start, outputRange: [0, 1], extrapolate: 'clamp' }),
+              opacity: scroll.interpolate({
+                inputRange: fades.start,
+                outputRange: [0, 1],
+                extrapolate: "clamp",
+              }),
               backgroundImage: `linear-gradient(to left, ${transparent(background)}, ${background})`,
             }}
           />
@@ -287,7 +408,11 @@ export function ChipRow({
             className="absolute bottom-0 right-0 top-0"
             style={{
               width: FADE,
-              opacity: scroll.interpolate({ inputRange: fades.end, outputRange: [1, 0], extrapolate: 'clamp' }),
+              opacity: scroll.interpolate({
+                inputRange: fades.end,
+                outputRange: [1, 0],
+                extrapolate: "clamp",
+              }),
               backgroundImage: `linear-gradient(to right, ${transparent(background)}, ${background})`,
             }}
           />

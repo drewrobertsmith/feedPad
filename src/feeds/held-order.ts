@@ -19,11 +19,13 @@ const sameOrder = (held: readonly string[] | null, chips: FeedChip[]) =>
   held !== null && held.length === chips.length && chips.every((chip, i) => chip.id === held[i]);
 
 /**
- * The chips as the Feeds screen shows them: the server's order is taken only when the owner arrives, on the first
- * chips after a cold open or when the app comes back from the background; between arrivals chips join and leave
- * but never move (FEE-154, Q1). Its AppState listener is removed on unmount (Q20).
+ * The chips as the Feeds screen shows them. While All is chosen (`chosen` null, or anything that isn't one of the
+ * User's Feeds, which means All), they follow the server's order as it changes (FEE-157). On a Feed, the order is
+ * taken only when the owner arrives, on the first chips after a cold open or when the app comes back from the
+ * background; between arrivals chips join and leave but never move (FEE-154, Q1). Its AppState listener is removed on
+ * unmount (Q20).
  */
-export function useHeldChips(view: ChipsView): ChipsView {
+export function useHeldChips(view: ChipsView, chosen: string | null | undefined): ChipsView {
   const [held, setHeld] = useState<readonly string[] | null>(null);
   const [arriving, setArriving] = useState(true);
   useEffect(() => {
@@ -39,7 +41,8 @@ export function useHeldChips(view: ChipsView): ChipsView {
   }, []);
 
   if (view.status !== 'ready') return view;
-  const chips = arriving ? view.chips : arrangeChips(held, view.chips);
+  const onAll = !view.chips.some((chip) => chip.id === chosen);
+  const chips = arriving || onAll ? view.chips : arrangeChips(held, view.chips);
   // Derived during render, as React recommends for adjusting state to new props: the order shown is the one held.
   if (arriving) setArriving(false);
   if (!sameOrder(held, chips)) setHeld(chips.map((chip) => chip.id));

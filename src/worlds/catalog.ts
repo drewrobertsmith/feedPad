@@ -288,3 +288,15 @@ export const NEW_ADDRESS_WORLDS = [
 ] as const satisfies readonly CatalogWorld[];
 
 export type NewAddressWorldId = (typeof NEW_ADDRESS_WORLDS)[number]['id'];
+
+/** A Return lights its chip (FEE-157): full strength, "new post", first in the row on All. */
+export const RETURN_WORLDS = [
+  { id: 'return-dark', label: 'A Return, dark', spec: { colorScheme: 'dark', feeds: 'some', returned: ['f3'] } },
+  { id: 'return-light', label: 'A Return, light', spec: { colorScheme: 'light', feeds: 'some', returned: ['f3'] } },
+  { id: 'return-failing', label: 'A Return on a failing Feed', spec: { colorScheme: 'dark', feeds: 'some', failing: 'day', returned: ['f1'] } },
+  { id: 'return-chosen', label: 'A Return, its chip chosen', spec: { colorScheme: 'dark', feeds: 'some', returned: ['f3'], feed: 'f3' } },
+  { id: 'returns-several', label: 'Several Returns', spec: { colorScheme: 'dark', feeds: 'some', chips: 'many', returned: ['f6', 'f3'] } },
+  { id: 'return-largest-font', label: 'A Return, largest font size', spec: { colorScheme: 'dark', feeds: 'some', returned: ['f3'], fontScale: 2 } },
+] as const satisfies readonly CatalogWorld[];
+
+export type ReturnWorldId = (typeof RETURN_WORLDS)[number]['id'];

@@ -1,5 +1,5 @@
 import { Redirect, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 
 import { useAuth } from '@/auth/auth-context';
 
@@ -11,10 +11,10 @@ export default function AuthReturnRoute() {
   const { convexAuthCode, convexAuthError } = useLocalSearchParams<{ convexAuthCode?: string; convexAuthError?: string }>();
   const { session, completeSignIn } = useAuth();
 
+  // Once per link; the provider redeems each code only once.
+  const complete = useEffectEvent((code?: string, error?: string) => completeSignIn({ code, error }));
   useEffect(() => {
-    completeSignIn({ code: convexAuthCode, error: convexAuthError });
-    // Once per link: the code can only be redeemed once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    complete(convexAuthCode, convexAuthError);
   }, [convexAuthCode, convexAuthError]);
 
   return <Redirect href={session === 'signed-in' ? '/' : '/sign-in'} />;

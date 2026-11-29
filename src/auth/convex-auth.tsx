@@ -4,7 +4,7 @@ import { ConvexReactClient, useConvexAuth, useMutation, useQuery } from 'convex/
 import { ConvexError } from 'convex/values';
 import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { api } from '../../convex/_generated/api';
 import { APP_RETURN } from '../../convex/lib/appReturn';
@@ -36,6 +36,8 @@ function ConvexAuthBridge({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const deleteOnServer = useMutation(api.account.deleteAccount);
   const [deletion, setDeletion] = useState<Auth['deletion']>('idle');
+  /** The return link's code is single-use; development runs effects twice, so remember the one redeemed. */
+  const redeemed = useRef<string | null>(null);
 
   // Crash reports name the signed-in User by their opaque id only, and no one once signed out (T50).
   const userId = isAuthenticated ? account?.id : undefined;
@@ -84,7 +86,8 @@ function ConvexAuthBridge({ children }: { children: ReactNode }) {
     },
     completeSignIn: async ({ code, error }) => {
       if (error !== undefined) return setView(signInOutcome({ status: 'error', userError: { error } }));
-      if (code === undefined) return;
+      if (code === undefined || code === redeemed.current) return;
+      redeemed.current = code;
       setView({ status: 'busy' });
       const result = await signIn({ code });
       trail('user.signed-in', { outcome: result.status === 'complete' ? 'ok' : 'failed' });

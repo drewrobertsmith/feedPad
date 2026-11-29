@@ -44,6 +44,10 @@ _Avoid_: Latest, stream, timeline, home, the feed
 An Article you have opened.
 _Avoid_: Seen, viewed, opened
 
+**Return**:
+A Feed's first Article after a day or more of silence (FEE-156); its chip goes to the front and shows at full strength until you read an Article from it or its window ends. Its window is the Feed's usual gap between Articles, at most two weeks, from when feedSmith first stored it.
+_Avoid_: Event, new post, unread, comeback
+
 **Saved**:
 An Article you have marked to read later.
 _Avoid_: Bookmarked, read later list, favorite, starred

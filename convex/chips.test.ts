@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
-import { describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
@@ -15,6 +15,7 @@ vi.mock('@convex-dev/auth/server', async (original) => ({
 const modules = import.meta.glob('./**/*.ts');
 const NOW = Date.UTC(2026, 10, 21, 12);
 const HOUR = 3_600_000;
+const MINUTE = 60_000;
 
 /** User A follows these Feeds, each with one Article published `ago` before NOW. */
 async function setup(feeds: { title: string; ago: number }[]) {
@@ -66,6 +67,11 @@ const fetched = (s: Awaited<ReturnType<typeof setup>>, i: number, gap: number, c
     })),
   });
 const feedDoc = (s: Awaited<ReturnType<typeof setup>>, i: number) => s.t.run((ctx) => ctx.db.get(s.feedIds[i]));
+/** Every stored post is Read, so no Feed has a live Return and chips sit in their quiet order (FEE-156). */
+const readAll = (s: Awaited<ReturnType<typeof setup>>) =>
+  s.t.run(async (ctx) => {
+    for (const article of await ctx.db.query('articles').take(500)) await ctx.db.patch(article._id, { readAt: NOW });
+  });
 
 describe('quiet chips sit rarest first (FEE-155)', () => {
   test('Feeds come back by their usual gap between posts, longest first', async () => {
@@ -73,12 +79,14 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
     await fetched(s, 0, HOUR, 6);
     await fetched(s, 1, 40 * DAY, 4);
     await fetched(s, 2, 3 * DAY, 4);
+    await readAll(s);
     expect(await titles(s)).toEqual(['Rare', 'Regular', 'Busy']);
   });
 
   test('a Feed with fewer than two Articles has no usual gap and sorts as rarest', async () => {
     const s = await setup(['Rare', 'Just added'].map((title) => ({ title, ago: HOUR })));
     await fetched(s, 0, 40 * DAY, 4);
+    await readAll(s);
     expect(await titles(s)).toEqual(['Just added', 'Rare']);
     expect((await feedDoc(s, 1))!.usualGap).toBeUndefined();
   });
@@ -89,7 +97,9 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
       { title: 'B', ago: HOUR },
       { title: 'C', ago: 5 * HOUR },
     ]);
+    await readAll(s);
     expect(await titles(s)).toEqual(['A', 'B', 'C']);
+    await readAll(s);
     expect(await titles(s)).toEqual(['A', 'B', 'C']);
   });
 
@@ -130,6 +140,7 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
       articles: [60, 100, 140].map((days) => ({ guid: `r${days}`, title: `R${days}`, publishedAt: NOW - days * DAY, blocks: [], omitted: [] })),
     });
     expect((await s.t.run((ctx) => ctx.db.get(rare)))!.usualGap).toBe(40 * DAY);
+    await readAll(s);
     expect(await titles(s)).toEqual(['Rare', 'Busy']);
   });
 
@@ -138,6 +149,7 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
     await fetched(s, 0, 40 * DAY, 4);
     await fetched(s, 1, HOUR, 4);
     await s.t.run((ctx) => ctx.db.patch(s.feedIds[1], { pinOrder: 1 }));
+    await readAll(s);
     expect(await titles(s)).toEqual(['Rare', 'Busy']);
   });
 
@@ -163,6 +175,130 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
       const i = Number(feed.title.slice(1));
       expect(feed.usualGap).toBe(i === 0 ? undefined : (i + 1) * HOUR);
     }
+  });
+});
+
+describe('a Return brings its chip to the front (FEE-156)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  /** The `i`th Feed gets a post published at `publishedAt`, stored now (the clock's time). */
+  const post = (s: Awaited<ReturnType<typeof setup>>, i: number, publishedAt: number, guid = `p${i}-${publishedAt}`) =>
+    s.t.run(async (ctx) => {
+      const feed = (await ctx.db.get(s.feedIds[i]))!;
+      return ctx.db.insert('articles', { userId: feed.userId, feedId: feed._id, guid, title: guid, publishedAt });
+    });
+  const chips = async (s: Awaited<ReturnType<typeof setup>>) =>
+    (await s.a.query(api.feeds.chips, {})).map((chip) => `${chip.title}${chip.returned ? ' (returned)' : ''}`);
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+  test('a post after a day or more of silence is a Return, and one after less isn’t', async () => {
+    const s = await setup([
+      { title: 'Quiet a day', ago: 25 * HOUR },
+      { title: 'Quiet a while', ago: 23 * HOUR },
+    ]);
+    await readAll(s);
+    await post(s, 0, NOW);
+    await post(s, 1, NOW);
+    expect(await chips(s)).toEqual(['Quiet a day (returned)', 'Quiet a while']);
+  });
+
+  test('its window is the usual gap, counted from when it was stored, even for a backdated post', async () => {
+    const s = await setup([{ title: 'Regular', ago: 20 * DAY }]);
+    await readAll(s);
+    await s.t.run((ctx) => ctx.db.patch(s.feedIds[0], { usualGap: 3 * DAY }));
+    // Published ten days ago, but only stored now: its window starts now.
+    await post(s, 0, NOW - 10 * DAY);
+    later(3 * DAY - MINUTE);
+    expect(await chips(s)).toEqual(['Regular (returned)']);
+    later(2 * MINUTE);
+    expect(await chips(s)).toEqual(['Regular']);
+  });
+
+  test('a window is at most 14 days, and a Feed with no usual gap gets all 14', async () => {
+    const s = await setup([
+      { title: 'Very rare', ago: 100 * DAY },
+      { title: 'No gap yet', ago: 100 * DAY },
+    ]);
+    await readAll(s);
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.feedIds[0], { usualGap: 60 * DAY });
+      await ctx.db.patch(s.feedIds[1], { usualGap: undefined });
+    });
+    await post(s, 0, NOW);
+    await post(s, 1, NOW);
+    later(14 * DAY - MINUTE);
+    expect((await chips(s)).sort()).toEqual(['No gap yet (returned)', 'Very rare (returned)']);
+    later(2 * MINUTE);
+    expect((await chips(s)).sort()).toEqual(['No gap yet', 'Very rare']);
+  });
+
+  test('reading any post from the Return ends it; reading an older post doesn’t', async () => {
+    const s = await setup([{ title: 'Rare', ago: 10 * DAY }]);
+    const first = await post(s, 0, NOW - HOUR);
+    await post(s, 0, NOW);
+    const older = await s.t.run(async (ctx) =>
+      (await ctx.db.query('articles').withIndex('by_feed_guid', (q) => q.eq('feedId', s.feedIds[0]).eq('guid', 'g0')).unique())!._id,
+    );
+    await s.a.mutation(api.articles.markRead, { id: older });
+    expect(await chips(s)).toEqual(['Rare (returned)']);
+    await s.a.mutation(api.articles.markRead, { id: first });
+    expect(await chips(s)).toEqual(['Rare']);
+  });
+
+  test('a Feed with only one post has it as its Return; one with none has no Return', async () => {
+    const s = await setup([{ title: 'Just added', ago: 3 * DAY }]);
+    const empty = await s.t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!._id;
+      return ctx.db.insert('feeds', { userId: user, url: 'https://e.example.com/feed', title: 'Empty' });
+    });
+    expect(empty).toBeDefined();
+    expect(await chips(s)).toEqual(['Just added (returned)', 'Empty']);
+  });
+
+  test('Returns come first, newest arrival first; then quiet Feeds, rarest first', async () => {
+    const s = await setup(['Busy', 'Rare', 'Back first', 'Back last'].map((title) => ({ title, ago: 3 * DAY })));
+    await readAll(s);
+    await s.t.run(async (ctx) => {
+      await ctx.db.patch(s.feedIds[0], { usualGap: HOUR });
+      await ctx.db.patch(s.feedIds[1], { usualGap: 40 * DAY });
+      await ctx.db.patch(s.feedIds[2], { usualGap: 5 * DAY });
+      await ctx.db.patch(s.feedIds[3], { usualGap: 5 * DAY });
+    });
+    await post(s, 3, NOW - 2 * HOUR);
+    later(HOUR);
+    await post(s, 2, NOW);
+    later(HOUR);
+    // Stored last, though published earlier: the newest arrival leads.
+    await post(s, 3, NOW - 3 * HOUR, 'late');
+    expect(await chips(s)).toEqual(['Back last (returned)', 'Back first (returned)', 'Rare', 'Busy']);
+  });
+
+  test('a rare Feed whose posts are all older than 30 days still has its Return (D39)', async () => {
+    const s = await setup([{ title: 'Busy', ago: HOUR }]);
+    await readAll(s);
+    const rare = await s.t.run(async (ctx) => {
+      const user = (await ctx.db.query('users').first())!._id;
+      return ctx.db.insert('feeds', { userId: user, url: 'https://z.example.com/feed', title: 'Rare' });
+    });
+    await s.t.mutation(internal.refresh.recordFetch, {
+      feedId: rare,
+      now: NOW,
+      articles: [40, 80].map((days) => ({ guid: `r${days}`, title: `R${days}`, publishedAt: NOW - days * DAY, blocks: [], omitted: [] })),
+    });
+    expect(await chips(s)).toEqual(['Rare (returned)', 'Busy']);
+  });
+
+  test("another User sees none of it, and can't end it", async () => {
+    const s = await setup([{ title: 'Rare', ago: 10 * DAY }]);
+    await readAll(s);
+    const back = await post(s, 0, NOW);
+    expect(await s.b.query(api.feeds.chips, {})).toEqual([]);
+    await s.b.mutation(api.articles.markRead, { id: back });
+    expect(await chips(s)).toEqual(['Rare (returned)']);
   });
 });
 

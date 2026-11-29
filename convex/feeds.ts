@@ -381,8 +381,8 @@ export const MAX_PINS = 3;
 const CHIP_LIMIT = 200;
 
 /**
- * The chip row (P5): the signed-in User's Feeds by their newest Article. A leftover Pin value
- * changes nothing (D40, FEE-153). Never a feed URL (Q9).
+ * The chip row (P5): the signed-in User's Feeds, rarest first, by their usual gap between posts (FEE-155); one with
+ * fewer than two posts has none and counts as rarest. A leftover Pin value changes nothing (D40). Never a feed URL (Q9).
  */
 export const chips = query({
   args: {},
@@ -402,19 +402,10 @@ export const chips = query({
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId))
       .take(CHIP_LIMIT);
-    const newest = await Promise.all(
-      feeds.map(async (feed) => {
-        const latest = await ctx.db
-          .query('articles')
-          .withIndex('by_feed_published', (q) => q.eq('feedId', feed._id))
-          .order('desc')
-          .first();
-        return latest?.publishedAt ?? 0;
-      }),
-    );
-    const ranked = feeds.map((feed, i) => ({ feed, newest: newest[i] }));
-    ranked.sort((x, y) => y.newest - x.newest);
-    return ranked.map(({ feed }) => {
+    // Rarest first; ties keep their stored order (the sort is stable).
+    const rarest = (x: (typeof feeds)[number], y: (typeof feeds)[number]) =>
+      x.usualGap === y.usualGap ? 0 : x.usualGap === undefined ? -1 : y.usualGap === undefined ? 1 : y.usualGap - x.usualGap;
+    return feeds.toSorted(rarest).map((feed) => {
       const chip: {
         id: typeof feed._id;
         title: string;

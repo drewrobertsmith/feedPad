@@ -22,6 +22,11 @@ export default defineSchema({
      * from a long <title> is shortened once, on a fetch, and never checked again.
      */
     nameChecked: v.optional(v.boolean()),
+    /**
+     * The median gap between its posts, in ms (FEE-155): chips sit longest first. Written only when it changes, when
+     * a fetch stores new posts; none with fewer than two posts, which sorts as rarest.
+     */
+    usualGap: v.optional(v.number()),
     /** Set when Pinned (P9): Pinned chips follow All in this order, at most three. */
     pinOrder: v.optional(v.number()),
     /**

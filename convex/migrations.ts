@@ -3,6 +3,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation } from './_generated/server';
+import { updateUsualGap } from './lib/feed/record';
 import { ensureFetchBooked } from './lib/feed/timer';
 
 const BATCH = 100;
@@ -160,6 +161,25 @@ export const clearPins = internalMutation({
     const pinned = page.page.filter((feed) => feed.pinOrder !== undefined);
     await Promise.all(pinned.map((feed) => ctx.db.patch(feed._id, { pinOrder: undefined })));
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.clearPins, { cursor: page.continueCursor });
+    return null;
+  },
+});
+
+/** Feeds per page of FEE-155's backfill: each reads up to 51 of its Articles. */
+const GAP_BATCH = 50;
+
+/**
+ * FEE-155: gives every existing Feed its usual gap between posts, so chips sit rarest first from the start. Writes a
+ * Feed only when its gap changes. Safe to run more than once. Run once on each deployment after the deploy that adds
+ * it: `bunx convex run migrations:fillUsualGaps`.
+ */
+export const fillUsualGaps = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.null(),
+  handler: async (ctx, { cursor }) => {
+    const page = await ctx.db.query('feeds').paginate({ cursor: cursor ?? null, numItems: GAP_BATCH });
+    await Promise.all(page.page.map((feed) => updateUsualGap(ctx, feed)));
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.fillUsualGaps, { cursor: page.continueCursor });
     return null;
   },
 });

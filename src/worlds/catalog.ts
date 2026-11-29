@@ -65,6 +65,14 @@ export const ALL_WORLDS = [
     label: "A Feed's menu, largest font size",
     spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1', chipMenu: 'f1', fontScale: 2 },
   },
+  // FEE-167: pictures still on their way, each row's square a blur of its picture's colours.
+  { id: 'all-images-loading', label: 'Pictures loading', spec: { colorScheme: 'dark', feeds: 'images-loading' } },
+  { id: 'all-images-loading-light', label: 'Pictures loading, light', spec: { colorScheme: 'light', feeds: 'images-loading' } },
+  {
+    id: 'all-images-loading-remove-animations',
+    label: 'Pictures loading, Remove animations',
+    spec: { colorScheme: 'dark', feeds: 'images-loading', reduceMotion: true },
+  },
   {
     id: 'all-remove-animations',
     label: 'All, Remove animations',

@@ -43,6 +43,7 @@ import { RUNWAY_PHOTO } from '@/worlds/fixture-images';
 import { createWorld, type CatalogWorld, type World, type WorldSpec } from '@/worlds/world';
 import { touchAndHold, touchThenScroll } from '../../../test/touch';
 import { layOutList, renderWorld } from '../../../test/world-router';
+import { motion } from '@/theme/motion';
 
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 
@@ -76,28 +77,31 @@ describe('All', () => {
     remove: string | null;
     /** The chip's menu, open: its one action, by name (FEE-97); null when closed. */
     menu: string | null;
+    /** How a row's picture replaces its thumbhash's blur when it arrives (FEE-167): a short fade, or at once. */
+    imageSwap: 'fade' | 'instant';
   };
   const ROWS = FIXTURE_ROWS.length;
   const READ = FIXTURE_ROWS.filter((r) => r.read).length;
   const VERGE_ROWS = FIXTURE_ROWS.filter((r) => r.feedId === 'f1').length;
+  const pictures = { rows: ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' } as const;
   const SHOWS: Record<AllWorldId, Shows> = {
-    'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null },
-    'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null },
-    'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, menu: null },
-    'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-feed': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-feed-light': { rows: 1, read: 0, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Calm Notes', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null },
+    'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade' },
+    'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade' },
+    'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, menu: null, imageSwap: 'fade' },
+    'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-feed': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-feed-light': { rows: 1, read: 0, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Calm Notes', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
     // FEE-93: empty only for a Feed that has never had an Article.
-    'all-feed-empty': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Farnam Street', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove Farnam Street', menu: null },
+    'all-feed-empty': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Farnam Street', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove Farnam Street', menu: null, imageSwap: 'fade' },
     // FEE-93: a rare writer's last two posts, months old, one Read; never an empty page.
-    'feed-rare': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'feed-rare-light': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null },
+    'feed-rare': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'feed-rare-light': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
     // FEE-93: a frequent site shows its whole last 30 days, more than five.
-    'feed-frequent': { rows: VERGE_ROWS + 4, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-many-feeds': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null },
+    'feed-frequent': { rows: VERGE_ROWS + 4, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-many-feeds': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
     'all-many-feeds-largest-font': {
       rows: ROWS,
       read: READ,
@@ -110,14 +114,19 @@ describe('All', () => {
       updated: 'Updated 5 min ago',
       remove: null,
       menu: null,
+      imageSwap: 'fade',
     },
     // FEE-97: a Feed chip's long-press menu, holding Remove.
-    'feed-menu': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge' },
-    'feed-menu-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge' },
-    'feed-menu-largest-font': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge' },
-    'all-remove-animations': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null },
-    'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null },
-    'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null },
+    'feed-menu': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade' },
+    'feed-menu-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade' },
+    'feed-menu-largest-font': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade' },
+    'all-remove-animations': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'instant' },
+    // FEE-167: the pictures are still on their way; each square is its picture's blur until it arrives.
+    'all-images-loading': { ...pictures, theme: 'dark' },
+    'all-images-loading-light': { ...pictures, theme: 'light' },
+    'all-images-loading-remove-animations': { ...pictures, theme: 'dark', imageSwap: 'instant' },
+    'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
   };
 
   test.each(ALL_WORLDS)('$label', async ({ id, spec }) => {
@@ -147,6 +156,18 @@ describe('All', () => {
     if (shows.menu) expect(screen.getByRole('menuitem', { name: shows.menu })).toBeOnTheScreen();
     if (shows.selected) expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(shows.selected);
     expect(screen.queryAllByTestId('row-feed-name')).toHaveLength(shows.feedNames);
+    // Every row picture with a thumbhash draws its blur, cropped like the picture, until the picture replaces it (FEE-167).
+    for (const image of screen.queryAllByTestId('row-image')) {
+      const { placeholder, placeholderContentFit, transition } = image.props;
+      if (!placeholder) {
+        expect(transition ?? null).toBeNull();
+        continue;
+      }
+      // expo-image hands its native view a thumbhash as a `thumbhash:/` address.
+      expect(placeholder).toEqual([{ uri: expect.stringMatching(/^thumbhash:\//) }]);
+      expect(placeholderContentFit).toBe('cover');
+      expect(transition ?? null).toEqual(shows.imageSwap === 'fade' ? motion.thumbnailArrive : null);
+    }
     expect(Uniwind.currentTheme).toBe(shows.theme);
   });
 

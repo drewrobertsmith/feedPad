@@ -12,6 +12,7 @@ import { byline, publishedAgo } from '@/feeds/format';
 import { recordOrigin, registerRow } from '@/navigation/article-origin';
 import { rectOf, type ViewRef } from '@/navigation/measure';
 import { READ_IMAGE_OPACITY, ROW_CLASS } from '@/components/article-row-style';
+import { motion } from '@/theme/motion';
 import { themes } from '@/theme/tokens';
 
 /**
@@ -46,7 +47,7 @@ export function ArticleRowContent({
   image?: 'show' | 'space';
   thumbRef?: Ref<ViewRef>;
 }) {
-  const { fontScale, now } = useEnvironment();
+  const { fontScale, now, reduceMotion } = useEnvironment();
   const ago = publishedAgo(article.publishedAt, now());
   const credit = byline(article.authors);
   const side = Math.min(IMAGE * fontScale, IMAGE_MAX);
@@ -97,6 +98,10 @@ export function ArticleRowContent({
                 source={{ uri: article.imageUrl }}
                 accessible={false}
                 contentFit="cover"
+                // A blur of the picture's colours while it loads, cropped as it will be, fading into it (FEE-167).
+                placeholder={article.thumbhash ? { thumbhash: article.thumbhash } : undefined}
+                placeholderContentFit="cover"
+                transition={article.thumbhash && !reduceMotion ? motion.thumbnailArrive : null}
                 recyclingKey={article.id}
                 style={{ width: side, height: side, opacity: article.read ? READ_IMAGE_OPACITY : 1 }}
               />

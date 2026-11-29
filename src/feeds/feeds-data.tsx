@@ -17,6 +17,8 @@ export type ArticleRow = {
   subtitle?: string;
   /** The lead image beside it, when there is one. */
   imageUrl?: string;
+  /** A blur of the lead image's colours, as a thumbhash, shown while it loads (FEE-167). */
+  thumbhash?: string;
   /** Who wrote it, by name (FEE-41). */
   authors?: string[];
   feedTitle: string;

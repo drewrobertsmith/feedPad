@@ -10,6 +10,12 @@ export const motion = {
    */
   chipSelect: { duration: 150, easing: [0.2, 0, 0, 1] },
   /**
+   * A row's picture arriving over its thumbhash's blur (FEE-167): the same picture coming into focus, so a short
+   * dissolve, easing out. Rows are scanned every day, so it's brief; a picture already loaded shows at once, and with
+   * Remove animations the picture replaces the blur at once too.
+   */
+  thumbnailArrive: { duration: 150, timing: 'ease-out', effect: 'cross-dissolve' },
+  /**
    * The chip row reorders (FEE-157): a Return arriving or ending. Every chip glides to its new place together over
    * `duration` on Material's emphasized curve, the chip that travels furthest riding on top, raised, so you can follow
    * it and two chips never share a place unseen. A Return arriving holds that lift `settle` longer once it lands, then

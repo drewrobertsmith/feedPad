@@ -5,6 +5,7 @@ import { findFeedLinks, siteMeta, type FeedLink, type SiteMeta } from './discove
 import { fetchFeedEffect, type FetchOutcome } from './fetch';
 import { commonFeedUrls } from './find';
 import { safeUrl, type FeedHttp } from './http';
+import { withImageSizes } from './sizes';
 import type { AddFailure, AddFeedReason } from './validators';
 
 /**
@@ -53,10 +54,19 @@ const readHomepage = Effect.fnUntraced(function* (siteUrl: string | undefined): 
   return page._tag === 'Page' ? siteMeta(page.body, page.url) : {};
 });
 
-/** `readHomepage` for Shorten name: a bug is logged (by the caller's fields, never the URL) and reads as nothing. */
-export const homepageMeta = Effect.fn('homepageMeta')(function* (siteUrl: string | undefined): Effect.fn.Return<SiteMeta, never, FeedHttp> {
+/**
+ * `readHomepage` for adding and Shorten name: a bug is logged, by the caller's fields and `named` (a host or an id,
+ * never the URL), and reads as nothing. Only the defect's line is named: routine lines, retries included, never name the
+ * site (FEE-113).
+ */
+export const homepageMeta = Effect.fn('homepageMeta')(function* (
+  siteUrl: string | undefined,
+  named: Record<string, string> = {},
+): Effect.fn.Return<SiteMeta, never, FeedHttp> {
   return yield* readHomepage(siteUrl).pipe(
-    Effect.catchDefect((defect) => Effect.logError('defect while reading a homepage', Cause.die(defect)).pipe(Effect.as({}))),
+    Effect.catchDefect((defect) =>
+      Effect.logError('defect while reading a homepage', Cause.die(defect)).pipe(Effect.annotateLogs(named), Effect.as({})),
+    ),
   );
 });
 
@@ -151,16 +161,28 @@ export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book
   const host = new URL(typed).hostname;
   return yield* findAt(typed, host, book).pipe(
     Effect.catchDefect((defect) =>
-      Effect.logError('defect while finding a Feed', Cause.die(defect)).pipe(Effect.as<Miss>({ ok: false, answer: { ok: false, reason: 'unreachable' } })),
+      Effect.logError('defect while finding a Feed', Cause.die(defect)).pipe(
+        // Only the defect's line names the site; routine lines, retries included, never do (FEE-113).
+        Effect.annotateLogs({ host }),
+        Effect.as<Miss>({ ok: false, answer: { ok: false, reason: 'unreachable' } }),
+      ),
     ),
-    Effect.annotateLogs({ host }),
   );
 });
 
-/** `findFeed` for a new Feed, named and pictured by its site: its homepage is read when a website didn't lead here. */
+/** A found Feed with its Articles' images sized, so they keep their own shape (FEE-166). Its Articles are all new to it. */
+const withSizes = Effect.fnUntraced(function* (found: Found): Effect.fn.Return<Found, never, FeedHttp> {
+  const articles = yield* withImageSizes(found.outcome.articles);
+  return { ...found, outcome: { ...found.outcome, articles } };
+});
+
+/**
+ * `findFeed` for a new Feed, named and pictured by its site: its homepage is read when a website didn't lead here, and
+ * its images are sized.
+ */
 export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   const found = yield* findFeed(url, book);
-  if (!found.ok || found.meta) return found;
-  const meta = yield* homepageMeta(found.outcome.siteUrl).pipe(Effect.annotateLogs({ host: new URL(found.feedUrl).hostname }));
-  return { ...found, meta };
+  if (!found.ok) return found;
+  const meta = found.meta ?? (yield* homepageMeta(found.outcome.siteUrl, { host: new URL(found.feedUrl).hostname }));
+  return yield* withSizes({ ...found, meta });
 });

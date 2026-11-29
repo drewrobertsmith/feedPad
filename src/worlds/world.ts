@@ -26,6 +26,7 @@ import {
   FIXTURE_CODE_ARTICLE,
   FIXTURE_POSTS_ARTICLE,
   FIXTURE_VIDEOS_ARTICLE,
+  FIXTURE_IMAGE_SHAPES_ARTICLE,
   FIXTURE_READ_ROWS,
   FIXTURE_ROWS,
   FIXTURE_BUSY_ROWS,
@@ -122,6 +123,8 @@ export type WorldSpec = {
     | 'code'
     | 'posts'
     | 'videos'
+    /** Images of every shape, each keeping its own (FEE-166). */
+    | 'image-shapes'
     | 'extracting'
     | 'unextracted'
     | 'unextracted-no-image'
@@ -171,6 +174,7 @@ const READING_FIXTURES = {
   code: FIXTURE_CODE_ARTICLE,
   posts: FIXTURE_POSTS_ARTICLE,
   videos: FIXTURE_VIDEOS_ARTICLE,
+  'image-shapes': FIXTURE_IMAGE_SHAPES_ARTICLE,
   extracting: FIXTURE_EXTRACTING_ARTICLE,
   unextracted: FIXTURE_UNEXTRACTED_ARTICLE,
   'unextracted-no-image': { ...FIXTURE_UNEXTRACTED_ARTICLE, imageUrl: undefined },

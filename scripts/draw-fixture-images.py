@@ -61,6 +61,24 @@ def frame():
     return img
 
 
+def portrait():
+    # A 2:3 portrait, for a lead image taller than it's wide (FEE-166).
+    img = gradient(320, 480, (150, 175, 200), (220, 215, 200))
+    d = ImageDraw.Draw(img)
+    d.ellipse([110, 90, 210, 190], fill=(70, 65, 60))
+    d.rectangle([90, 200, 230, 480], fill=(70, 65, 60))
+    return img
+
+
+def infographic():
+    # A 1:5 infographic: bars down a long page, taller than any screen (FEE-166).
+    img = Image.new('RGB', (200, 1000), (245, 240, 230))
+    d = ImageDraw.Draw(img)
+    for i, y in enumerate(range(40, 1000, 80)):
+        d.rectangle([20, y, 20 + (i * 37) % 160 + 20, y + 40], fill=(90, 120, 150) if i % 2 else (180, 110, 80))
+    return img
+
+
 def uri(img, kind):
     buffer = io.BytesIO()
     if kind == 'png':
@@ -76,6 +94,8 @@ IMAGES = {
     'FARNAM_ICON': uri(icon((245, 242, 235), farnam), 'png'),
     'RUNWAY_PHOTO': uri(runway(), 'jpeg'),
     'FRAME_PHOTO': uri(frame(), 'jpeg'),
+    'PORTRAIT_PHOTO': uri(portrait(), 'jpeg'),
+    'INFOGRAPHIC': uri(infographic(), 'png'),
 }
 
 with open(OUT, 'w') as f:

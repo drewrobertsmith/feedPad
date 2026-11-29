@@ -92,7 +92,9 @@ export const record = internalMutation({
       await ctx.db.patch(read._id, { state: 'failed' });
     }
     // The page's own image stands in when the Feed gave none, for All and for the fallback.
-    if (!article.imageUrl && outcome.imageUrl) await ctx.db.patch(articleId, { imageUrl: outcome.imageUrl });
+    if (!article.imageUrl && outcome.imageUrl) {
+      await ctx.db.patch(articleId, { imageUrl: outcome.imageUrl, ...(outcome.imageSize ? { imageSize: outcome.imageSize } : {}) });
+    }
     return null;
   },
 });

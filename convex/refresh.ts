@@ -7,11 +7,12 @@ import { internalAction, internalMutation, internalQuery, type ActionCtx } from 
 import { DELETE_BATCH } from './lib/feed/blocks';
 import { deleteArticles } from './lib/deleteArticles';
 import { fetchFeedEffect, type FetchOutcome } from './lib/feed/fetch';
+import { withImageSizes } from './lib/feed/sizes';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { KEEP_NEWEST, markFailing, markWorking, RETENTION, scheduleOf, storeNewArticles } from './lib/feed/record';
 import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
-import { vFetchFailure, vStoredArticle, vValidators } from './lib/feed/validators';
+import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
 import { nameFromTitle } from './lib/feed/name';
 
 /** How long a Feed handed to a fetch stays out of the next tick, so a slow fetch isn't doubled. */
@@ -35,6 +36,17 @@ function described(outcome: FetchOutcome): Record<string, string | number> {
   }
 }
 
+/**
+ * A fetch's Articles, the ones the Feed doesn't hold yet with their images sized (FEE-166): those it holds were sized
+ * when first stored, so their images are never asked about again.
+ */
+export const withNewSizes = Effect.fnUntraced(function* (ctx: ActionCtx, feedId: Id<'feeds'>, articles: StoredArticle[]): Effect.fn.Return<StoredArticle[], never, FeedHttp> {
+  const unheld = new Set(yield* Effect.promise(() => ctx.runQuery(internal.refresh.unheldGuids, { feedId, guids: articles.map((article) => article.guid) })));
+  if (unheld.size === 0) return articles;
+  const sized = new Map((yield* withImageSizes(articles.filter((article) => unheld.has(article.guid)))).map((article) => [article.guid, article]));
+  return articles.map((article) => sized.get(article.guid) ?? article);
+});
+
 /** Fetches a Feed and records the outcome. Every outcome, failures included, is a value. */
 const fetchAndRecord = Effect.fnUntraced(function* (
   ctx: ActionCtx,
@@ -42,12 +54,15 @@ const fetchAndRecord = Effect.fnUntraced(function* (
   feed: { url: string; etag?: string; lastModified?: string },
 ): Effect.fn.Return<Recorded, never, FeedHttp> {
   const outcome = yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified });
-  const now = Date.now();
   if (outcome._tag === 'Fetched') {
-    yield* Effect.promise(() =>
-      ctx.runMutation(internal.refresh.recordFetch, { feedId, now, siteUrl: outcome.siteUrl, articles: outcome.articles, ...outcome.validators }),
-    );
-  } else if (outcome._tag === 'NotModified') {
+    const articles = yield* withNewSizes(ctx, feedId, outcome.articles);
+    const now = Date.now();
+    yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordFetch, { feedId, now, siteUrl: outcome.siteUrl, articles, ...outcome.validators }));
+    yield* Effect.logInfo('fetch').pipe(Effect.annotateLogs(described(outcome)));
+    return { at: now, failed: false };
+  }
+  const now = Date.now();
+  if (outcome._tag === 'NotModified') {
     yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordNotModified, { feedId, now }));
   } else {
     // Failed, or a page where a feed used to be: either way the Feed isn't working, and a page is no feed.
@@ -94,6 +109,23 @@ export async function refreshOne(ctx: ActionCtx, feedId: Id<'feeds'>): Promise<n
   const recorded = await Effect.runPromise(refreshFeedEffect(ctx, feedId).pipe(Effect.provide(ServerLayer)));
   return recorded?.at ?? null;
 }
+
+/** Which of these guids the Feed doesn't hold yet, so only new Articles' images are sized (FEE-166). */
+export const unheldGuids = internalQuery({
+  args: { feedId: v.id('feeds'), guids: v.array(v.string()) },
+  returns: v.array(v.string()),
+  handler: async (ctx, { feedId, guids }) => {
+    const held = await Promise.all(
+      guids.map((guid) =>
+        ctx.db
+          .query('articles')
+          .withIndex('by_feed_guid', (q) => q.eq('feedId', feedId).eq('guid', guid))
+          .first(),
+      ),
+    );
+    return guids.filter((_, i) => held[i] === null);
+  },
+});
 
 /** What a fetch needs to know about a Feed. Internal: the URL never leaves the server (Q9). */
 export const forRefresh = internalQuery({

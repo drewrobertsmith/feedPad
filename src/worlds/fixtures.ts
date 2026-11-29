@@ -1,6 +1,6 @@
 import type { Account } from '@/auth/auth-context';
 import type { ArticleRow, FeedChip, ReadingArticle } from '@/feeds/feeds-data';
-import { FIREBALL_ICON, FRAME_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
+import { FIREBALL_ICON, FRAME_PHOTO, INFOGRAPHIC, PORTRAIT_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
 
 /** Midday UTC, so the date reads the same in every time zone a test runs in. */
 const day = (d: number) => Date.UTC(2026, 10, d, 12);
@@ -116,6 +116,7 @@ export const FIXTURE_ARTICLE: ReadingArticle = {
   authors: ['Terrence O’Brien'],
   // The Feed's lead image is also the first image in its text: the Reading view shows it once.
   imageUrl: RUNWAY_PHOTO,
+  imageSize: { width: 2040, height: 1360 },
   omitted: [],
   blocks: [
     {
@@ -335,3 +336,22 @@ export const FIXTURE_MANY_CHIPS: FeedChip[] = [
 
 /** The signed-in User's Account (P17): a made-up person, never the owner's real Google account (Q22). */
 export const FIXTURE_ACCOUNT: Account = { name: 'Ada Lovelace', email: 'ada@example.com', initial: 'A' };
+
+/**
+ * Images of every shape (FEE-166): a portrait lead, taller than the lead may be; a wide photo at its own shape; a long
+ * infographic, taller than a screen; and a picture whose page gave no size, at 16:9.
+ */
+export const FIXTURE_IMAGE_SHAPES_ARTICLE: ReadingArticle = {
+  ...FIXTURE_ARTICLE,
+  imageUrl: PORTRAIT_PHOTO,
+  imageSize: { width: 320, height: 480 },
+  blocks: [
+    { type: 'paragraph', spans: [{ text: 'The delegates posed before the talks began.' }] },
+    { type: 'image', src: RUNWAY_PHOTO, alt: 'A military drone on a runway', width: 480, height: 320 },
+    { type: 'paragraph', spans: [{ text: 'Where each country stands, at a glance:' }] },
+    { type: 'image', src: INFOGRAPHIC, alt: 'A chart of where each country stands', caption: 'Source: the UN', width: 200, height: 1000 },
+    { type: 'paragraph', spans: [{ text: 'The hall, from the gallery:' }] },
+    { type: 'image', src: FRAME_PHOTO, alt: 'The conference hall' },
+    { type: 'paragraph', spans: [{ text: 'Talks resume next year.' }] },
+  ],
+};

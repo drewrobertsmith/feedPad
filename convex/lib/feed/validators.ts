@@ -117,10 +117,19 @@ export const vExtraction = v.union(v.literal('pending'), v.literal('reading'), v
 export const vReadingPage = v.union(v.literal('extracting'), v.literal('unavailable'));
 export type ReadingPage = Infer<typeof vReadingPage>;
 
-/** What reading an Article's page came to: its blocks, or a failure. Either may bring the page's image. */
+/** A lead image's size, read from its header (FEE-166). */
+export const vImageSize = v.object({ width: v.number(), height: v.number() });
+
+/** What reading an Article's page came to: its blocks, or a failure. Either may bring the page's image, and its size. */
 export const vExtractOutcome = v.union(
-  v.object({ _tag: v.literal('Extracted'), blocks: v.array(vBlock), omitted: v.array(vOmittedKind), imageUrl: v.optional(v.string()) }),
-  v.object({ _tag: v.literal('Failed'), imageUrl: v.optional(v.string()) }),
+  v.object({
+    _tag: v.literal('Extracted'),
+    blocks: v.array(vBlock),
+    omitted: v.array(vOmittedKind),
+    imageUrl: v.optional(v.string()),
+    imageSize: v.optional(vImageSize),
+  }),
+  v.object({ _tag: v.literal('Failed'), imageUrl: v.optional(v.string()), imageSize: v.optional(vImageSize) }),
 );
 
 /** An Article as a fetch hands it to be stored: fields and its cleaned content. */
@@ -131,6 +140,8 @@ export const vStoredArticle = v.object({
   subtitle: v.optional(v.string()),
   publishedAt: v.number(),
   imageUrl: v.optional(v.string()),
+  /** The lead image's size, when its header gave one (FEE-166). */
+  imageSize: v.optional(vImageSize),
   authors: v.optional(v.array(v.string())),
   blocks: v.array(vBlock),
   omitted: v.array(vOmittedKind),

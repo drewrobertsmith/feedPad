@@ -29,6 +29,7 @@ test('guessing ends at its 20 second deadline: the guess in flight is cancelled 
               Effect.andThen(Effect.fail(new Unreachable())),
               Effect.onInterrupt(() => Effect.sync(() => cancelled.push(url))),
             ),
+      head: () => Effect.fail(new Unreachable()),
     }),
   );
   const found = await Effect.runPromise(
@@ -52,7 +53,7 @@ test('a bug while finding a Feed is logged by host, never by URL, and answered a
     },
     spendAllowance: async () => true,
   };
-  const http = Layer.succeed(FeedHttp, FeedHttp.of({ get: () => Effect.die('never fetched') }));
+  const http = Layer.succeed(FeedHttp, FeedHttp.of({ get: () => Effect.die('never fetched'), head: () => Effect.die('never fetched') }));
   const found = await Effect.runPromise(
     findFeed('https://site.example.com/private?key=SECRET', broken).pipe(Effect.provide(Layer.mergeAll(http, ServerLogs))),
   );

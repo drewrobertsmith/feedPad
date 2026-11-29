@@ -1,9 +1,13 @@
 /// <reference types="vite/client" />
+import { Effect, Layer } from 'effect';
 import { parseHTML } from 'linkedom';
 import { describe, expect, test } from 'vitest';
 
 import type { Block } from './blocks';
-import { extractFromPage } from './extract';
+import { Unreachable } from './errors';
+import { extractFromPage, fetchAndExtractEffect } from './extract';
+import { pngHeader } from './fixtures/png';
+import { FeedHttp } from './http';
 import { revealStreamed } from './streamed';
 import { cpuMs } from '../../../test/cpu-time';
 import article from './fixtures/page-article.html?raw';
@@ -268,5 +272,25 @@ describe("a video on an Article's page comes through Readability (FEE-150)", () 
     const result = extractFromPage(html, URL);
     if (result._tag !== 'Extracted') throw new Error('expected an Article');
     expect(result.blocks.filter((block) => block.type === 'video').map((block) => block.type === 'video' && block.kind)).toEqual(['vimeo', 'youtube', 'file']);
+  });
+});
+
+describe("a page read sizes its images, so they keep their own shape (FEE-166)", () => {
+  test("its images without a size, and the page's own image, get sizes from their headers", async () => {
+    const headers: Record<string, Uint8Array> = {
+      'https://calmnotes.example/img/desk.jpg': pngHeader(1200, 1600),
+      'https://calmnotes.example/img/slow-reading.jpg': pngHeader(1600, 900),
+    };
+    const http = Layer.succeed(
+      FeedHttp,
+      FeedHttp.of({
+        get: (url) => Effect.succeed({ _tag: 'Fetched' as const, body: article, url }),
+        head: (url) => (url in headers ? Effect.succeed(headers[url]) : Effect.fail(new Unreachable())),
+      }),
+    );
+    const outcome = await Effect.runPromise(fetchAndExtractEffect(URL).pipe(Effect.provide(http)));
+    if (outcome._tag !== 'Extracted') throw new Error('expected the page to be read');
+    expect(outcome.imageSize).toEqual({ width: 1600, height: 900 });
+    expect(outcome.blocks.find((block) => block.type === 'image')).toMatchObject({ src: 'https://calmnotes.example/img/desk.jpg', width: 1200, height: 1600 });
   });
 });

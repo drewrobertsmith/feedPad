@@ -1,10 +1,13 @@
 import { Image } from 'expo-image';
-import { Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
 import type { Block, OmittedKind, Span } from '@/feeds/feeds-data';
 import { openLink } from '@/feeds/open-link';
 import { CodeBlock } from '@/screens/reading/code-block';
+import { imageFrame, type ImageSize } from '@/screens/reading/image-frame';
 import { LeadSlot } from '@/screens/reading/lead-slot';
 import { PostBlock } from '@/screens/reading/post-block';
 import { PlayingVideoProvider, VideoBlock } from '@/screens/reading/video-block';
@@ -33,6 +36,21 @@ function Spans({ spans }: { spans: Span[] }) {
       </Text>
     );
   });
+}
+
+/**
+ * Frames an image at its own shape (FEE-166): across the column, but no taller than the visible height, the lead no
+ * taller than `LEAD_CAP` of it; a taller image is drawn whole, narrower, centred.
+ */
+function ImageFrame({ size, lead, children }: { size?: ImageSize; lead: boolean; children: (aspectRatio: number) => ReactNode }) {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { aspectRatio, maxWidth } = imageFrame(size, height - insets.top - insets.bottom, lead);
+  return (
+    <View testID="block-image-frame" className="w-full self-center" style={{ maxWidth }}>
+      {children(aspectRatio)}
+    </View>
+  );
 }
 
 function OpenOriginal({ link }: { link: string }) {
@@ -89,20 +107,25 @@ function BlockView({ block, link, lead, at }: { block: Block; link?: string; lea
     case 'image':
       return (
         <View className="gap-related">
-          {/* The page's first image is where a row's thumbnail lands as the Article opens (FEE-114). */}
-          <LeadSlot active={!!lead}>
-            <Image
-              testID="block-image"
-              source={{ uri: block.src }}
-              accessible={!!block.alt}
-              role={block.alt ? 'img' : undefined}
-              aria-label={block.alt}
-              contentFit="cover"
-              onDisplay={leadDisplayed}
-              className="w-full rounded-lg bg-surface"
-              style={{ aspectRatio: block.width && block.height ? block.width / block.height : 16 / 9 }}
-            />
-          </LeadSlot>
+          {/* Its own shape, capped so the text starts on the first screen and no image runs past one (FEE-166). */}
+          <ImageFrame size={block.width && block.height ? { width: block.width, height: block.height } : undefined} lead={!!lead}>
+            {(aspectRatio) => (
+              // The page's first image is where a row's thumbnail lands as the Article opens (FEE-114).
+              <LeadSlot active={!!lead}>
+                <Image
+                  testID="block-image"
+                  source={{ uri: block.src }}
+                  accessible={!!block.alt}
+                  role={block.alt ? 'img' : undefined}
+                  aria-label={block.alt}
+                  contentFit="cover"
+                  onDisplay={leadDisplayed}
+                  className="w-full rounded-lg bg-surface"
+                  style={{ aspectRatio }}
+                />
+              </LeadSlot>
+            )}
+          </ImageFrame>
           {block.caption ? (
             <AppText variant="label" className="text-text-muted">
               {block.caption}

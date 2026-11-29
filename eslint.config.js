@@ -33,6 +33,28 @@ module.exports = defineConfig([
     rules: { 'no-console': 'error' },
   },
   {
+    // The server reaches the network only by running an Effect program on ServerLayer, through FeedHttp (T44, FEE-168).
+    files: ['convex/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        { name: 'fetch', message: "Reach the network through FeedHttp in an Effect program run on ServerLayer (T44); only FeedHttp's live layer calls fetch." },
+      ],
+    },
+  },
+  {
+    // Effect programs read the time from Clock, so tests can drive it (T44, FEE-168).
+    files: ['convex/lib/feed/**/*.ts'],
+    ignores: ['**/*.test.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'Date', property: 'now', message: 'Effect programs read the time with Clock.currentTimeMillis, not Date.now() (T44).' },
+      ],
+    },
+  },
+  {
     files: ['src/**/*.{ts,tsx}'],
     rules: { 'no-restricted-imports': ['error', { paths: [NO_EFFECT_PATH], patterns: [NO_REPOS, NO_EFFECT_PATTERN] }] },
   },

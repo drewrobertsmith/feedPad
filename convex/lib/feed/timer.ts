@@ -29,6 +29,7 @@ async function book(ctx: MutationCtx, timer: Doc<'fetchTimer'> | null, at: numbe
 export async function bookNextFetch(ctx: MutationCtx) {
   const { timer, job } = await booking(ctx);
   const soonest = await ctx.db.query('feedSchedules').withIndex('by_next_fetch').first();
+  // eslint-disable-next-line no-restricted-properties -- a Convex mutation helper, not an Effect program: Convex fixes its time.
   const now = Date.now();
   const future = job && job.scheduledTime > now ? job : null;
   if (!soonest) {
@@ -50,6 +51,7 @@ export async function bookNextFetch(ctx: MutationCtx) {
 export async function bringFetchForward(ctx: MutationCtx, nextFetchAt: number) {
   const { timer, job } = await booking(ctx);
   if (job && job.scheduledTime <= nextFetchAt) return;
+  // eslint-disable-next-line no-restricted-properties -- a Convex mutation helper, not an Effect program: Convex fixes its time.
   const now = Date.now();
   // Nothing waiting: the soonest of all Feeds decides, not just this one.
   const soonest = job ? null : await ctx.db.query('feedSchedules').withIndex('by_next_fetch').first();

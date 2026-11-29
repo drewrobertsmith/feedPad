@@ -349,7 +349,8 @@ export function worldFeeds(
       const ordered = backwards ? chips.toReversed() : chips;
       // As the server sends them: Returns first, newest first, flagged; then the rest in their order (FEE-156).
       const returns = back.flatMap((id) => ordered.filter((chip) => chip.id === id)).map((chip) => ({ ...chip, returned: true }));
-      return { status: 'ready', chips: [...returns, ...ordered.filter((chip) => !back.includes(chip.id))] };
+      const backIds = new Set(back);
+      return { status: 'ready', chips: [...returns, ...ordered.filter((chip) => !backIds.has(chip.id))] };
     },
     useRemoveFeed: () => async (id) => {
       if (spec.removes === 'fail') return 'failed';

@@ -12,10 +12,10 @@ type Lift = { move: number; moving: ReadonlySet<string>; arrived: ReadonlySet<st
  * moves nobody on its own.
  */
 function travellers(before: readonly string[], after: readonly string[]): Set<string> {
-  const both = new Set(before.filter((id) => after.includes(id)));
-  const was = before.filter((id) => both.has(id));
-  const now = after.filter((id) => both.has(id));
-  const moves = now.map((id, i) => ({ id, by: was.indexOf(id) - i })).filter(({ by }) => by !== 0);
+  const kept = new Set(after);
+  const was = new Map(before.filter((id) => kept.has(id)).map((id, i) => [id, i]));
+  const now = after.filter((id) => was.has(id));
+  const moves = now.map((id, i) => ({ id, by: (was.get(id) ?? i) - i })).filter(({ by }) => by !== 0);
   const furthest = Math.max(0, ...moves.map(({ by }) => Math.abs(by)));
   const far = moves.filter(({ by }) => Math.abs(by) === furthest);
   const forward = far.filter(({ by }) => by > 0);

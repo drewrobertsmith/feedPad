@@ -14,6 +14,7 @@ import { fetchFeed, type FetchOutcome } from './lib/feed/fetch';
 import { safeUrl } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
+import { returnOf } from './lib/feed/returns';
 import { vAddFeedReason, vFeedChoice, vFetchFailure, vStoredArticle, vValidators, type AddFeedReason, type FetchFailure } from './lib/feed/validators';
 import { rateLimiter } from './rateLimits';
 import { refreshFeedEffect } from './refresh';
@@ -381,8 +382,9 @@ export const MAX_PINS = 3;
 const CHIP_LIMIT = 200;
 
 /**
- * The chip row (P5): the signed-in User's Feeds, rarest first, by their usual gap between posts (FEE-155); one with
- * fewer than two posts has none and counts as rarest. A leftover Pin value changes nothing (D40). Never a feed URL (Q9).
+ * The chip row (P5): the signed-in User's Feeds with a live Return first, newest arrival first (FEE-156); then the
+ * rest, rarest first, by their usual gap between posts (FEE-155), one with fewer than two posts counting as rarest.
+ * The app never re-sorts. A leftover Pin value changes nothing (D40). Never reads `feedSchedules` (T27); never a feed URL (Q9).
  */
 export const chips = query({
   args: {},
@@ -392,6 +394,8 @@ export const chips = query({
       title: v.string(),
       faviconUrl: v.optional(v.string()),
       pinned: v.boolean(),
+      /** It has a live Return (FEE-156): it came back after a day or more of silence, and isn't Read yet. */
+      returned: v.boolean(),
       /** Since when it has failed every try, and why (FEE-126); the app decides when that's been a day. */
       failing: v.optional(v.object({ since: v.number(), reason: vFetchFailure, siteUrl: v.optional(v.string()) })),
     }),
@@ -402,20 +406,28 @@ export const chips = query({
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId))
       .take(CHIP_LIMIT);
-    // Rarest first; ties keep their stored order (the sort is stable).
-    const rarest = (x: (typeof feeds)[number], y: (typeof feeds)[number]) =>
-      x.usualGap === y.usualGap ? 0 : x.usualGap === undefined ? -1 : y.usualGap === undefined ? 1 : y.usualGap - x.usualGap;
-    return feeds.toSorted(rarest).map((feed) => {
+    const now = Date.now();
+    const returns = await Promise.all(feeds.map((feed) => returnOf(ctx, feed, now)));
+    const ranked = feeds.map((feed, i) => ({ feed, back: returns[i]?.storedAt }));
+    // Returns first, newest arrival first; then quiet Feeds, rarest first. Ties keep their stored order (stable sort).
+    const order = (x: (typeof ranked)[number], y: (typeof ranked)[number]) => {
+      if (x.back !== undefined || y.back !== undefined) return (y.back ?? -1) - (x.back ?? -1);
+      const [a, b] = [x.feed.usualGap, y.feed.usualGap];
+      return a === b ? 0 : a === undefined ? -1 : b === undefined ? 1 : b - a;
+    };
+    return ranked.toSorted(order).map(({ feed, back }) => {
       const chip: {
         id: typeof feed._id;
         title: string;
         faviconUrl?: string;
         pinned: boolean;
+        returned: boolean;
         failing?: { since: number; reason: FetchFailure; siteUrl?: string };
       } = {
         id: feed._id,
         title: feed.title,
         pinned: feed.pinOrder !== undefined,
+        returned: back !== undefined,
       };
       const faviconUrl = faviconOf(feed);
       if (faviconUrl) chip.faviconUrl = faviconUrl;

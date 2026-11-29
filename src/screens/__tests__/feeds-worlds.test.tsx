@@ -905,6 +905,80 @@ describe('your place comes back after Android closes the app (FEE-130, Q4)', () 
   });
 });
 
+describe('chips change place only when you arrive (FEE-154, Q1)', () => {
+  const VERGE_FIRST = ['All', 'The Verge', 'Calm Notes', 'Daring Fireball'];
+  const REVERSED = ['All', 'Daring Fireball', 'Calm Notes', 'The Verge'];
+  /** The chips on screen are these, in this order, by the names TalkBack hears. */
+  const expectChips = async (expected: string[]) => {
+    await screen.findByRole('tab', { name: 'All' });
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs).toHaveLength(expected.length);
+    expected.forEach((name, i) => expect(tabs[i]).toHaveAccessibleName(name));
+  };
+  /** The AppState listeners added since `before`: this world's (the test setup's mock remembers them). */
+  const appState = (before: number) => (state: string) =>
+    jest
+      .mocked(AppState.addEventListener)
+      .mock.calls.slice(before)
+      .forEach(([event, listener]) => event === 'change' && (listener as (state: string) => void)(state));
+  const openWatching = async (spec: WorldSpec) => {
+    const before = jest.mocked(AppState.addEventListener).mock.calls.length;
+    const w = await open(spec);
+    return { w, emit: appState(before) };
+  };
+
+  test('a new server order while Feeds is open leaves the chips where they are', async () => {
+    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    await expectChips(VERGE_FIRST);
+    await act(async () => w.feeds.reorder());
+    await expectChips(VERGE_FIRST);
+  });
+
+  test('coming back from the background applies the server’s current order', async () => {
+    const { w, emit } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    await act(async () => w.feeds.reorder());
+    await act(async () => emit('background'));
+    await expectChips(VERGE_FIRST);
+    await act(async () => emit('active'));
+    await expectChips(REVERSED);
+  });
+
+  test('a cold open shows the server’s current order', async () => {
+    world = createWorld({ colorScheme: 'dark', feeds: 'some' });
+    world.feeds.reorder();
+    await renderWorld(world);
+    await expectChips(REVERSED);
+  });
+
+  test('a removed Feed’s chip goes, and the others stay put', async () => {
+    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    await act(async () => w.feeds.reorder());
+    await userEvent.longPress(await screen.findByRole('tab', { name: 'Calm Notes' }));
+    await userEvent.press(screen.getByRole('menuitem', { name: 'Remove Calm Notes' }));
+    await userEvent.press(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
+    await expectChips(['All', 'The Verge', 'Daring Fireball']);
+  });
+
+  test('an added Feed’s chip joins at the end, and the others stay put', async () => {
+    const user = userEvent.setup();
+    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    await act(async () => w.feeds.reorder());
+    await user.press(await screen.findByRole('button', { name: 'Add a Feed' }));
+    await user.type(await screen.findByLabelText('Website or feed URL'), 'kottke.org');
+    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+    expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
+    await expectChips([...VERGE_FIRST, 'Kottke']);
+  });
+
+  test('moving between chips follows the order on screen', async () => {
+    const { w } = await openWatching({ colorScheme: 'dark', feeds: 'some' });
+    await act(async () => w.feeds.reorder());
+    await userEvent.press(await screen.findByRole('tab', { name: 'Daring Fireball' }));
+    // Daring Fireball is fourth on screen (All is 0), though the server now puts it first.
+    expect(screen.getByTestId('chip-switch').props.index).toBe(3);
+  });
+});
+
 describe('a Feed that stops updating shows a badge on its chip (FEE-126)', () => {
   type Shows = {
     /** The failing Feed's chip, as TalkBack hears it. */

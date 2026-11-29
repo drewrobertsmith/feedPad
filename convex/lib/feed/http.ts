@@ -55,12 +55,18 @@ const HEADERS = {
 
 /** The body as text, or null when it's over the cap. */
 async function readCapped(response: Response): Promise<string | null> {
+  const bytes = await readCappedBytes(response);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
+}
+
+/** The body as bytes, or null when it's over the cap (FEE-167). */
+async function readCappedBytes(response: Response): Promise<Uint8Array | null> {
   const declared = Number(response.headers.get('content-length'));
   if (Number.isFinite(declared) && declared > MAX_BYTES) {
     await response.body?.cancel();
     return null;
   }
-  if (!response.body) return '';
+  if (!response.body) return new Uint8Array(0);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -80,7 +86,7 @@ async function readCapped(response: Response): Promise<string | null> {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
 /** The body's first `MAX_HEADER` bytes, or all of a shorter one; the rest is never read (FEE-166). */
@@ -102,6 +108,8 @@ async function readHeader(response: Response): Promise<Uint8Array> {
 
 /** What asking for an image's header sends: the first `MAX_HEADER` bytes, of an image. */
 const HEADER_HEADERS = { accept: 'image/*', range: `bytes=0-${MAX_HEADER - 1}`, 'user-agent': 'feedSmith/1.0' };
+/** What asking for a whole image sends (FEE-167). */
+const IMAGE_HEADERS = { accept: 'image/*', 'user-agent': 'feedSmith/1.0' };
 
 type Fetch = typeof globalThis.fetch;
 
@@ -138,6 +146,8 @@ export class FeedHttp extends Context.Service<
     get(url: string, validators?: Validators): Effect.Effect<FetchResult, FetchError>;
     /** An image's first `MAX_HEADER` bytes, or fewer, under the same policy (FEE-166). */
     head(url: string): Effect.Effect<Uint8Array, FetchError>;
+    /** A whole image as bytes, at most `MAX_BYTES`, under the same policy (FEE-167). */
+    image(url: string): Effect.Effect<Uint8Array, FetchError>;
   }
 >()('feedsmith/feed/FeedHttp') {
   static make(fetch: Fetch, options: { timeoutMs?: number } = {}): FeedHttp['Service'] {
@@ -204,6 +214,17 @@ export class FeedHttp extends Context.Service<
       return yield* Effect.tryPromise({ try: () => readHeader(response), catch: () => new Blip() });
     });
 
+    const attemptImage = Effect.fnUntraced(function* (input: string): Effect.fn.Return<Uint8Array, FetchError | Blip> {
+      const { response } = yield* follow(input, IMAGE_HEADERS);
+      if (!response.ok) {
+        yield* Effect.promise(async () => response.body?.cancel());
+        return yield* new Unreachable();
+      }
+      const bytes = yield* Effect.tryPromise({ try: () => readCappedBytes(response), catch: () => new Blip() });
+      if (bytes === null) return yield* new TooLarge();
+      return bytes;
+    });
+
     /** The policy every request keeps: blips retried, then unreachable, all within the time limit (T18, FEE-111). */
     const policed = <A>(request: Effect.Effect<A, FetchError | Blip>): Effect.Effect<A, FetchError> =>
       request.pipe(
@@ -218,6 +239,7 @@ export class FeedHttp extends Context.Service<
     return FeedHttp.of({
       get: (url, validators) => policed(attempt(url, validators)),
       head: (url) => policed(attemptHead(url)),
+      image: (url) => policed(attemptImage(url)),
     });
   }
 

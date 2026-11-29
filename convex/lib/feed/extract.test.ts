@@ -286,6 +286,7 @@ describe("a page read sizes its images, so they keep their own shape (FEE-166)",
       FeedHttp.of({
         get: (url) => Effect.succeed({ _tag: 'Fetched' as const, body: article, url }),
         head: (url) => (url in headers ? Effect.succeed(headers[url]) : Effect.fail(new Unreachable())),
+        image: () => Effect.fail(new Unreachable()),
       }),
     );
     const outcome = await Effect.runPromise(fetchAndExtractEffect(URL).pipe(Effect.provide(http)));

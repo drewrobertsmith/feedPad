@@ -20,12 +20,20 @@ const VERGE_FACE = { feedId: 'f1', feedTitle: VERGE, faviconUrl: VERGE_ICON };
  * Subtitle, no image, no Subtitle, a long title, a Feed with no favicon, and one Read; one
  * author, two, and none (FEE-41).
  */
+/**
+ * The thumbhashes of the runway and frame photos, as the server makes them (FEE-167): sharp shrinks each to 100 px and
+ * `thumbhash` encodes it. Made again if `scripts/draw-fixture-images.py` redraws the photos.
+ */
+const RUNWAY_THUMBHASH = 'oucJHYSIiHePeIdzhmmIineAeAeI';
+const FRAME_THUMBHASH = '5SgOHYSod2ePeHd2hqh3ePiFjU/o';
+
 export const FIXTURE_ROWS: ArticleRow[] = [
   {
     id: 'a1',
     title: 'The UN fails to agree on rules regulating ‘killer robots’',
     subtitle: 'Countries agree to ‘start discussing options’ for rules around autonomous weapons.',
     imageUrl: RUNWAY_PHOTO,
+    thumbhash: RUNWAY_THUMBHASH,
     authors: ['Terrence O’Brien'],
     ...VERGE_FACE,
     publishedAt: day(21),
@@ -44,6 +52,7 @@ export const FIXTURE_ROWS: ArticleRow[] = [
     id: 'a3',
     title: 'Amazon’s first digital photo frame is up to 50 percent off for Black Friday, and it’s the cheapest it has ever been',
     imageUrl: FRAME_PHOTO,
+    thumbhash: FRAME_THUMBHASH,
     ...VERGE_FACE,
     publishedAt: day(19),
     read: false,
@@ -355,3 +364,9 @@ export const FIXTURE_IMAGE_SHAPES_ARTICLE: ReadingArticle = {
     { type: 'paragraph', spans: [{ text: 'Talks resume next year.' }] },
   ],
 };
+
+/**
+ * All's rows while their pictures are still on their way (FEE-167): each picture is an empty image that never draws, and
+ * nothing goes over the network (FEE-70), so its row keeps showing the blur of its colours that its thumbhash draws.
+ */
+export const FIXTURE_IMAGES_LOADING_ROWS: ArticleRow[] = FIXTURE_ROWS.map((row) => (row.imageUrl ? { ...row, imageUrl: 'data:image/jpeg;base64,' } : row));

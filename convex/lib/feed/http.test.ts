@@ -322,3 +322,43 @@ describe("an image's header is read as bytes, never more than 16 KB (FEE-166)", 
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('an image is read whole as bytes, never past the cap (FEE-167)', () => {
+  async function image(url: string, fake: Fake) {
+    const fetch = vi.fn(fake);
+    const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs: 1000 });
+    const exit = await Effect.runPromiseExit(http.image(url));
+    return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
+  }
+
+  test('a picture comes back as its bytes, asking for an image', async () => {
+    const { exit, fetch } = await image('https://img.example.com/a.png', async () => new Response(new Uint8Array([1, 2, 3])));
+    expect(exit).toEqual(Exit.succeed(new Uint8Array([1, 2, 3])));
+    expect((fetch.mock.calls[0][1].headers as Record<string, string>).accept).toMatch(/^image\//);
+  });
+
+  test(`a declared body over ${MAX_BYTES} bytes is refused before reading`, async () => {
+    const { tag } = await image('https://img.example.com/a.png', async () => new Response('x', { headers: { 'content-length': String(MAX_BYTES + 1) } }));
+    expect(tag).toBe('TooLarge');
+  });
+
+  test('an undeclared body stops being read at the cap', async () => {
+    let pulled = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled++;
+        controller.enqueue(new Uint8Array(64 * 1024));
+      },
+    });
+    const { tag } = await image('https://img.example.com/a.png', async () => new Response(body));
+    expect(tag).toBe('TooLarge');
+    // The stream reads a chunk ahead of the reader, so at most two past the cap are pulled.
+    expect(pulled * 64 * 1024).toBeLessThanOrEqual(MAX_BYTES + 2 * 64 * 1024);
+  });
+
+  test('it keeps the fetch policy: an unsafe address is never fetched', async () => {
+    const { fetch, tag } = await image('https://169.254.169.254/latest', async () => new Response(new Uint8Array([1])));
+    expect(tag).toBe('InvalidUrl');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

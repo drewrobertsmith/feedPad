@@ -6,6 +6,8 @@ Findings from rnsec (`security`, `security:full`), the dependency audit and any 
 
 | Date | Tool | Rule / advisory | Where | Verdict | Why |
 |---|---|---|---|---|---|
+| 2026-11-29 | review | new dependency `sharp` 0.34.3 (FEE-167), native, server only | `convex/lib/feed/decoderLive.ts`, Node actions | accepted (owner) | Installed by Convex as an external package; its install script only checks for prebuilt libvips. It decodes untrusted images only after the header names a web image of at most 40 megapixels, with `limitInputPixels`, a 5 s timeout, one decode at a time and no cache. Never in the app bundle. |
+| 2026-11-29 | review | new dependency `thumbhash` 0.1.1 (FEE-167) | `convex/lib/feed/thumbhash.ts` | accepted | Pure JS, no dependencies, no install scripts; encodes pixels sharp already decoded, at most 100 × 100. |
 | 2026-11-29 | rnsec | `security` after FEE-166: `NO_REQUEST_TIMEOUT` (medium) | `convex/lib/feed/http.ts`, the live layer's `fetch` | false positive | As triaged (T18): every request, `head` included, goes through `FeedHttp.make`, which aborts it at 10 seconds. |
 | 2026-11-29 | review | new dependency `image-size` 2.1.0 (FEE-166) | `convex/lib/feed/sizes.ts`, server only | accepted | No dependencies and no install scripts; 23 days old (T52). It parses at most 16 KB of untrusted bytes per image; a throw or a claim over 40 megapixels or of a non-web type gives no size. |
 | 2026-11-29 | rnsec | `security` after FEE-168: `NO_REQUEST_TIMEOUT` (medium) | `convex/lib/feed/http.ts`, the live layer's `fetch` | false positive | Already triaged (T18): every request goes through `FeedHttp.make`, which aborts it at 10 seconds; it shows on changed-file scans only when `http.ts` changes. |

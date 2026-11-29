@@ -12,6 +12,7 @@ import { byline, publishedAgo } from '@/feeds/format';
 import { recordOrigin, registerRow } from '@/navigation/article-origin';
 import { rectOf, type ViewRef } from '@/navigation/measure';
 import { READ_IMAGE_OPACITY, ROW_CLASS } from '@/components/article-row-style';
+import { motion } from '@/theme/motion';
 import { themes } from '@/theme/tokens';
 
 /**
@@ -35,6 +36,15 @@ const TITLE_LEAD = 4;
  * of it to grow from (FEE-114), with `image` "space" while its image travels on its own, so its words wrap exactly
  * as the row's did.
  */
+
+/**
+ * A blur of the picture's colours while it loads, cropped as it will be, which the picture dissolves over when it
+ * arrives (FEE-167); at once with Remove animations. Nothing without a thumbhash.
+ */
+function blurUntilLoaded(thumbhash: string | undefined, reduceMotion: boolean) {
+  if (!thumbhash) return { transition: null };
+  return { placeholder: { thumbhash }, placeholderContentFit: 'cover' as const, transition: reduceMotion ? null : motion.thumbnailArrive };
+}
 export function ArticleRowContent({
   article,
   feedNamed,
@@ -46,7 +56,7 @@ export function ArticleRowContent({
   image?: 'show' | 'space';
   thumbRef?: Ref<ViewRef>;
 }) {
-  const { fontScale, now } = useEnvironment();
+  const { fontScale, now, reduceMotion } = useEnvironment();
   const ago = publishedAgo(article.publishedAt, now());
   const credit = byline(article.authors);
   const side = Math.min(IMAGE * fontScale, IMAGE_MAX);
@@ -97,6 +107,7 @@ export function ArticleRowContent({
                 source={{ uri: article.imageUrl }}
                 accessible={false}
                 contentFit="cover"
+                {...blurUntilLoaded(article.thumbhash, reduceMotion)}
                 recyclingKey={article.id}
                 style={{ width: side, height: side, opacity: article.read ? READ_IMAGE_OPACITY : 1 }}
               />

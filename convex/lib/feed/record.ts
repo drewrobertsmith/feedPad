@@ -68,6 +68,8 @@ export async function storeNewArticles(
       .slice(0, KEEP_NEWEST)
       .map((article) => article.guid),
   );
+  /** Articles that now have a lead image to hash (FEE-167). */
+  const toHash: Id<'articles'>[] = [];
   const stored = await Promise.all(
     articles.map(async ({ blocks, omitted, extraction, ...fields }) => {
       if (fields.publishedAt < now - RETENTION && !newest.has(fields.guid)) return 'skipped';
@@ -82,9 +84,11 @@ export async function storeNewArticles(
           ...(!existing.authors && fields.authors ? { authors: fields.authors } : {}),
         };
         if (Object.keys(backfill).length > 0) await ctx.db.patch(existing._id, backfill);
+        if (backfill.imageUrl) toHash.push(existing._id);
         return 'skipped';
       }
       const articleId = await ctx.db.insert('articles', { userId, feedId, ...fields });
+      if (fields.imageUrl) toHash.push(articleId);
       await ctx.db.insert('articleBodies', { userId, articleId, blocks, omitted });
       if (extraction !== 'pending') return 'stored';
       // Its page is read later, tracked apart from the Article so All doesn't re-run meanwhile (FEE-62).
@@ -93,6 +97,8 @@ export async function storeNewArticles(
     }),
   );
   if (stored.includes('to-read') && !reading.some(Boolean)) await ctx.scheduler.runAfter(0, internal.extractPages.run, { feedId });
+  // Their rows' placeholders are made in the background, from the lead images (FEE-167).
+  if (toHash.length > 0) await ctx.scheduler.runAfter(0, internal.thumbhashes.make, { articleIds: toHash });
   // Only new posts can change the usual gap (FEE-155).
   const feed = stored.some((outcome) => outcome !== 'skipped') ? await ctx.db.get(feedId) : null;
   if (feed) await updateUsualGap(ctx, feed);

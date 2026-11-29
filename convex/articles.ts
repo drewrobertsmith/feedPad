@@ -39,6 +39,8 @@ const vRow = v.object({
   title: v.string(),
   subtitle: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
+  /** A blur of the lead image's colours, shown while it loads (FEE-167). */
+  thumbhash: v.optional(v.string()),
   authors: v.optional(v.array(v.string())),
   feedTitle: v.string(),
   faviconUrl: v.optional(v.string()),
@@ -55,6 +57,7 @@ function rowOf(article: Doc<'articles'>, face: FeedFace | undefined) {
     title: article.title,
     subtitle: article.subtitle,
     imageUrl: article.imageUrl,
+    ...(article.thumbhash ? { thumbhash: article.thumbhash } : {}),
     authors: article.authors,
     feedTitle: face?.title ?? article.feedTitle ?? '',
     faviconUrl: face?.faviconUrl,

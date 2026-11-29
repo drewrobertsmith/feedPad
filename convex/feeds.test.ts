@@ -30,10 +30,24 @@ beforeEach(() => {
   network.mockImplementation(async () => new Response(verge, { status: 200 }));
   vi.stubGlobal('fetch', (url: string) => network(url));
 });
-afterEach(() => vi.unstubAllGlobals());
+/** Each test's deployments, so the background work its adds scheduled (thumbhashes, FEE-167) ends with it. */
+const deployments: ReturnType<typeof convexTest>[] = [];
+afterEach(async () => {
+  for (const t of deployments.splice(0)) {
+    // A run due now may not have started yet, and a run can schedule the next: drain until none is waiting.
+    for (let round = 0; round < 50; round++) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      await t.finishInProgressScheduledFunctions();
+      const jobs = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
+      if (!jobs.some((job) => job.name.startsWith('thumbhashes') && (job.state.kind === 'pending' || job.state.kind === 'inProgress'))) break;
+    }
+  }
+  vi.unstubAllGlobals();
+});
 
 async function setup() {
   const t = convexTest(schema, modules);
+  deployments.push(t);
   // Adding spends the User's allowance (T60), kept by the rate-limiter component.
   rateLimiterTest.register(t);
   const [a, b] = await t.run(async (ctx) => [

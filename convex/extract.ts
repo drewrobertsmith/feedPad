@@ -94,6 +94,8 @@ export const record = internalMutation({
     // The page's own image stands in when the Feed gave none, for All and for the fallback.
     if (!article.imageUrl && outcome.imageUrl) {
       await ctx.db.patch(articleId, { imageUrl: outcome.imageUrl, ...(outcome.imageSize ? { imageSize: outcome.imageSize } : {}) });
+      // Its row's placeholder, made from that image (FEE-167).
+      await ctx.scheduler.runAfter(0, internal.thumbhashes.make, { articleIds: [articleId] });
     }
     return null;
   },

@@ -23,8 +23,8 @@ const QUARTER_TURNS = new Set([5, 6, 7, 8]);
 
 export type ImageSize = { width: number; height: number };
 
-/** The size an image shows at, read from its header; none when the bytes aren't a web image of a believable size. */
-export function sizeOf(bytes: Uint8Array): ImageSize | undefined {
+/** A web image read from its header: the size it shows at, and its type; none when the bytes aren't one of a believable size. */
+export function webImageOf(bytes: Uint8Array): (ImageSize & { type: string }) | undefined {
   let found: ReturnType<typeof imageSize>;
   try {
     found = imageSize(bytes);
@@ -34,7 +34,13 @@ export function sizeOf(bytes: Uint8Array): ImageSize | undefined {
   const { width, height, type, orientation } = found;
   if (!type || !WEB_TYPES.has(type)) return undefined;
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0 || width * height > MAX_PIXELS) return undefined;
-  return orientation && QUARTER_TURNS.has(orientation) ? { width: height, height: width } : { width, height };
+  return orientation && QUARTER_TURNS.has(orientation) ? { width: height, height: width, type } : { width, height, type };
+}
+
+/** The size an image shows at, read from its header; none when the bytes aren't a web image of a believable size. */
+export function sizeOf(bytes: Uint8Array): ImageSize | undefined {
+  const image = webImageOf(bytes);
+  return image && { width: image.width, height: image.height };
 }
 
 /** What sizing reads of an Article: its blocks, and its lead image. */

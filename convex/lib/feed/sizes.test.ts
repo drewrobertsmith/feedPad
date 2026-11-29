@@ -49,6 +49,7 @@ function host(headers: Record<string, Uint8Array>, delay?: Duration.Input) {
     FeedHttp,
     FeedHttp.of({
       get: () => Effect.die('feeds are not fetched here'),
+      image: () => Effect.die('images are not read whole here'),
       head: (url) => {
         const read = Effect.sync(() => asked.push(url)).pipe(
           Effect.andThen(url in headers ? Effect.succeed(headers[url]) : Effect.fail(new Unreachable())),

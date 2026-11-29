@@ -507,6 +507,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
     'invalid-url': 'Enter a website or feed URL, like theverge.com.',
     'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
+    limited: 'Try again in a few minutes.',
   };
   type Shows = {
     button: 'Add Feed' | 'Adding…';
@@ -524,6 +525,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     'add-not-a-feed': { ...base, button: 'Add Feed', error: ERRORS['not-a-feed'], theme: 'dark' },
     'add-unreachable': { ...base, button: 'Add Feed', error: ERRORS.unreachable, theme: 'light' },
     'add-invalid': { ...base, button: 'Add Feed', error: ERRORS['invalid-url'], theme: 'dark' },
+    'add-limited': { ...base, button: 'Add Feed', error: ERRORS.limited, theme: 'light' },
     'add-largest-font': { ...base, button: 'Add Feed', choices: FIXTURE_CHOICES.length, titleSize: 48, theme: 'dark' },
   };
 

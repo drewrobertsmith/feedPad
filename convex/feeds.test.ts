@@ -8,6 +8,7 @@ import verge from './lib/feed/fixtures/verge.xml?raw';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import twins from './lib/feed/fixtures/page-format-twins.html?raw';
 import schema from './schema';
+import { GUESSES_PER_HOUR } from './rateLimits';
 
 // As in auth.test.ts: the test identity's subject is the user id.
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -32,6 +33,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function setup() {
   const t = convexTest(schema, modules);
+  // Adding spends the User's allowance (T60), kept by the rate-limiter component.
+  rateLimiterTest.register(t);
   const [a, b] = await t.run(async (ctx) => [
     await ctx.db.insert('users', { email: 'a@example.com' }),
     await ctx.db.insert('users', { email: 'b@example.com' }),
@@ -547,11 +550,184 @@ describe("a site's feed in two formats is one feed, not a choice (FEE-133)", () 
 
   test('New address on the page moves the Feed straight to its Atom feed (FEE-129)', async () => {
     const { t, a } = await setup();
-    rateLimiterTest.register(t);
     const user = await t.run(async (ctx) => (await ctx.db.query('users').first())!._id);
     const feedId = await t.run((ctx) => ctx.db.insert('feeds', { userId: user, url: 'https://old.example.com/feed', title: 'React Native' }));
     serve();
     expect(await a.action(api.feeds.newAddress, { id: feedId, url: 'reactnative.dev/blog' })).toEqual({ ok: true, feedId });
     expect((await feeds(t))[0].url).toBe(ATOM);
+  });
+});
+
+describe("finding the feed a site doesn't advertise (FEE-162)", () => {
+  const page = (head = '') => new Response(`<!doctype html><html><head>${head}</head><body><p>Home</p></body></html>`);
+  const rss = (title: string) =>
+    new Response(`<rss version="2.0"><channel><title>${title}</title><item><title>Post</title><guid>p1</guid></item></channel></rss>`);
+  /** The fake network as a map of addresses; anything else is a 404. */
+  const route = (pages: Record<string, () => Response | Promise<Response>>) =>
+    network.mockImplementation(async (url) => (pages[url] ?? (() => new Response('nope', { status: 404 })))());
+  const fetched = () => network.mock.calls.map(([url]) => url);
+  const failures = (t: Awaited<ReturnType<typeof setup>>['t']) => t.run((ctx) => ctx.db.query('addFailures').collect());
+
+  describe('abuse cases', () => {
+    test('a guessed address that redirects to a private host is never followed', async () => {
+      const { a } = await setup();
+      route({
+        'https://site.example.com/': () => page(),
+        'https://site.example.com/feed': () => new Response(null, { status: 301, headers: { location: 'https://127.0.0.1/feed' } }),
+      });
+      expect(await a.action(api.feeds.add, { url: 'site.example.com' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      expect(fetched().some((url) => url.includes('127.0.0.1'))).toBe(false);
+    });
+
+    test('an add guesses at most ten addresses', async () => {
+      const { a } = await setup();
+      route({ 'https://site.example.com/blog': () => page() });
+      expect(await a.action(api.feeds.add, { url: 'https://site.example.com/blog' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      // The page itself, then ten guesses.
+      expect(fetched()).toHaveLength(11);
+    });
+
+    test('a guess that times out ends the guessing', { timeout: 20_000 }, async () => {
+      const { a } = await setup();
+      route({ 'https://slow.example.com/': () => page(), 'https://slow.example.com/feed': () => new Promise<Response>(() => {}) });
+      expect(await a.action(api.feeds.add, { url: 'slow.example.com' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      expect(fetched()).toEqual(['https://slow.example.com/', 'https://slow.example.com/feed']);
+    });
+
+    test('guessing stops once it has taken 20 seconds, whatever each guess takes', async () => {
+      const { a } = await setup();
+      // Each guess answers a 404 eight seconds later, by the clock the server reads.
+      let now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+      route({ 'https://slowish.example.com/': () => page() });
+      const answer = network.getMockImplementation()!;
+      network.mockImplementation(async (url) => {
+        if (url !== 'https://slowish.example.com/') now += 8_000;
+        return answer(url);
+      });
+      expect(await a.action(api.feeds.add, { url: 'slowish.example.com' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      clock.mockRestore();
+      // The page, then guesses until 20 seconds have passed: three of them.
+      expect(fetched()).toHaveLength(4);
+    });
+
+    test('a failure is recorded by host alone: no path, no query, no User', async () => {
+      const { t, a } = await setup();
+      route({ 'https://shop.example.com/private/page?key=SECRET': () => page() });
+      await a.action(api.feeds.add, { url: 'https://Shop.Example.com/private/page?key=SECRET' });
+      const rows = await failures(t);
+      expect(rows.map(({ _id, _creationTime, ...row }) => row)).toEqual([{ host: 'shop.example.com', reason: 'no-feed-found', at: expect.any(Number) }]);
+    });
+  });
+
+  test.each([
+    ['arstechnica.com', 'https://arstechnica.com/', 'https://arstechnica.com/feed'],
+    ['xda-developers.com', 'https://xda-developers.com/', 'https://xda-developers.com/feed'],
+    ['stratechery.com', 'https://stratechery.com/', 'https://stratechery.com/feed'],
+  ])('%s, whose homepage advertises no feed, is added from /feed', async (typed, home, feed) => {
+    const { t, a } = await setup();
+    route({
+      [home]: () => page('<meta property="og:site_name" content="The Site">'),
+      [feed]: () => new Response(null, { status: 301, headers: { location: `${feed}/` } }),
+      [`${feed}/`]: () => rss('Feed title'),
+    });
+    expect(await a.action(api.feeds.add, { url: typed })).toMatchObject({ ok: true });
+    expect((await a.query(api.articles.all, {}))[0].feedTitle).toBe('The Site');
+    expect(await failures(t)).toEqual([]);
+  });
+
+  test('shift.infinite.red, whose homepage refuses feedSmith, is added from /feed', async () => {
+    const { a } = await setup();
+    route({
+      'https://shift.infinite.red/': () => new Response('Forbidden', { status: 403 }),
+      'https://shift.infinite.red/feed': () => rss('Red Shift'),
+    });
+    expect(await a.action(api.feeds.add, { url: 'shift.infinite.red' })).toMatchObject({ ok: true });
+  });
+
+  test("a page's own folder is guessed before the site's root", async () => {
+    const { a } = await setup();
+    route({
+      'https://site.example.com/blog': () => page(),
+      'https://site.example.com/blog/feed.xml': () => rss('Blog'),
+      'https://site.example.com/feed': () => rss('Whole site'),
+    });
+    expect(await a.action(api.feeds.add, { url: 'https://site.example.com/blog' })).toMatchObject({ ok: true });
+    expect(fetched()).not.toContain('https://site.example.com/feed');
+  });
+
+  test('a site that advertises its feed is never guessed at', async () => {
+    const { a } = await setup();
+    route({
+      'https://site.example.com/': () => page('<link rel="alternate" type="application/rss+xml" href="/posts.rss">'),
+      'https://site.example.com/posts.rss': () => rss('Posts'),
+    });
+    expect(await a.action(api.feeds.add, { url: 'site.example.com' })).toMatchObject({ ok: true });
+    expect(fetched()).toEqual(['https://site.example.com/', 'https://site.example.com/posts.rss']);
+  });
+
+  test('a refused page with no feed to guess is reported as unreachable, and recorded as blocked', async () => {
+    const { t, a } = await setup();
+    route({ 'https://walled.example.com/': () => new Response('Forbidden', { status: 403 }) });
+    expect(await a.action(api.feeds.add, { url: 'walled.example.com' })).toEqual({ ok: false, reason: 'unreachable' });
+    expect((await failures(t)).map(({ host, reason }) => ({ host, reason }))).toEqual([{ host: 'walled.example.com', reason: 'blocked' }]);
+  });
+
+  test('a choice, an invalid address and a Feed already followed are not failures', async () => {
+    const { t, a } = await setup();
+    route({
+      'https://site.example.com/': () =>
+        page('<link rel="alternate" type="application/rss+xml" href="/a.rss"><link rel="alternate" type="application/atom+xml" href="/b.atom">'),
+      'https://site.example.com/a.rss': () => rss('A'),
+    });
+    await a.action(api.feeds.add, { url: 'site.example.com' });
+    await a.action(api.feeds.add, { url: 'not a url' });
+    await a.action(api.feeds.add, { url: 'https://site.example.com/a.rss' });
+    await a.action(api.feeds.add, { url: 'https://site.example.com/a.rss' });
+    expect(await failures(t)).toEqual([]);
+  });
+
+  describe("each User's allowance of adds (T60)", () => {
+    test('past the allowance, an add is answered limited, fetches nothing and records nothing', async () => {
+      const { t, a } = await setup();
+      route({});
+      for (let i = 0; i < GUESSES_PER_HOUR; i++) await a.action(api.feeds.add, { url: `site${i}.example.com` });
+      const before = await failures(t);
+      network.mockClear();
+      expect(await a.action(api.feeds.add, { url: 'one-more.example.com' })).toEqual({ ok: false, reason: 'limited' });
+      expect(network).not.toHaveBeenCalled();
+      expect(await failures(t)).toEqual(before);
+    });
+
+    test("an address that isn't one, and a Feed already followed, never spend it", async () => {
+      const { a } = await setup();
+      route({ 'https://site.example.com/feed.xml': () => rss('Site') });
+      await a.action(api.feeds.add, { url: 'https://site.example.com/feed.xml' });
+      for (let i = 0; i < GUESSES_PER_HOUR * 2; i++) {
+        await a.action(api.feeds.add, { url: 'not a url' });
+        await a.action(api.feeds.add, { url: 'https://site.example.com/feed.xml' });
+      }
+      route({ 'https://other.example.com/feed.xml': () => rss('Other') });
+      expect(await a.action(api.feeds.add, { url: 'https://other.example.com/feed.xml' })).toMatchObject({ ok: true });
+    });
+
+    test("one User's adds don't spend another's", async () => {
+      const { a, b } = await setup();
+      route({});
+      for (let i = 0; i < GUESSES_PER_HOUR; i++) await a.action(api.feeds.add, { url: `site${i}.example.com` });
+      route({ 'https://site.example.com/feed.xml': () => rss('Site') });
+      expect(await b.action(api.feeds.add, { url: 'https://site.example.com/feed.xml' })).toMatchObject({ ok: true });
+    });
+  });
+
+  test('the daily cleanup forgets failures older than 90 days', async () => {
+    const { t } = await setup();
+    const day = 24 * 60 * 60 * 1000;
+    await t.run(async (ctx) => {
+      await ctx.db.insert('addFailures', { host: 'old.example.com', reason: 'no-feed-found', at: Date.now() - 91 * day });
+      await ctx.db.insert('addFailures', { host: 'new.example.com', reason: 'blocked', at: Date.now() - 89 * day });
+    });
+    await t.mutation(internal.feeds.forgetAddFailures, {});
+    expect((await failures(t)).map((row) => row.host)).toEqual(['new.example.com']);
   });
 });

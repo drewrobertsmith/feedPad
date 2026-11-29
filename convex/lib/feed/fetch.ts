@@ -16,6 +16,7 @@ export type { FetchFailure };
 export const REASONS = {
   InvalidUrl: 'invalid-url',
   Unreachable: 'unreachable',
+  Blocked: 'unreachable',
   Timeout: 'timeout',
   TooLarge: 'too-large',
   NotAFeed: 'not-a-feed',
@@ -26,7 +27,8 @@ export type FetchOutcome =
   | { _tag: 'NotModified' }
   /** A web page, not a feed: its HTML and the address it was finally read from (T21). */
   | { _tag: 'Page'; body: string; url: string }
-  | { _tag: 'Failed'; reason: FetchFailure };
+  /** `blocked`: the site refused feedSmith; the app is told it's unreachable, the failure table that it was blocked (FEE-162). */
+  | { _tag: 'Failed'; reason: FetchFailure; blocked?: true };
 
 /**
  * Fetches a Feed under the fetch policy (T18), sending its validators (T19), and turns it
@@ -61,7 +63,13 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
       validators: { etag, lastModified },
     };
   },
-  Effect.catch((error) => Effect.succeed({ _tag: 'Failed' as const, reason: REASONS[error._tag] })),
+  Effect.catch((error) =>
+    Effect.succeed(
+      error._tag === 'Blocked'
+        ? { _tag: 'Failed' as const, reason: REASONS[error._tag], blocked: true as const }
+        : { _tag: 'Failed' as const, reason: REASONS[error._tag] },
+    ),
+  ),
 );
 
 /** `fetchFeedEffect` on the live network and logger, for Promise callers. */

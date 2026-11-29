@@ -69,6 +69,8 @@ export const vAddFeedReason = v.union(
   v.literal('too-large'),
   v.literal('not-a-feed'),
   v.literal('no-feed-found'),
+  /** Past the User's allowance of adds (T60): nothing was fetched. */
+  v.literal('limited'),
 );
 
 /** Why a Feed's latest fetch failed (FEE-126): a fetch's reasons, without discovery's. */
@@ -85,6 +87,22 @@ export type FetchFailure = Infer<typeof vFetchFailure>;
 export const vFeedChoice = v.object({ url: v.string(), title: v.string() });
 
 export type AddFeedReason = Infer<typeof vAddFeedReason>;
+
+/**
+ * Why a site couldn't become a Feed, as the failure table records it (FEE-162): the app's reasons, and `blocked`.
+ * `invalid-url` here is a site that redirected somewhere the fetch policy refuses; a typed address that isn't one has
+ * no host and isn't recorded.
+ */
+export const vAddFailure = v.union(
+  v.literal('blocked'),
+  v.literal('invalid-url'),
+  v.literal('unreachable'),
+  v.literal('timeout'),
+  v.literal('too-large'),
+  v.literal('not-a-feed'),
+  v.literal('no-feed-found'),
+);
+export type AddFailure = Infer<typeof vAddFailure>;
 
 /** What a Feed said about its version last time (T19). */
 export const vValidators = { etag: v.optional(v.string()), lastModified: v.optional(v.string()) };

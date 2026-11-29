@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
-import { vBlock, vExtraction, vFetchFailure, vOmittedKind } from './lib/feed/validators';
+import { vAddFailure, vBlock, vExtraction, vFetchFailure, vOmittedKind } from './lib/feed/validators';
 
 export default defineSchema({
   users: defineTable({
@@ -153,4 +153,14 @@ export default defineSchema({
     blocks: v.array(vBlock),
     omitted: v.array(vOmittedKind),
   }).index('by_article', ['articleId']),
+  /**
+   * Why a typed site couldn't become a Feed (FEE-162), for the owner to read in the dashboard. Only the site's host,
+   * never its path or query, where secrets live (T9), and no User, so deleting an Account leaves nothing here (Q28).
+   * Forgotten after 90 days by the daily cleanup.
+   */
+  addFailures: defineTable({
+    host: v.string(),
+    reason: vAddFailure,
+    at: v.number(),
+  }).index('by_at', ['at']),
 });

@@ -3,8 +3,8 @@ import { DAY, HOUR, RateLimiter } from '@convex-dev/rate-limiter';
 import { components } from './_generated/api';
 
 /**
- * Guessing searches one User may start, refilled at this rate per hour (FEE-88, T36). The owner
- * tunes it here; searches answered without guessing are never counted.
+ * Fetching adds and guessing searches one User may start, refilled at this rate per hour (FEE-88, T36; adds since
+ * T60). The owner tunes it here; an add or search answered without fetching is never counted.
  */
 export const GUESSES_PER_HOUR = 10;
 

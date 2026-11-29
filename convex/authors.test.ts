@@ -1,5 +1,6 @@
 /// <reference types="vite/client" />
 import { convexTest } from 'convex-test';
+import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { api, internal } from './_generated/api';
@@ -37,6 +38,7 @@ afterEach(() => {
 
 async function follow(creators: string[]) {
   const t = convexTest(schema, modules);
+  rateLimiterTest.register(t);
   const userId = await t.run((ctx) => ctx.db.insert('users', { email: 'a@example.com' }));
   const owner = t.withIdentity({ subject: userId });
   body = rss(creators);

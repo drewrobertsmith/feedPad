@@ -12,6 +12,7 @@ import { ArrivalProvider, ArrivingRow, useArrival } from '@/components/arriving-
 import { TopBar, TopBarIcon } from '@/components/top-bar';
 import { useEnvironment } from '@/environment';
 import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, type FeedChip } from '@/feeds/feeds-data';
+import { useHeldChips } from '@/feeds/held-order';
 import { useNewArticles } from '@/feeds/use-new-articles';
 import { useShownRows } from '@/feeds/use-shown-rows';
 import { usePlaceKeeper } from '@/navigation/place-context';
@@ -127,7 +128,8 @@ export function FeedsScreen({
 }) {
   const { startAtRow } = useStartState();
   const insets = useSafeAreaInsets();
-  const chipsView = useChips();
+  // Chips change place only when you arrive (FEE-154): the row, the chosen chip's place and the slide all read this order.
+  const chipsView = useHeldChips(useChips());
   const chips = chipsView.status === 'ready' ? chipsView.chips : [];
   const { asked, select } = useChosenFeed(feed);
   // All or one of the User's Feeds; anything else in a link, `pinned` included (FEE-94), means All (Q25).
@@ -140,7 +142,7 @@ export function FeedsScreen({
   // What the list shows: the last ready rows while a newly chosen Feed's load (FEE-42).
   const { colorScheme, reduceMotion } = useEnvironment();
   // The rows on screen: the old chip's stay while they leave, so everything below reads what's shown (FEE-116).
-  const { shown, slide } = useChipSwitch(useShownRows(all, chipIndex), reduceMotion);
+  const { shown, slide } = useChipSwitch(useShownRows(all, chipIndex, selection), reduceMotion);
   // All mixes Feeds, so its rows name theirs; one Feed's chip already names it (P20).
   const rowsNameFeeds = order[shown.index] === '';
   // Scrolled down, new Articles wait above you, and the list holds your place (FEE-102); at the top they're in view.

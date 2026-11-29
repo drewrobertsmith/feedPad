@@ -177,6 +177,8 @@ const READING_FIXTURES = {
 /** A world's Feeds, and `arrive`, which brings its new Articles as a fetch would (FEE-102). */
 export type WorldFeeds = FeedsData & {
   arrive: () => void;
+  /** The server's chip order changes (reversed), as a new post would reorder it (FEE-154). */
+  reorder: () => void;
   /** The failing Feed works again (FEE-126), as a working fetch would record. */
   recover: () => void;
   /** Drops or restores the connection, as switching networks or airplane mode would (FEE-32). */
@@ -249,6 +251,11 @@ export function worldFeeds(
   const failingSite = spec.failingSite === 'none' ? {} : { siteUrl: 'https://www.theverge.com' };
   const withHealth = (chip: FeedChip): FeedChip =>
     chip.id === failingId && failingSince !== null ? { ...chip, failing: { since: failingSince, reason: failingReason, ...failingSite } } : chip;
+  let reversed = false;
+  const reorder = () => {
+    reversed = !reversed;
+    chipListeners.forEach((listener) => listener());
+  };
   const dropChip = (id: string) => {
     removedIds = new Set([...removedIds, id]);
     chipListeners.forEach((listener) => listener());
@@ -301,6 +308,7 @@ export function worldFeeds(
 
   return {
     arrive,
+    reorder,
     recover,
     setNetwork,
     useConnection: () => useSyncExternalStore(subscribeConnection, () => connection),
@@ -324,9 +332,10 @@ export function worldFeeds(
       const removed = useSyncExternalStore(subscribeChips, () => removedIds);
       useSyncExternalStore(subscribeChips, () => failingSince);
       useSyncExternalStore(subscribeChips, () => failingReason);
+      const backwards = useSyncExternalStore(subscribeChips, () => reversed);
       if (feeds === 'loading') return { status: 'loading' };
-      const chips = [...(feeds === 'none' ? [] : someChips), ...added];
-      return { status: 'ready', chips: chips.filter((chip) => !removed.has(chip.id)).map(withHealth) };
+      const chips = [...(feeds === 'none' ? [] : someChips), ...added].filter((chip) => !removed.has(chip.id)).map(withHealth);
+      return { status: 'ready', chips: backwards ? chips.toReversed() : chips };
     },
     useRemoveFeed: () => async (id) => {
       if (spec.removes === 'fail') return 'failed';

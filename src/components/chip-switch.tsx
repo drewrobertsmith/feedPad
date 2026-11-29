@@ -6,8 +6,8 @@ import { chipDirection } from '@/components/chip-direction';
 import type { ArticleRow } from '@/feeds/feeds-data';
 import { motion } from '@/theme/motion';
 
-/** The rows the list shows, and the chip they belong to. */
-export type ShownRows = { articles: ArticleRow[]; index: number };
+/** The rows the list shows, and the chip they belong to: its Feed's id (null for All) and its place in the row. */
+export type ShownRows = { articles: ArticleRow[]; index: number; chip: string | null };
 /** Where the list's rows are on their way between chips: across, and how faded. */
 export type ChipSlide = { shift: SharedValue<number>; fade: SharedValue<number> };
 
@@ -36,11 +36,12 @@ export function useChipSwitch(shown: ShownRows, reduceMotion: boolean): { shown:
   });
 
   // Derived during render, as React recommends for adjusting state to new props.
-  if (shown.index !== held.index && phase.kind !== 'leaving') {
+  // Another chip slides; the same chip at a new place in the row (an arrival, FEE-154) doesn't.
+  if (shown.chip !== held.chip && phase.kind !== 'leaving') {
     const direction = chipDirection(held.index, shown.index);
     if (direction === 0 || reduceMotion) setHeld(shown);
     else setPhase({ kind: 'leaving', direction });
-  } else if (shown.index === held.index && shown !== held && phase.kind !== 'leaving') {
+  } else if (shown.chip === held.chip && shown !== held && phase.kind !== 'leaving') {
     setHeld(shown);
   }
 

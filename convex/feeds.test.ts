@@ -506,14 +506,18 @@ describe('adding a Feed leaves the catalog alone (FEE-96)', () => {
 
   test('adding a Feed already in the catalog leaves its entry as it was', async () => {
     const { t, a } = await setup();
-    await t.mutation(internal.catalog.remember, {
-      url: 'https://site.example.com/rss.xml',
-      name: 'Old Name',
-      host: 'site.example.com',
-      siteUrl: 'https://site.example.com',
-      source: 'declared',
-      now: 1,
-    });
+    await t.run((ctx) =>
+      ctx.db.insert('feedCatalog', {
+        url: 'https://site.example.com/rss.xml',
+        name: 'Old Name',
+        host: 'site.example.com',
+        siteUrl: 'https://site.example.com',
+        searchText: 'old name site',
+        source: 'declared',
+        finds: 1,
+        seenAt: 1,
+      }),
+    );
     route({ 'https://site.example.com/': () => home(DECLARES), 'https://site.example.com/rss.xml': () => new Response(verge) });
     expect(await a.action(api.feeds.add, { url: 'https://site.example.com/rss.xml' })).toMatchObject({ ok: true });
     expect(await catalog(t)).toEqual([expect.objectContaining({ name: 'Old Name', seenAt: 1 })]);

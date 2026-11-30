@@ -1,7 +1,7 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
-import { vAddFailure, vBlock, vExtraction, vFetchFailure, vImageSize, vOmittedKind } from './lib/feed/validators';
+import { vAddFailure, vBlock, vFetchFailure, vImageSize, vOmittedKind } from './lib/feed/validators';
 
 export default defineSchema({
   users: defineTable({
@@ -40,12 +40,6 @@ export default defineSchema({
      */
     failingSince: v.optional(v.number()),
     failure: v.optional(vFetchFailure),
-    /** Deprecated (FEE-54): moved to `feedSchedules` by `migrations.moveFeedSchedules`; removed once every deployment has run it. */
-    failures: v.optional(v.number()),
-    lastFetchedAt: v.optional(v.number()),
-    nextFetchAt: v.optional(v.number()),
-    etag: v.optional(v.string()),
-    lastModified: v.optional(v.string()),
   })
     .index('by_user_url', ['userId', 'url'])
     .index('by_user_pin', ['userId', 'pinOrder']),
@@ -123,8 +117,6 @@ export default defineSchema({
     savedAt: v.optional(v.number()),
     /** Its Feed's name, kept when the Feed is removed while it's Saved, so Saved still names it (T23). */
     feedTitle: v.optional(v.string()),
-    /** Deprecated (FEE-62): moved to `pageReads` by `migrations.movePageReads`; removed with FEE-56. */
-    extraction: v.optional(vExtraction),
   })
     .index('by_user_published', ['userId', 'publishedAt'])
     .index('by_feed_guid', ['feedId', 'guid'])

@@ -72,7 +72,7 @@ describe('the Manage Feeds list (D13)', () => {
 
   test('a Feed that has stopped working says so, with when it was last tried (P15)', async () => {
     const s = await setup(['A']);
-    await s.t.run((ctx) => ctx.db.patch(s.feedIds[0], { status: 'failing', failures: 3, lastFetchedAt: NOW }));
+    await s.t.run((ctx) => ctx.db.patch(s.feedIds[0], { status: 'failing' }));
     expect((await s.a.query(api.feeds.manage, {}))[0]).toMatchObject({ working: false });
   });
 });

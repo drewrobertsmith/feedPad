@@ -107,12 +107,6 @@ export type AddFailure = Infer<typeof vAddFailure>;
 /** What a Feed said about its version last time (T19). */
 export const vValidators = { etag: v.optional(v.string()), lastModified: v.optional(v.string()) };
 
-/**
- * Where reading an Article from its page is up to (T8, FEE-25): waiting, being read (claimed
- * by one run), then extracted or failed.
- */
-export const vExtraction = v.union(v.literal('pending'), v.literal('reading'), v.literal('extracted'), v.literal('failed'));
-
 /** What the Reading view is told about a summary-only Article's page: still being read, or couldn't be (Q6). */
 export const vReadingPage = v.union(v.literal('extracting'), v.literal('unavailable'));
 export type ReadingPage = Infer<typeof vReadingPage>;
@@ -151,4 +145,3 @@ export const vStoredArticle = v.object({
 
 export type StoredArticle = Infer<typeof vStoredArticle>;
 export type ExtractOutcome = Infer<typeof vExtractOutcome>;
-export type Extraction = Infer<typeof vExtraction>;

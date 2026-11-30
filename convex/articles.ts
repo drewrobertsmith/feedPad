@@ -3,8 +3,7 @@ import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { ownFeed, pinnedFeeds } from './feeds';
-import { PINNED } from './lib/pinned';
+import { ownFeed } from './feeds';
 import { faviconOf } from './lib/feed/face';
 import { RETENTION } from './lib/feed/record';
 import { type ReadingPage, vBlock, vImageSize, vOmittedKind, vReadingPage } from './lib/feed/validators';
@@ -77,8 +76,7 @@ async function ownArticle(ctx: QueryCtx, userId: Id<'users'>, rawId: string) {
 
 /**
  * All: every Article from the signed-in User's Feeds, newest first; with `feedId`, only that
- * Feed's (P5); with `PINNED`, the Pinned Feeds' Articles interleaved, as All interleaves every Feed
- * (FEE-59). The id may come from a link, so any string is checked here (Q25). Never a feed URL (Q9).
+ * Feed's (P5). The id may come from a link, so any string is checked here (Q25). Never a feed URL (Q9).
  */
 export const all = query({
   args: { feedId: v.optional(v.string()) },
@@ -86,23 +84,7 @@ export const all = query({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     let articles;
-    if (args.feedId === PINNED) {
-      // At most three Pinned Feeds (P9): each one's newest, merged, newest first, under All's limit.
-      const pins = await pinnedFeeds(ctx, userId);
-      const each = await Promise.all(
-        pins.map((feed) =>
-          ctx.db
-            .query('articles')
-            .withIndex('by_feed_published', (q) => q.eq('feedId', feed._id))
-            .order('desc')
-            .take(ALL_LIMIT),
-        ),
-      );
-      articles = each
-        .flat()
-        .sort((a, b) => b.publishedAt - a.publishedAt)
-        .slice(0, ALL_LIMIT);
-    } else if (args.feedId === undefined) {
+    if (args.feedId === undefined) {
       // All is what's new: the last 30 days. A Feed's kept older posts (FEE-93) show on its own page instead.
       articles = await ctx.db
         .query('articles')
@@ -121,26 +103,6 @@ export const all = query({
     const faces = await feedFaces(ctx, articles.map((a) => a.feedId));
     // A removed Feed's Articles are deleted in batches after it; they're never shown meanwhile.
     return articles.filter((a) => faces.has(a.feedId)).map((a) => rowOf(a, faces.get(a.feedId)));
-  },
-});
-
-/**
- * Saved: the signed-in User's Saved Articles, most recently Saved first (P14), including those
- * whose Feed was removed, named by the Feed they came from (T23). Saved holds only what you still
- * mean to read (P8), so it's read whole.
- */
-export const saved = query({
-  args: {},
-  returns: v.array(vRow),
-  handler: async (ctx) => {
-    const userId = await requireUserId(ctx);
-    const articles = await ctx.db
-      .query('articles')
-      .withIndex('by_user_saved', (q) => q.eq('userId', userId).gt('savedAt', 0))
-      .order('desc')
-      .collect();
-    const faces = await feedFaces(ctx, articles.map((a) => a.feedId));
-    return articles.map((a) => rowOf(a, faces.get(a.feedId)));
   },
 });
 
@@ -222,73 +184,6 @@ export const markRead = mutation({
     const userId = await requireUserId(ctx);
     const article = await ownArticle(ctx, userId, args.id);
     if (article && article.readAt === undefined) await ctx.db.patch(article._id, { readAt: Date.now() });
-    return null;
-  },
-});
-
-/**
- * Whether an Article can be (or go back to being) Saved: its Feed is still there, or it already
- * kept the Feed's name when the Feed was removed (T23). An Article of a Feed being removed is on its
- * way out, and Saved would have nothing to call it.
- */
-async function canBeSaved(ctx: QueryCtx, article: Doc<'articles'>) {
-  return article.savedAt !== undefined || article.feedTitle !== undefined || (await ctx.db.get(article.feedId)) !== null;
-}
-
-/** What an Article's Saved and Read state was before a change, for Undo to put back (Q35). */
-const vBefore = v.object({ savedAt: v.optional(v.number()), readAt: v.optional(v.number()) });
-const beforeOf = (article: Doc<'articles'>) => ({ savedAt: article.savedAt, readAt: article.readAt });
-
-/**
- * Saves one of the User's Articles (Q3): it goes to the top of Saved. One already Saved keeps its
- * place. Returns what it was before, for Undo; null when the id names none of the User's Articles.
- */
-export const save = mutation({
-  args: { id: v.string() },
-  returns: v.union(v.null(), vBefore),
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const article = await ownArticle(ctx, userId, args.id);
-    if (!article || !(await canBeSaved(ctx, article))) return null;
-    if (article.savedAt === undefined) await ctx.db.patch(article._id, { savedAt: Date.now() });
-    return beforeOf(article);
-  },
-});
-
-/**
- * Marks one of the User's Saved Articles Done (P8): it leaves Saved and stays in its Feed as Read.
- * Returns what it was before, for Undo; null when the id names none of the User's Articles.
- */
-export const done = mutation({
-  args: { id: v.string() },
-  returns: v.union(v.null(), vBefore),
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const article = await ownArticle(ctx, userId, args.id);
-    if (!article) return null;
-    await ctx.db.patch(article._id, { savedAt: undefined, readAt: article.readAt ?? Date.now() });
-    return beforeOf(article);
-  },
-});
-
-/**
- * Undo (Q35): puts an Article's Saved and Read state back as `save` or `done` found it, so it
- * returns to its old place in Saved. Times never run ahead of now, and anything that isn't a time counts as none.
- */
-export const restore = mutation({
-  args: { id: v.string(), savedAt: v.optional(v.number()), readAt: v.optional(v.number()) },
-  returns: v.null(),
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const article = await ownArticle(ctx, userId, args.id);
-    if (!article) return null;
-    const now = Date.now();
-    // Only a real moment counts; anything else (NaN, zero, negative) means none.
-    const at = (time: number | undefined) => (time !== undefined && Number.isFinite(time) && time > 0 ? Math.min(time, now) : undefined);
-    const savedAt = at(args.savedAt);
-    // Back into Saved only if Saved can still name it; its Read state goes back either way.
-    const saveable = savedAt === undefined || (await canBeSaved(ctx, article));
-    await ctx.db.patch(article._id, { savedAt: saveable ? savedAt : undefined, readAt: at(args.readAt) });
     return null;
   },
 });

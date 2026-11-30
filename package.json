@@ -47,8 +47,6 @@
     "sharp": "0.34.3",
     "tailwindcss": "4.3.5",
     "thumbhash": "0.1.1",
-    "tldts": "7.5.2",
-    "tldts-core": "7.5.2",
     "uniwind": "1.13.2"
   },
   "devDependencies": {

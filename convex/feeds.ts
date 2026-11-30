@@ -4,12 +4,11 @@ import { Effect } from 'effect';
 import { internal } from './_generated/api';
 import { DELETE_BATCH } from './lib/feed/blocks';
 import { deleteArticles } from './lib/deleteArticles';
-import { MAX_FEED_NAME } from './lib/feedName';
 import type { Id } from './_generated/dataModel';
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
 import { findFeed, findFeedToAdd, homepageMeta, type AddAnswer, type Book, type Found, type Miss } from './lib/feed/add';
-import { faviconOf, hostOf } from './lib/feed/face';
+import { faviconOf } from './lib/feed/face';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
@@ -326,16 +325,6 @@ export async function ownFeed(ctx: QueryCtx, userId: Id<'users'>, rawId: string)
   return feed && feed.userId === userId ? feed : null;
 }
 
-/** The User's Pinned Feeds in their order, read straight from the Pin index. */
-export function pinnedFeeds(ctx: QueryCtx, userId: Id<'users'>) {
-  return ctx.db
-    .query('feeds')
-    .withIndex('by_user_pin', (q) => q.eq('userId', userId).gte('pinOrder', 0))
-    .take(MAX_PINS + 1);
-}
-
-/** A User has at most this many Pinned Feeds (P9). */
-export const MAX_PINS = 3;
 /** Chips are a User's Feeds; more than this many isn't a reading list any more. */
 const CHIP_LIMIT = 200;
 
@@ -397,132 +386,6 @@ export const chips = query({
       }
       return chip;
     });
-  },
-});
-
-/** A Pin refused: a fourth Pin (P9), or a Feed that isn't the User's. */
-const vPinRefused = v.object({ ok: v.literal(false), reason: v.union(v.literal('pins-full'), v.literal('not-found')) });
-
-/**
- * Pins or unpins one of the signed-in User's Feeds (P9). A fourth Pin is refused. Unpinning says
- * where the Feed was among the Pins (`place`, from 0), so Undo can put it back there (Q35).
- */
-export const setPinned = mutation({
-  args: { id: v.string(), pinned: v.boolean() },
-  returns: v.union(
-    v.object({ ok: v.literal(true), place: v.optional(v.number()) }),
-    vPinRefused,
-  ),
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const feed = await ownFeed(ctx, userId, args.id);
-    if (!feed) return { ok: false as const, reason: 'not-found' as const };
-    if (!args.pinned) {
-      if (feed.pinOrder === undefined) return { ok: true as const };
-      const place = (await pinnedFeeds(ctx, userId)).findIndex((f) => f._id === feed._id);
-      await ctx.db.patch(feed._id, { pinOrder: undefined });
-      // Past the Pin index's first few only with old, bad data: then there's no place to report.
-      return place >= 0 ? { ok: true as const, place } : { ok: true as const };
-    }
-    if (feed.pinOrder !== undefined) return { ok: true as const };
-    const pins = (await pinnedFeeds(ctx, userId)).map((f) => f.pinOrder ?? 0);
-    if (pins.length >= MAX_PINS) return { ok: false as const, reason: 'pins-full' as const };
-    await ctx.db.patch(feed._id, { pinOrder: Math.max(0, ...pins) + 1 });
-    return { ok: true as const };
-  },
-});
-
-/**
- * Undo for Unpin (Q35): Pins a Feed again at `place` among the Pins (from 0), as near as the Pins
- * now allow, and renumbers them in that order. With no place, or one that's no place, it goes last;
- * a Feed already Pinned stays put; a fourth Pin is still refused (P9). It's Pinning at a position,
- * so it gives nothing `setPinned` and `orderPins` don't already.
- */
-export const restorePin = mutation({
-  args: { id: v.string(), place: v.optional(v.number()) },
-  returns: v.union(v.object({ ok: v.literal(true) }), vPinRefused),
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const feed = await ownFeed(ctx, userId, args.id);
-    if (!feed) return { ok: false as const, reason: 'not-found' as const };
-    if (feed.pinOrder !== undefined) return { ok: true as const };
-    const pinned = await pinnedFeeds(ctx, userId);
-    if (pinned.length >= MAX_PINS) return { ok: false as const, reason: 'pins-full' as const };
-    const asked = args.place;
-    const place = asked !== undefined && Number.isInteger(asked) && asked >= 0 ? Math.min(asked, pinned.length) : pinned.length;
-    const order = pinned.map((f) => f._id).toSpliced(place, 0, feed._id);
-    await Promise.all(order.map((id, i) => ctx.db.patch(id, { pinOrder: i + 1 })));
-    return { ok: true as const };
-  },
-});
-
-/**
- * Manage Feeds (D13): every one of the signed-in User's Feeds, Pinned first in their order,
- * then by name. Each shows its site host, never its URL (Q9), and whether it's working (P15).
- */
-export const manage = query({
-  args: {},
-  returns: v.array(
-    v.object({
-      id: v.id('feeds'),
-      title: v.string(),
-      faviconUrl: v.optional(v.string()),
-      host: v.string(),
-      pinned: v.boolean(),
-      working: v.boolean(),
-    }),
-  ),
-  handler: async (ctx) => {
-    const userId = await requireUserId(ctx);
-    const feeds = await ctx.db
-      .query('feeds')
-      .withIndex('by_user_url', (q) => q.eq('userId', userId))
-      .take(CHIP_LIMIT);
-    feeds.sort((x, y) => {
-      if (x.pinOrder !== undefined || y.pinOrder !== undefined) {
-        if (x.pinOrder === undefined) return 1;
-        if (y.pinOrder === undefined) return -1;
-        return x.pinOrder - y.pinOrder;
-      }
-      return x.title.localeCompare(y.title, undefined, { sensitivity: 'base' });
-    });
-    return feeds.map((feed) => {
-      const row: {
-        id: typeof feed._id;
-        title: string;
-        faviconUrl?: string;
-        host: string;
-        pinned: boolean;
-        working: boolean;
-      } = {
-        id: feed._id,
-        title: feed.title,
-        host: hostOf(feed),
-        pinned: feed.pinOrder !== undefined,
-        working: feed.status !== 'failing',
-      };
-      const faviconUrl = faviconOf(feed);
-      if (faviconUrl) row.faviconUrl = faviconUrl;
-      return row;
-    });
-  },
-});
-
-/** Renames one of the signed-in User's Feeds: its chip, its Articles' Feed name, everywhere. */
-export const rename = mutation({
-  args: { id: v.string(), title: v.string() },
-  returns: v.union(
-    v.object({ ok: v.literal(true) }),
-    v.object({ ok: v.literal(false), reason: v.union(v.literal('invalid-name'), v.literal('not-found')) }),
-  ),
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const feed = await ownFeed(ctx, userId, args.id);
-    if (!feed) return { ok: false as const, reason: 'not-found' as const };
-    const title = args.title.replace(/\s+/g, ' ').trim();
-    if (!title || title.length > MAX_FEED_NAME) return { ok: false as const, reason: 'invalid-name' as const };
-    await ctx.db.patch(feed._id, { title });
-    return { ok: true as const };
   },
 });
 
@@ -588,21 +451,6 @@ export const removeArticles = internalMutation({
     await deleteArticles(ctx, articles);
     if (articles.length === DELETE_BATCH) await ctx.scheduler.runAfter(0, internal.feeds.removeArticles, { feedId });
     return null;
-  },
-});
-
-/** Sets the order of the signed-in User's Pinned Feeds: `ids` must be exactly those Feeds (P9). */
-export const orderPins = mutation({
-  args: { ids: v.array(v.string()) },
-  returns: v.union(v.object({ ok: v.literal(true) }), v.object({ ok: v.literal(false), reason: v.literal('not-pinned') })),
-  handler: async (ctx, { ids }) => {
-    const userId = await requireUserId(ctx);
-    const pinned = await pinnedFeeds(ctx, userId);
-    const byId = new Map(pinned.map((feed) => [feed._id as string, feed]));
-    const same = ids.length === pinned.length && new Set(ids).size === ids.length && ids.every((id) => byId.has(id));
-    if (!same) return { ok: false as const, reason: 'not-pinned' as const };
-    await Promise.all(ids.map((id, i) => ctx.db.patch(byId.get(id)!._id, { pinOrder: i + 1 })));
-    return { ok: true as const };
   },
 });
 

@@ -200,8 +200,9 @@ describe("a page streamed by React's server rendering is read in full (FEE-145)"
     const html = page(placeholders + blocks, swaps);
     expect(html.length).toBeGreaterThan(1_500_000);
     const { document } = parseHTML(html);
-    // Timed alone: parsing and Readability cost every page the same, streamed or not.
-    expect(cpuMs(() => expect(revealStreamed(document)).toBe(true))).toBeLessThan(500);
+    // Timed alone: parsing and Readability cost every page the same, streamed or not. About a tenth of a second on
+    // a Mac and half a second on a CI runner (FEE-172); instructions × elements would take many seconds.
+    expect(cpuMs(() => expect(revealStreamed(document)).toBe(true))).toBeLessThan(1000);
     expect(document.querySelectorAll('div[hidden]').length).toBe(0);
   });
 

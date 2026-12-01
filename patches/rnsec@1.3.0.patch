@@ -7,7 +7,7 @@ index 6fafcfd991ffef0ccbbb986ce99ea140383a4029..014b08d306ac5f33f5c664c79babc9ce
          let scanResult;
          if (options.changedFiles) {
 -            const changedFiles = await getChangedFiles(options.changedFiles, targetPath);
-+            // feedSmith patch: --changed-files ignored the config's `exclude` (T38).
++            // feedPad patch: --changed-files ignored the config's `exclude` (T38).
 +            const { matchesGlob, relative } = await import('path');
 +            const changedFiles = (await getChangedFiles(options.changedFiles, targetPath)).filter((file) => !engine.getExcludedPaths().some((pattern) => matchesGlob(relative(targetPath, file), pattern)));
              if (changedFiles.length === 0) {

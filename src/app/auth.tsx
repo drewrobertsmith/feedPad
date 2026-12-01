@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent } from 'react';
 import { useAuth } from '@/auth/auth-context';
 
 /**
- * The return link, feedsmith://auth, lands here with Convex Auth's one-time code or
+ * The return link, feedpad://auth, lands here with Convex Auth's one-time code or
  * its error. Sign-in finishes in the auth provider; the guard then shows the right screen.
  */
 export default function AuthReturnRoute() {

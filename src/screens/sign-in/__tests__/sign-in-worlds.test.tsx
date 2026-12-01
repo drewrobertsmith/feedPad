@@ -24,7 +24,7 @@ function renderWorld(world: World, initialUrl: string = world.initialUrl) {
   );
 }
 
-const NOT_ALLOWED = 'This Google account can’t use feedSmith yet.';
+const NOT_ALLOWED = 'This Google account can’t use feedPad yet.';
 const FAILED = 'Couldn’t sign in. Check your connection and try again.';
 
 type Shows = { busy: boolean; error: string | null; theme: 'dark' | 'light'; titleSize: number; reduceMotion: boolean };
@@ -46,7 +46,7 @@ test.each(SIGN_IN_WORLDS)('$label', async ({ id, spec }) => {
   const shows = SHOWS[id];
   await renderWorld(world);
 
-  expect(await screen.findByRole('heading', { name: 'feedSmith' })).toHaveStyle({ fontSize: shows.titleSize });
+  expect(await screen.findByRole('heading', { name: 'feedPad' })).toHaveStyle({ fontSize: shows.titleSize });
   expect(screen.getByText('Your feeds, calm and readable.')).toBeOnTheScreen();
   const button = screen.getByRole('button', { name: 'Sign in with Google' });
   if (shows.busy) expect(button).toBeDisabled();
@@ -77,7 +77,7 @@ test('a signed-in User lands in Feeds, not on sign-in', async () => {
   await renderWorld(world, '/sign-in');
 
   expect(await screen.findByRole('heading', { name: 'Feeds' })).toBeOnTheScreen();
-  expect(screen.queryByRole('heading', { name: 'feedSmith' })).not.toBeOnTheScreen();
+  expect(screen.queryByRole('heading', { name: 'feedPad' })).not.toBeOnTheScreen();
   world.dispose();
 });
 
@@ -85,7 +85,7 @@ test('the return link hands its code or error to sign-in, once', async () => {
   const world = createWorld({ colorScheme: 'dark', auth: 'signed-out' });
   await renderWorld(world, '/auth?convexAuthCode=abc123');
 
-  expect(await screen.findByRole('heading', { name: 'feedSmith' })).toBeOnTheScreen();
+  expect(await screen.findByRole('heading', { name: 'feedPad' })).toBeOnTheScreen();
   expect(world.signInLog.completions).toEqual([{ code: 'abc123' }]);
   world.dispose();
 });

@@ -36,7 +36,7 @@ afterEach(() => {
 const feedOf = new Map<Id<'users'>, Id<'feeds'>>();
 
 /**
- * A User with everything feedSmith keeps for one: a Feed, two Articles with bodies, a session, a Google link,
+ * A User with everything feedPad keeps for one: a Feed, two Articles with bodies, a session, a Google link,
  * a guessing search used (FEE-88), and a page read from the Feed's budget.
  */
 async function seedUser(t: ReturnType<typeof convexTest>, email: string, googleId: string) {

@@ -7,7 +7,7 @@ import { embeddedPost, type EmbeddedPost, type PostSite } from './post';
 import { videoOf, type Video } from './video';
 
 /**
- * An Article's content as feedSmith stores it (T17): a few kinds of block, never HTML.
+ * An Article's content as feedPad stores it (T17): a few kinds of block, never HTML.
  * The block format is the allowlist, so nothing else from a page can reach the app (Q8).
  */
 export type Span = { text: string; bold?: true; italic?: true; href?: string };

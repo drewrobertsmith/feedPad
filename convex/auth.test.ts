@@ -9,7 +9,7 @@ import schema from './schema';
 
 // Convex Auth resolves a user through a session in its own component, and the Google
 // method has no test helper to create one. So its one lookup is replaced here: the
-// test identity's subject is the user id. Everything feedSmith owns runs for real.
+// test identity's subject is the user id. Everything feedPad owns runs for real.
 vi.mock('@convex-dev/auth/server', async (original) => ({
   ...(await original<typeof import('@convex-dev/auth/server')>()),
   getAuthUserId: async (ctx: { auth: { getUserIdentity: () => Promise<{ subject: string } | null> } }) =>
@@ -86,21 +86,21 @@ describe('the return link (/auth/app)', () => {
     const t = convexTest(schema, modules);
     const response = await t.fetch('/auth/app?convexAuthCode=abc123', { redirect: 'manual' });
     expect(response.status).toBe(302);
-    expect(response.headers.get('Location')).toBe('feedsmith://auth?convexAuthCode=abc123');
+    expect(response.headers.get('Location')).toBe('feedpad://auth?convexAuthCode=abc123');
   });
 
   test('forwards a sign-in error to the app', async () => {
     const t = convexTest(schema, modules);
     const response = await t.fetch('/auth/app?convexAuthError=ACCESS_DENIED', { redirect: 'manual' });
-    expect(response.headers.get('Location')).toBe('feedsmith://auth?convexAuthError=ACCESS_DENIED');
+    expect(response.headers.get('Location')).toBe('feedpad://auth?convexAuthError=ACCESS_DENIED');
   });
 
-  test('only ever sends to feedsmith://auth, dropping anything else', async () => {
+  test('only ever sends to feedpad://auth, dropping anything else', async () => {
     const t = convexTest(schema, modules);
     const response = await t.fetch(
       '/auth/app?convexAuthCode=abc&next=https%3A%2F%2Fevil.example&redirectTo=https%3A%2F%2Fevil.example',
       { redirect: 'manual' },
     );
-    expect(response.headers.get('Location')).toBe('feedsmith://auth?convexAuthCode=abc');
+    expect(response.headers.get('Location')).toBe('feedpad://auth?convexAuthCode=abc');
   });
 });

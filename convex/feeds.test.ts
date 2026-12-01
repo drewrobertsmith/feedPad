@@ -640,7 +640,7 @@ describe("finding the feed a site doesn't advertise (FEE-162)", () => {
     expect(await failures(t)).toEqual([]);
   });
 
-  test('shift.infinite.red, whose homepage refuses feedSmith, is added from /feed', async () => {
+  test('shift.infinite.red, whose homepage refuses feedPad, is added from /feed', async () => {
     const { a } = await setup();
     route({
       'https://shift.infinite.red/': () => new Response('Forbidden', { status: 403 }),

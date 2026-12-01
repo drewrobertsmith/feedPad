@@ -15,10 +15,10 @@ beforeEach(() => addBreadcrumb.mockClear());
 
 // FEE-137 (T50, Q12): the User's last actions reach a crash report as ids and outcomes, nothing else.
 describe('trail', () => {
-  test('adds a breadcrumb in feedSmith’s category, naming the action and its ids', () => {
+  test('adds a breadcrumb in feedPad’s category, naming the action and its ids', () => {
     trail('article.opened', { articleId: 'k57abc123', feedId: 'j9xyz' });
     expect(sent()).toEqual({
-      category: 'feedsmith',
+      category: 'feedpad',
       message: 'article.opened',
       level: 'info',
       data: { articleId: 'k57abc123', feedId: 'j9xyz' },

@@ -13,7 +13,7 @@ const ERRORS: Record<AddFeedReason, string> = {
   'invalid-url': 'Enter a website or feed URL, like theverge.com.',
   unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
   timeout: 'That address took too long to answer. Try again in a moment.',
-  'too-large': 'That feed is too large for feedSmith.',
+  'too-large': 'That feed is too large for feedPad.',
   'not-a-feed': 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.',
   'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
   // Past the User's allowance of adds (T60): nothing was fetched, so a short wait is all it takes.

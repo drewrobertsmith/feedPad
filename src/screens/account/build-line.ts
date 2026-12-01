@@ -6,5 +6,5 @@
 export function buildLine({ release, version, dev }: { release: string | undefined; version: string; dev: boolean }) {
   const [, named] = release?.match(/@([^@+]+)(?:\+(.+))?$/) ?? [];
   const build = dev ? 'dev' : release?.split('+')[1];
-  return `feedSmith ${named ?? version}${build ? ` · ${build}` : ''}`;
+  return `feedPad ${named ?? version}${build ? ` · ${build}` : ''}`;
 }

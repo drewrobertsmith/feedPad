@@ -16,7 +16,7 @@ export const PAGE_BURST = 100;
 export const PAGES_PER_DAY = 50;
 
 /**
- * feedSmith's rate limits, keyed by User id, or by Feed id for a Feed's pages: User data either way, cleared when the
+ * feedPad's rate limits, keyed by User id, or by Feed id for a Feed's pages: User data either way, cleared when the
  * Account is deleted, and a Feed's when it's removed (Q28).
  */
 export const rateLimiter = new RateLimiter(components.rateLimiter, {

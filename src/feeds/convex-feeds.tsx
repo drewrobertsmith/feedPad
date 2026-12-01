@@ -80,7 +80,7 @@ const PREFETCH_KEPT = 5000;
 /**
  * The Articles touched rows are holding, by id: one watch each, and when it's let go. Never two watches of one
  * Article: the React Compiler gives every prefetch the same empty callback, and Convex crashed letting go of the
- * second of two watches sharing one (FEE-143, FEEDSMITH-X).
+ * second of two watches sharing one (FEE-143, FEEDPAD-X).
  */
 const held = new Map<string, { stop: () => void; timer: ReturnType<typeof setTimeout> }>();
 

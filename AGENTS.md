@@ -44,7 +44,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ### Issue tracker
 
-Issues are tracked in Linear (team `FeedSmith`, key `FEE`) via the Linear MCP server. See `docs/agents/issue-tracker.md`.
+Issues are tracked in Linear (team `FeedPad`, key `FEED`; older `FEE-n` references still open the same issue) via the Linear MCP server. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -58,7 +58,7 @@ Single-context: root `GLOSSARY.md` + one decision log, `docs/decisions.md`. See 
 
 This project uses the expo-dev-loop plugin: `/expo-dev-loop:feature` for every change, gates and required review skills in `.claude/expo-dev-loop.json`, enforced by its Stop hook. Decisions live in `docs/decisions.md`. What the app must never get wrong lives in `docs/quality-bar.md`, built and revised with `/expo-dev-loop:quality-bar`.
 
-### How feedSmith runs the loop
+### How feedPad runs the loop
 
 These adapt `/expo-dev-loop:feature` to this app. Where they differ from the skill, they win.
 
@@ -74,7 +74,7 @@ These adapt `/expo-dev-loop:feature` to this app. Where they differ from the ski
 - **Add-backs:** when something deleted here turns out to be needed, add it back and log it in D37's add-back line, as a fact, not a failure.
 
 - **Android only.** Verify on Android; skip every iOS step (T3). Say "iOS: skipped (Android-only v1)" in the hand-off.
-- **No translation.** feedSmith has no Lingui or other localisation; skip the pseudo-locale captures and the Lingui steps.
+- **No translation.** feedPad has no Lingui or other localisation; skip the pseudo-locale captures and the Lingui steps.
 - **Emulator first.** Verify on an Android emulator with agent-device (`android-emulator` skill). Use the owner's Pixel 10 only for what an emulator can't show (the performance budgets in `docs/quality-bar.md`, haptics), and only when the owner says it's plugged in. Leave the emulator (the `Pixel_10` AVD) running when Verify ends, even if this session booted it; the skill's "shut down when you finish" step doesn't apply here. If it isn't running, boot it detached and reuse it. Do reset any settings changed for checks (dark mode, font size, display size, animation scales) so the next feature starts from defaults.
 - **Design reference.** Every UI ticket reads `docs/design-references/todoist.md` while planning (step 1.5) and checks the design against it in Review. Quality bar items Q29, Q30, Q32 and Q34 come from it (D16). It's a reference for structure and behaviour, not look.
 - **State gallery.** Every UI ticket adds its screen's worlds to the world catalog and the dev-only state gallery (its deep link is `stateGallery` in `.claude/expo-dev-loop.json`), and walks them there in Verify.

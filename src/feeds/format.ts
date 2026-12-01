@@ -14,7 +14,7 @@ const WEEK = 7 * DAY;
 /**
  * How long ago an Article was published: "just now", "5 min ago", "2 hr ago", "yesterday",
  * "4 days ago", "2 wk ago". Written out rather than Intl.RelativeTimeFormat, which Hermes on
- * Android doesn't have; feedSmith is English-only in v1.
+ * Android doesn't have; feedPad is English-only in v1.
  */
 export function publishedAgo(ms: number, now: number): string {
   const elapsed = Math.max(0, now - ms);

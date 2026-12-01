@@ -79,7 +79,7 @@ describe('initSentry', () => {
     delete process.env.EXPO_PUBLIC_SENTRY_RELEASE;
     try {
       appConfig({ config: appJson.expo as ExpoConfig, projectRoot: '.', staticConfigPath: null, packageJsonPath: null });
-      expect(initOptions().release).toMatch(/^com\.mediatedreality\.feedsmith@\d+\.\d+\.\d+\+[0-9a-f]{7,}(-dirty)?$/);
+      expect(initOptions().release).toMatch(/^app\.feedpad@\d+\.\d+\.\d+\+[0-9a-f]{7,}(-dirty)?$/);
       expect(initOptions().release).toBe(process.env.SENTRY_RELEASE);
     } finally {
       for (const [key, value] of Object.entries(saved)) {
@@ -175,7 +175,7 @@ describe('initSentry: screens, traces and profiles', () => {
     }
   });
 
-  // Q25: link params are untrusted, and `feedsmith://auth?code=…` carries a sign-in code. With PII on (T16),
+  // Q25: link params are untrusted, and `feedpad://auth?code=…` carries a sign-in code. With PII on (T16),
   // the router integration would attach the concrete URL, the params and the raw deep link; only names go.
   describe('a screen-load trace', () => {
     const detail = {
@@ -183,7 +183,7 @@ describe('initSentry: screens, traces and profiles', () => {
       'route.path': '/article/[id]',
       'route.url': '/article/k57abc?from=all',
       'route.params.id': 'k57abc',
-      'deeplink.url': 'feedsmith://auth?code=secret-sign-in-code',
+      'deeplink.url': 'feedpad://auth?code=secret-sign-in-code',
       'navigation.trigger': 'deeplink',
     };
     const named = { 'route.name': '/article/[id]', 'route.path': '/article/[id]', 'navigation.trigger': 'deeplink' };

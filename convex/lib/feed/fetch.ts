@@ -24,7 +24,7 @@ export type FetchOutcome =
   | { _tag: 'NotModified' }
   /** A web page, not a feed: its HTML and the address it was finally read from (T21). */
   | { _tag: 'Page'; body: string; url: string }
-  /** `blocked`: the site refused feedSmith; the app is told it's unreachable, the failure table that it was blocked (FEE-162). */
+  /** `blocked`: the site refused feedPad; the app is told it's unreachable, the failure table that it was blocked (FEE-162). */
   | { _tag: 'Failed'; reason: FetchFailure; blocked?: true };
 
 /**

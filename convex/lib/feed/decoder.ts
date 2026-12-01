@@ -12,4 +12,4 @@ export class ImageDecoder extends Context.Service<
   {
     small(bytes: Uint8Array): Effect.Effect<{ width: number; height: number; rgba: Uint8Array }, Undecodable>;
   }
->()('feedsmith/feed/ImageDecoder') {}
+>()('feedpad/feed/ImageDecoder') {}

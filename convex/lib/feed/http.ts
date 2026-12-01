@@ -50,7 +50,7 @@ export function safeUrl(input: string, base?: string): URL | null {
 
 const HEADERS = {
   accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1',
-  'user-agent': 'feedSmith/1.0',
+  'user-agent': 'feedPad/1.0 (+https://feedpad.app)',
 };
 
 /** The body as text, or null when it's over the cap. */
@@ -107,9 +107,9 @@ async function readHeader(response: Response): Promise<Uint8Array> {
 }
 
 /** What asking for an image's header sends: the first `MAX_HEADER` bytes, of an image. */
-const HEADER_HEADERS = { accept: 'image/*', range: `bytes=0-${MAX_HEADER - 1}`, 'user-agent': 'feedSmith/1.0' };
+const HEADER_HEADERS = { accept: 'image/*', range: `bytes=0-${MAX_HEADER - 1}`, 'user-agent': 'feedPad/1.0 (+https://feedpad.app)' };
 /** What asking for a whole image sends (FEE-167). */
-const IMAGE_HEADERS = { accept: 'image/*', 'user-agent': 'feedSmith/1.0' };
+const IMAGE_HEADERS = { accept: 'image/*', 'user-agent': 'feedPad/1.0 (+https://feedpad.app)' };
 
 type Fetch = typeof globalThis.fetch;
 
@@ -135,7 +135,7 @@ const RETRY = Schedule.exponential('500 millis').pipe(
   Schedule.tap(() => Effect.logWarning('network blip, retrying')),
 );
 
-/** The one way feedSmith's server reaches the network (T18). */
+/** The one way feedPad's server reaches the network (T18). */
 export class FeedHttp extends Context.Service<
   FeedHttp,
   {
@@ -149,7 +149,7 @@ export class FeedHttp extends Context.Service<
     /** A whole image as bytes, at most `MAX_BYTES`, under the same policy (FEE-167). */
     image(url: string): Effect.Effect<Uint8Array, FetchError>;
   }
->()('feedsmith/feed/FeedHttp') {
+>()('feedpad/feed/FeedHttp') {
   static make(fetch: Fetch, options: { timeoutMs?: number } = {}): FeedHttp['Service'] {
     const once = (url: URL, headers: Record<string, string>) =>
       Effect.tryPromise({

@@ -1,7 +1,7 @@
 import { isTag, type Element } from 'domhandler';
 
 /**
- * Videos in an Article that feedSmith can play in place (FEE-150): a video file, by its https address, played with
+ * Videos in an Article that feedPad can play in place (FEE-150): a video file, by its https address, played with
  * Android's own player; and a YouTube or Vimeo player, by its video id alone, played in their own player (T58). Only
  * the address or the id survives, never the iframe's markup or parameters. A thumbnail is never taken from the page:
  * YouTube's address is built from the id here, Vimeo's is asked of Vimeo when the Article is stored.
@@ -31,7 +31,7 @@ function dimension(value: string | undefined): number | undefined {
   return value !== undefined && Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }
 
-/** The video a `<video>` or `<iframe>` is, or undefined when it isn't one feedSmith can play. */
+/** The video a `<video>` or `<iframe>` is, or undefined when it isn't one feedPad can play. */
 export function videoOf(element: Element, base: string, maxUrl: number): Video | undefined {
   const name = element.name.toLowerCase();
   if (name === 'video') {

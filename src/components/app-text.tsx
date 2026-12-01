@@ -12,7 +12,7 @@ type AppTextProps = Omit<TextProps, 'style'> & {
 /** The variants TalkBack announces as headings (Q15). */
 const HEADINGS = new Set<TypeVariant>(['title', 'headline', 'subhead']);
 
-/** All text in feedSmith. Android's font size setting applies on top (allowFontScaling stays on). */
+/** All text in feedPad. Android's font size setting applies on top (allowFontScaling stays on). */
 export function AppText({ variant, className = 'text-text', ...props }: AppTextProps) {
   const { fontScale } = useEnvironment();
   const { fontSize, lineHeight, ...face } = typeScale[variant];

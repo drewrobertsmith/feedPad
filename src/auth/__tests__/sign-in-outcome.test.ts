@@ -7,7 +7,7 @@ describe('what a sign-in attempt shows', () => {
     expect(signInOutcome({ status: 'complete' })).toEqual({ status: 'idle' });
   });
 
-  test('an account off the allowlist is told it can’t use feedSmith', () => {
+  test('an account off the allowlist is told it can’t use feedPad', () => {
     const refused = { status: 'error' as const, userError: { error: 'OTHER_ERROR', cause: new ConvexError('NOT_ALLOWED') } };
     expect(signInOutcome(refused)).toEqual({ status: 'error', kind: 'not-allowed' });
   });

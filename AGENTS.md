@@ -44,7 +44,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ### Issue tracker
 
-Issues are tracked in Linear (team `FeedPad`, key `FEE`) via the Linear MCP server. See `docs/agents/issue-tracker.md`.
+Issues are tracked in Linear (team `FeedPad`, key `FEED`; older `FEE-n` references still open the same issue) via the Linear MCP server. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

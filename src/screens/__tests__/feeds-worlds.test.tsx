@@ -1545,7 +1545,7 @@ describe('the Reading view', () => {
     expect(Uniwind.currentTheme).toBe(shows.theme);
   });
 
-  // FEE-149: code is set in JetBrains Mono, each token coloured by the role its source gave it, from feedSmith's palette.
+  // FEE-149: code is set in JetBrains Mono, each token coloured by the role its source gave it, from feedPad's palette.
   test.each(['dark', 'light'] as const)('in %s, code reads as code: its own font, its roles in the theme\'s colours', async (colorScheme) => {
     await open({ colorScheme, section: 'article', article: 'code' });
     await screen.findByRole('heading', { name: ARTICLE });
@@ -1799,7 +1799,7 @@ describe('links into Feeds screens (Q25)', () => {
 
   test.each(['/article/a1'])('signed out, %s opens sign-in instead', async (url) => {
     await open({ colorScheme: 'dark', auth: 'signed-out' }, url);
-    expect(await screen.findByRole('heading', { name: 'feedSmith' })).toBeOnTheScreen();
+    expect(await screen.findByRole('heading', { name: 'feedPad' })).toBeOnTheScreen();
     expect(screen.queryByText('Talks resume next year.')).not.toBeOnTheScreen();
     expect(screen.queryByLabelText('Website or feed URL')).not.toBeOnTheScreen();
   });

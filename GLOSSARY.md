@@ -1,15 +1,15 @@
-# feedSmith
+# feedPad
 
 A personal, minimal RSS reader with a place to keep articles for later. It exists to make reading websites' feeds calm and focused, without algorithms, folders or clutter.
 
 ## Language
 
 **User**:
-A person signed in to feedSmith. Each User's Feeds, Saved Articles and Read state are their own.
+A person signed in to feedPad. Each User's Feeds, Saved Articles and Read state are their own.
 _Avoid_: Member, subscriber, owner (when meaning any User)
 
 **Account**:
-A User's Google sign-in and everything feedSmith keeps for them. Deleting an Account removes all of it.
+A User's Google sign-in and everything feedPad keeps for them. Deleting an Account removes all of it.
 _Avoid_: Profile, settings (when meaning the Account)
 
 **Feed**:
@@ -45,7 +45,7 @@ An Article you have opened.
 _Avoid_: Seen, viewed, opened
 
 **Return**:
-A Feed's first Article after a day or more of silence (FEE-156); its chip goes to the front and shows at full strength until you read an Article from it or its window ends. Its window is the Feed's usual gap between Articles, at most two weeks, from when feedSmith first stored it.
+A Feed's first Article after a day or more of silence (FEE-156); its chip goes to the front and shows at full strength until you read an Article from it or its window ends. Its window is the Feed's usual gap between Articles, at most two weeks, from when feedPad first stored it.
 _Avoid_: Event, new post, unread, comeback
 
 **Saved**:
@@ -57,5 +57,5 @@ A Saved Article you have finished, which leaves Saved.
 _Avoid_: Archived, completed, dismissed
 
 **Reading view**:
-An Article's text and images, extracted from its web page and shown in feedSmith's own clean layout.
+An Article's text and images, extracted from its web page and shown in feedPad's own clean layout.
 _Avoid_: Reader mode, article view, web view

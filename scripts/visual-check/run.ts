@@ -20,7 +20,7 @@ import * as catalog from '../../src/worlds/catalog';
 import { compare, crop, halve } from './compare';
 import { watchReady } from './ready';
 
-const APP = 'com.mediatedreality.feedsmith';
+const APP = 'app.feedpad';
 const APPROVED = 'test/visual/approved';
 const LATEST = '.visual-check/latest';
 const DIFF = '.visual-check/diff';
@@ -125,7 +125,7 @@ let lastShot = Date.now();
  */
 async function capture(world: string, theme: string, statusBar: number, watch: Watch): Promise<{ picture: Buffer; ready: boolean }> {
   const shot = String(++lastShot);
-  const link = `feedsmith://gallery?world=${world}&theme=${theme}&capture=1&shot=${shot}`;
+  const link = `feedpad://gallery?world=${world}&theme=${theme}&capture=1&shot=${shot}`;
   shell('am', 'start', '-W', '-a', 'android.intent.action.VIEW', '-d', `'${link}'`, APP);
   const ready = await watch.wait(shot, READY_TIMEOUT);
   let last = screenshot();

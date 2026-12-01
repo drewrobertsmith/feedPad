@@ -19,10 +19,10 @@ const DISC = 56;
 /** YouTube's and Vimeo's own players: the only pages a video's WebView may load (T58). */
 const PLAYER_HOSTS = new Set(['www.youtube-nocookie.com', 'player.vimeo.com']);
 /**
- * Who's embedding the player, as YouTube asks an app to say (it refuses to play without a referrer): feedSmith's app
+ * Who's embedding the player, as YouTube asks an app to say (it refuses to play without a referrer): feedPad's app
  * id, never a website it doesn't own.
  */
-const REFERER = 'https://com.mediatedreality.feedsmith';
+const REFERER = 'https://app.feedpad';
 
 /** Which of an Article's videos is playing: starting one puts the one playing back to its poster (FEE-150). */
 const PlayingVideo = createContext<{ playing: number | null; play: (at: number) => void }>({ playing: null, play: () => {} });

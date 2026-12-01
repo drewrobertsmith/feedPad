@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "feedSmith",
-    "slug": "feedSmith",
+    "name": "feedPad",
+    "slug": "feedPad",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "feedsmith",
+    "scheme": "feedpad",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon"
     },
     "android": {
-      "package": "com.mediatedreality.feedsmith",
+      "package": "app.feedpad",
       "adaptiveIcon": {
         "backgroundColor": "#1D2532",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -104,7 +104,7 @@
         {
           "url": "https://sentry.io/",
           "organization": "mediated-reality",
-          "project": "feedsmith"
+          "project": "feedpad"
         }
       ],
       "expo-sqlite",

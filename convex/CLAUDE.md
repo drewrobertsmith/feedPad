@@ -3,7 +3,7 @@
 Convex isn't vendored: its npm packages already ship their TypeScript source at the exact installed version. For an exact Convex API signature or behaviour, read it there rather than guessing, even though `node_modules` is gitignored:
 
 - `node_modules/convex/src/`: the server API (`server/`), validators (`values/`), the React client (`react/`).
-- `node_modules/@convex-dev/auth/src/` and `node_modules/@convex-dev/rate-limiter/src/`: the components feedSmith uses.
+- `node_modules/@convex-dev/auth/src/` and `node_modules/@convex-dev/rate-limiter/src/`: the components feedPad uses.
 - `node_modules/convex-test/dist/`: compiled JavaScript only, still readable.
 
 For patterns (limits, indexes, auth checks), the `convex` skills come first; for the live deployment (functions, data, logs), use the Convex MCP tools.

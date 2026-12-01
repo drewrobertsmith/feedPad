@@ -9,9 +9,9 @@ const sentry = plugins.find(
     Array.isArray(plugin) && plugin[0].startsWith('@sentry/react-native'),
 );
 
-// Source maps upload during EAS builds to mediated-reality/feedsmith (FEE-20).
+// Source maps upload during EAS builds to mediated-reality/feedpad (FEE-20).
 test('the Sentry config plugin names the organization and project', () => {
-  expect(sentry?.[1]).toMatchObject({ organization: 'mediated-reality', project: 'feedsmith' });
+  expect(sentry?.[1]).toMatchObject({ organization: 'mediated-reality', project: 'feedpad' });
 });
 
 // Q11: the auth token lives only in EAS's environment, never in the repo or the app.

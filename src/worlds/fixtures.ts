@@ -208,7 +208,7 @@ export const FIXTURE_UNEXTRACTED_ARTICLE: ReadingArticle = {
   page: 'unavailable',
 };
 
-/** An Article whose Feed had a video and a table, which feedSmith doesn't show yet. */
+/** An Article whose Feed had a video and a table, which feedPad doesn't show yet. */
 export const FIXTURE_OMITTED_ARTICLE: ReadingArticle = {
   ...FIXTURE_ARTICLE,
   omitted: ['video', 'table'],

@@ -1,4 +1,4 @@
-"""Draws feedSmith's mark: Article cards fanned behind a cream front card with a gold bookmark.
+"""Draws feedPad's mark: Article cards fanned behind a cream front card with a gold bookmark.
 
 Usage: uvx --with pillow==11.3.0 python -I scripts/draw-icon.py assets/images
 """

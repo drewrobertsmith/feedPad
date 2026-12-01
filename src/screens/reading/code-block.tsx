@@ -11,7 +11,7 @@ const FADE = spacing.group * 2;
 
 /**
  * Code in an Article (FEE-149), on a surface set into the page: JetBrains Mono, its lines and indentation exactly as
- * written, each token coloured by the role its source gave it from feedSmith's code palette (Q30). Long lines scroll
+ * written, each token coloured by the role its source gave it from feedPad's code palette (Q30). Long lines scroll
  * sideways inside the block, never wrap; a fade at the right edge says there's more, and the end of the longest line
  * scrolls clear of it. TalkBack reads it as code, in one piece.
  */

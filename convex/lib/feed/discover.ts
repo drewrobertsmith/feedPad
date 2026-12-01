@@ -24,7 +24,7 @@ const FEED_TYPES = new Set(['application/rss+xml', 'application/atom+xml']);
 export type FeedLink = { url: string; title: string; twins?: string[] };
 /**
  * What a site says about itself (T21). `pageTitle` is set only when the name came from the page's <title>: the
- * whole title, as feedSmith named Feeds by it before FEE-89, so a Feed named that way can be recognised.
+ * whole title, as feedPad named Feeds by it before FEE-89, so a Feed named that way can be recognised.
  */
 export type SiteMeta = { name?: string; iconUrl?: string; pageTitle?: string };
 

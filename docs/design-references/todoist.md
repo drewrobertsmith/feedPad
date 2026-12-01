@@ -1,8 +1,8 @@
 # Design reference: Todoist (Android)
 
-Todoist is one of the three apps D1 names as the bar for Android UI quality. On 2026-11-22 we went through it on the owner's Pixel 10: every tab, the menus, a project, Reporting, Insights, notifications, Filters & Labels and most of Settings. We also recorded its sheets frame by frame and read its accessibility tree. This page records what makes it good, so design work on feedSmith can point to it.
+Todoist is one of the three apps D1 names as the bar for Android UI quality. On 2026-11-22 we went through it on the owner's Pixel 10: every tab, the menus, a project, Reporting, Insights, notifications, Filters & Labels and most of Settings. We also recorded its sheets frame by frame and read its accessibility tree. This page records what makes it good, so design work on feedPad can point to it.
 
-The quality bar (`docs/quality-bar.md`) holds the rules feedSmith must meet. This page is the evidence and the examples behind them. It isn't a template: feedSmith keeps its own identity (D1, D2, D6), and these are principles, not Todoist's look.
+The quality bar (`docs/quality-bar.md`) holds the rules feedPad must meet. This page is the evidence and the examples behind them. It isn't a template: feedPad keeps its own identity (D1, D2, D6), and these are principles, not Todoist's look.
 
 Screenshots here are only the ones with no personal content in them. Everything else is described in words.
 
@@ -86,7 +86,7 @@ Karma, daily and weekly goals, goal celebrations, days off ("Daily goal streaks 
 - **Copy** is sentence case and plain, and states consequences.
 - **TalkBack labels are real:** checkboxes are "Complete", the back arrow is "Navigate up", ⋮ is "More options", and links are "Hyperlink".
 
-## What feedSmith takes from this
+## What feedPad takes from this
 
 The rules live in `docs/quality-bar.md` (Q29–Q34, added 2026-11-22). In short:
 

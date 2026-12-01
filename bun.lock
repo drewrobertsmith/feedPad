@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "feedsmith",
+      "name": "feedpad",
       "dependencies": {
         "@convex-dev/auth": "2.1.0",
         "@convex-dev/rate-limiter": "0.4.3",

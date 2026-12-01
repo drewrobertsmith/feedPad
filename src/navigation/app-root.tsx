@@ -49,7 +49,7 @@ function ThemedStack() {
           <Stack.Protected guard={session === 'signed-out'}>
             <Stack.Screen name="sign-in" />
           </Stack.Protected>
-          {/* The sign-in return link (feedsmith://auth), reachable signed in or out. */}
+          {/* The sign-in return link (feedpad://auth), reachable signed in or out. */}
           <Stack.Screen name="auth" />
           {/* The state gallery exists only in development builds (T13). */}
           <Stack.Protected guard={__DEV__}>

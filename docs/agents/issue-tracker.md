@@ -1,10 +1,10 @@
 # Issue tracker: Linear
 
-Issues and specs for this repo live in Linear, team `FeedSmith` (issue key `FEE`, e.g. `FEE-123`). Use the Linear MCP server (`https://mcp.linear.app/mcp`) for all operations. If its tools aren't available, stop and ask the user to connect it — do not fall back to local files.
+Issues and specs for this repo live in Linear, team `FeedPad` (issue key `FEE`, e.g. `FEE-123`). Use the Linear MCP server (`https://mcp.linear.app/mcp`) for all operations. If its tools aren't available, stop and ask the user to connect it — do not fall back to local files.
 
 ## Conventions
 
-- **Create an issue**: create in team `FeedSmith` with a title and markdown description.
+- **Create an issue**: create in team `FeedPad` with a title and markdown description.
 - **Read an issue**: fetch by identifier (`FEE-123`), including labels and comments.
 - **List issues**: list team issues, filtered by label and state.
 - **Make an issue a sub-issue of a parent**: create the child with `parentId` set to the parent issue.
@@ -14,7 +14,7 @@ Issues and specs for this repo live in Linear, team `FeedSmith` (issue key `FEE`
 
 ## When a skill says "publish to the issue tracker"
 
-Create a Linear issue in team `FeedSmith`.
+Create a Linear issue in team `FeedPad`.
 
 ## When a skill says "fetch the relevant ticket"
 

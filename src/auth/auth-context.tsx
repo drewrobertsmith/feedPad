@@ -36,7 +36,7 @@ export type Auth = {
   deletion: 'idle' | 'deleting' | 'failed';
   /** Opens Google's sign-in in an in-app browser. */
   startSignIn: () => void;
-  /** Finishes sign-in with what the return link (`feedsmith://auth`) carried. */
+  /** Finishes sign-in with what the return link (`feedpad://auth`) carried. */
   completeSignIn: (link: { code?: string; error?: string }) => void;
 };
 

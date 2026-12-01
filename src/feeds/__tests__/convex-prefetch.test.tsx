@@ -52,7 +52,7 @@ async function prefetch() {
 }
 
 // FEE-143: a second touch of the same Article within five seconds made a second watch of the same query, and
-// letting both go crashed Convex (FEEDSMITH-X). Each Article is held at most once.
+// letting both go crashed Convex (FEEDPAD-X). Each Article is held at most once.
 describe('prefetching an Article from a touched row', () => {
   test('two touches of the same Article make one watch, let go once, five seconds after the second touch', async () => {
     const { touch } = await prefetch();

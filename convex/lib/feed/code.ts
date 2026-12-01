@@ -3,7 +3,7 @@ import { isTag, isText, type ChildNode, type Element } from 'domhandler';
 /**
  * Code in an Article (FEE-149): its lines exactly as written, each a run of tokens. A token keeps the role the
  * source's highlighter gave it, read from its class, so the Reading view colours what the author's site coloured,
- * in feedSmith's own palette. Only text and a role survive: no markup, links or the page's own colours.
+ * in feedPad's own palette. Only text and a role survive: no markup, links or the page's own colours.
  */
 export type CodeRole = 'keyword' | 'string' | 'comment' | 'function';
 export type CodeToken = { text: string; role?: CodeRole };

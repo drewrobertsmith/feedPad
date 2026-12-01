@@ -1,5 +1,5 @@
 /**
- * feedSmith's colour tokens (D2–D5). The single source for every colour in the app:
+ * feedPad's colour tokens (D2–D5). The single source for every colour in the app:
  * `src/global.css` mirrors the themes' roles as Uniwind themes, and a test keeps the two in step.
  * Palette colours used only through the theme's own modules (the depth faces, D27) aren't mirrored.
  */
@@ -30,7 +30,7 @@ export const palette = {
   /** Destroys data (D19), in light mode: readable on cream and sand. */
   brickDeep: '#8E2F23',
   /**
-   * Code's colours (FEE-149): feedSmith's hues, lifted for Midnight and deepened for cream, so syntax reads calmly in
+   * Code's colours (FEE-149): feedPad's hues, lifted for Midnight and deepened for cream, so syntax reads calmly in
    * the app's own palette. Each marks only the role a token's source gave it (Q30).
    */
   codeVioletLight: '#C3B8F0',

@@ -53,7 +53,7 @@ describe('a video in an Article is kept, to be played in place (FEE-150)', () =>
   });
 });
 
-describe("a video that isn't one feedSmith can play stays left out (FEE-150, Q8)", () => {
+describe("a video that isn't one feedPad can play stays left out (FEE-150, Q8)", () => {
   test.each([
     ['a video file over http', `<video src="http://storage.ghost.io/a.mp4"></video>`, 'video'],
     ['a video file with a javascript: address', `<video src="javascript:alert(1)"></video>`, 'video'],

@@ -42,5 +42,5 @@ export function trail(action: TrailAction, details: TrailDetails = {}) {
       data[key] = value;
     }
   }
-  addBreadcrumb({ category: 'feedsmith', message: action, level: 'info', data });
+  addBreadcrumb({ category: 'feedpad', message: action, level: 'info', data });
 }

@@ -48,5 +48,5 @@
   ],
   "sourceFiles": "\\.(ts|tsx|js|jsx|mjs|cjs|kt|swift|m|mm)$",
   "ignoredPaths": "^(docs/|\\.claude/|\\.agents/|scripts/|example/)",
-  "stateGallery": "feedsmith://gallery"
+  "stateGallery": "feedpad://gallery"
 }

@@ -11,7 +11,7 @@ import { spacing } from '@/theme/spacing';
 const MARK_SIZE = 96;
 
 const ERRORS = {
-  'not-allowed': 'This Google account can’t use feedSmith yet.',
+  'not-allowed': 'This Google account can’t use feedPad yet.',
   failed: 'Couldn’t sign in. Check your connection and try again.',
 } as const;
 
@@ -28,7 +28,7 @@ export function SignInScreen() {
       <View className="flex-1 justify-center gap-group">
         <Image source={require('../../../assets/images/splash-icon.png')} style={{ width: MARK_SIZE, height: MARK_SIZE }} accessible={false} />
         <View className="gap-related">
-          <AppText variant="title">feedSmith</AppText>
+          <AppText variant="title">feedPad</AppText>
           <AppText variant="reading" className="text-text-muted">
             Your feeds, calm and readable.
           </AppText>

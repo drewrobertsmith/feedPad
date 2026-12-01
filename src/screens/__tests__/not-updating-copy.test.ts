@@ -6,7 +6,7 @@ const WORDS: Record<FetchFailure, string> = {
   unreachable: 'The site couldn’t be reached.',
   timeout: 'The site took too long to answer.',
   'not-a-feed': 'There’s no feed at this address any more.',
-  'too-large': 'It sent more than feedSmith reads.',
+  'too-large': 'It sent more than feedPad reads.',
   'invalid-url': 'Its address no longer works.',
 };
 

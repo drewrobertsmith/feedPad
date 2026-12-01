@@ -4,7 +4,7 @@
 // new name rebuilds the bundle and the same name still doesn't.
 const { withAppBuildGradle } = require('expo/config-plugins');
 
-const MARK = '// feedSmith (FEE-144): the release name is an input of the JS bundle.';
+const MARK = '// feedPad (FEE-144): the release name is an input of the JS bundle.';
 
 function addReleaseInput(gradle) {
   if (gradle.includes(MARK)) return gradle;

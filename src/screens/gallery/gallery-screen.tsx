@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { LogBox, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -106,6 +106,7 @@ function Capture({ children }: { children: ReactNode }) {
 /** Dev-only (T13): the real screens, once per world, to walk a ticket's state table. */
 export function GalleryScreen() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   // The link is the single source of truth, so `feedpad://gallery?world=…&theme=…`
   // switches an open gallery too. `capture=1` shows the world alone, filling the screen, for the visual check (FEE-70); `shot` numbers that capture (FEE-121).
   const params = useLocalSearchParams<{ world?: string; theme?: string; capture?: string; shot?: string }>();

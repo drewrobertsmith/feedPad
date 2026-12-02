@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, type Ref } from 'react';
 import { Pressable, View } from 'react-native';
 
@@ -130,6 +130,7 @@ export function ArticleRow({ article, feedNamed }: { article: Row; feedNamed: bo
   const rowRef = useRef<ViewRef>(null);
   const thumbRef = useRef<ViewRef>(null);
   const prefetch = usePrefetchArticle();
+  const router = useRouter();
   useEffect(
     () =>
       registerRow(article.id, () => {

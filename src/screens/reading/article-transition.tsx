@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { router, useIsFocused } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, {
@@ -308,6 +308,7 @@ function useContainerTransform({ id, articleReady, hasLead }: Omit<TransitionPro
     flying.set(flight?.lead !== undefined && flightShown);
   }, [flight, flightShown, flying]);
 
+  const router = useRouter();
   // Where the page goes once it has closed: back, or wherever a link leads (FEE-115).
   const leaveTo = useRef<() => void>(undefined);
   /** The navigator drops the page at once: the transition has already moved it. */

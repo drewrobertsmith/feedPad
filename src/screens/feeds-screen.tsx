@@ -1,6 +1,6 @@
 import type { LegendListRef } from '@legendapp/list/react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { RefreshControl, ToastAndroid, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -101,6 +101,7 @@ function useListPlace(list: RefObject<LegendListRef | null>, selection: string |
  */
 function useChosenFeed(feed: string | undefined) {
   const keeper = usePlaceKeeper();
+  const router = useRouter();
   const [restored, setRestored] = useState(() => keeper.restored?.feed);
   const select = (feedId: string | null) => {
     setRestored(undefined);

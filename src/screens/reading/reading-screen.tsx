@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,6 +20,7 @@ import { spacing } from '@/theme/spacing';
 /** When the link names no Article of this User's, or one that's gone. */
 export function ArticleMissing() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const leave = useLeaveArticle();
   return (
     <View className="flex-1 gap-group bg-background px-edge" style={{ paddingTop: insets.top + spacing.section }}>
@@ -82,6 +83,7 @@ function ArticleHeader({ title, article }: { title: string; article?: ReadingArt
 
 /** Beneath the headline: the deck, the credit, then the Feed and date. */
 function ArticleMeta({ article }: { article: ReadingArticle }) {
+  const router = useRouter();
   const leave = useLeaveArticle();
   const { subtitle, authors, feedId, feedTitle, publishedAt, page, blocks } = article;
   const credit = byline(authors);
@@ -191,6 +193,7 @@ function ArticleBody({ article }: { article: ReadingArticle }) {
  */
 function useArticlePlace(id: string, status: ArticleView['status']) {
   const keeper = usePlaceKeeper();
+  const router = useRouter();
   const [startAt] = useState(() => keeper.restoredArticleOffset(id));
   const scroller = useRef<ScrollViewInstance>(null);
   const pending = useRef(startAt);
@@ -201,7 +204,7 @@ function useArticlePlace(id: string, status: ArticleView['status']) {
   useEffect(() => {
     if (status === 'missing' && keeper.isRestoredArticle(id)) router.back();
     if (status !== 'loading') keeper.articleShown();
-  }, [keeper, id, status]);
+  }, [keeper, router, id, status]);
   return {
     startAt,
     scroller,

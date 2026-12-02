@@ -132,7 +132,8 @@ export const vStoredArticle = v.object({
   title: v.string(),
   link: v.optional(v.string()),
   subtitle: v.optional(v.string()),
-  publishedAt: v.number(),
+  /** Absent when the feed gave no date that can be read: storing it decides when it counts from (FEED-173). */
+  publishedAt: v.optional(v.number()),
   imageUrl: v.optional(v.string()),
   /** The lead image's size, when its header gave one (FEE-166). */
   imageSize: v.optional(vImageSize),

@@ -160,6 +160,43 @@ describe('each Feed on its own pace (T19)', () => {
   });
 });
 
+// FEED-173: an Article whose date can't be read is never passed off as new when its Feed is added.
+describe('Articles whose dates cannot be read (FEED-173)', () => {
+  const URL_B = 'https://b.example.com/feed';
+  /** An RSS document whose Articles carry no date it can read. */
+  const undated = (guids: string[]) =>
+    `<rss version="2.0"><channel><title>Undated</title><link>https://b.example.com/</link>${guids
+      .map((guid, i) => `<item><title>${guid}</title><guid>${guid}</guid>${i % 2 ? '<pubDate>sometime</pubDate>' : ''}</item>`)
+      .join('')}</channel></rss>`;
+
+  async function followBoth(s: Awaited<ReturnType<typeof setup>>, guids: string[]) {
+    await follow(s, [{ guid: 'dated', ago: 2 * DAY }]);
+    network.mockImplementation(async () => new Response(undated(guids)));
+    const added = await s.a.action(api.feeds.add, { url: URL_B });
+    expect(added).toMatchObject({ ok: true });
+    return (added as { feedId: Id<'feeds'> }).feedId;
+  }
+
+  test("adding a Feed with no readable dates puts none of its Articles ahead of other Feeds' in All; its page shows its five newest, in feed order (Q1, Q36)", async () => {
+    const s = await setup();
+    const feedId = await followBoth(s, ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6']);
+    expect((await s.a.query(api.articles.all, {})).map((r) => r.title)).toEqual(['dated']);
+    expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title)).toEqual(['u0', 'u1', 'u2', 'u3', 'u4']);
+    // Their made-up times say nothing about how often it posts.
+    expect((await feedOf(s, feedId))!.usualGap).toBeUndefined();
+  });
+
+  test('a later fetch that finds a new undated Article puts it at the top of All, as new', async () => {
+    const s = await setup();
+    const feedId = await followBoth(s, ['u0', 'u1']);
+    network.mockImplementation(async () => new Response(undated(['fresh', 'u0', 'u1'])));
+    vi.setSystemTime(START + HOUR);
+    await refresh(s, feedId);
+    expect((await s.a.query(api.articles.all, {})).map((r) => r.title)).toEqual(['fresh', 'dated']);
+    expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title)).toEqual(['fresh', 'u0', 'u1']);
+  });
+});
+
 describe('conditional requests (T19)', () => {
   test("sends back the Feed's validators; a 304 keeps everything and sets the next check", async () => {
     const s = await setup();

@@ -1,4 +1,4 @@
-import { Clock, Effect } from 'effect';
+import { Effect } from 'effect';
 
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
@@ -37,7 +37,7 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
     const http = yield* FeedHttp;
     const response = yield* http.get(url, validators);
     if (response._tag === 'NotModified') return response;
-    const feed = yield* parseFeed(response.body, yield* Clock.currentTimeMillis).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
+    const feed = yield* parseFeed(response.body).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
     if (!feed) return { _tag: 'Page', body: response.body, url: response.url };
     const { etag, lastModified } = response;
     // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).

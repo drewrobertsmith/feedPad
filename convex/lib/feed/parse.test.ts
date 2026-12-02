@@ -4,13 +4,14 @@ import { describe, expect, test } from 'vitest';
 
 import atom from './fixtures/atom.xml?raw';
 import verge from './fixtures/verge.xml?raw';
+import { readDate } from './dates';
 import { MAX_ARTICLES, parseFeed } from './parse';
 import { cpuMs } from '../../../test/cpu-time';
 
 const NOW = Date.parse('2026-11-21T12:00:00Z');
-const parse = (xml: string) => Effect.runSync(parseFeed(xml, NOW));
+const parse = (xml: string) => Effect.runSync(parseFeed(xml));
 const failure = (xml: string) => {
-  const exit = Effect.runSyncExit(parseFeed(xml, NOW));
+  const exit = Effect.runSyncExit(parseFeed(xml));
   return Exit.isFailure(exit) ? exit.cause.toString() : 'succeeded';
 };
 
@@ -29,7 +30,7 @@ describe('RSS 2.0: The Verge subscriber feed', () => {
     expect(first.guid).toBe('https://www.theverge.com/?p=1039554');
     expect(first.publishedAt).toBe(Date.parse('Sat, 21 Nov 2026 15:03:37 -0500'));
     expect(first.subtitle).toBe('Countries agree to ‘start discussing options’ for rules around autonomous weapons.');
-    const dates = feed.articles.map((a) => a.publishedAt);
+    const dates = feed.articles.map((a) => a.publishedAt!);
     expect(dates).toEqual([...dates].sort((a, b) => b - a));
   });
 
@@ -97,14 +98,14 @@ describe('untrusted feeds', () => {
     expect(feed.articles[0].title).toBe('A0');
   });
 
-  test('a non-https Article link is dropped; a missing date becomes the fetch time; a missing guid falls back to the link', () => {
+  test('a non-https Article link is dropped; a missing date leaves it undated; a missing guid falls back to the link', () => {
     const xml = `<rss version="2.0"><channel><title>T</title>
       <item><title>One</title><link>http://insecure.example/1</link><guid>1</guid></item>
       <item><title>Two</title><link>https://ok.example/2</link></item>
     </channel></rss>`;
     const [one, two] = parse(xml).articles;
     expect(one.link).toBeUndefined();
-    expect(one.publishedAt).toBe(NOW);
+    expect(one.publishedAt).toBeUndefined();
     expect(two.guid).toBe('https://ok.example/2');
   });
 
@@ -205,5 +206,69 @@ describe("an Article's authors (FEE-41)", () => {
     const many = Array.from({ length: 30 }, (_, i) => `<dc:creator>Writer ${i}</dc:creator>`).join('');
     expect(authorsOf(rssItem(many))).toHaveLength(10);
     expect(authorsOf(rssItem(`<dc:creator>${'N'.repeat(500)}</dc:creator>`))![0]).toHaveLength(100);
+  });
+});
+
+// FEED-173: dates real feeds send that Date.parse rejects or reads in local time, each read to the instant it means.
+describe('reading the dates feeds really send', () => {
+  const at = (iso: string) => Date.parse(iso);
+  test.each([
+    ['RFC 822, GMT', 'Tue, 02 Dec 2025 10:00:00 GMT', at('2025-12-02T10:00:00Z')],
+    ['RFC 822, numeric zone', 'Sat, 21 Nov 2026 15:03:37 -0500', at('2026-11-21T20:03:37Z')],
+    ['RFC 822, US zone name', 'Tue, 02 Dec 2025 10:00:00 EST', at('2025-12-02T15:00:00Z')],
+    ['Central European summer time', 'Mon, 15 Sep 2025 08:30:00 CEST', at('2025-09-15T06:30:00Z')],
+    ['Central European time', 'Tue, 02 Dec 2025 08:30:00 CET', at('2025-12-02T07:30:00Z')],
+    ['India Standard Time', 'Tue, 02 Dec 2025 15:30:00 IST', at('2025-12-02T10:00:00Z')],
+    ['Australian Eastern daylight time', 'Wed, 03 Dec 2025 09:00:00 AEDT', at('2025-12-02T22:00:00Z')],
+    ['no seconds', 'Tue, 02 Dec 2025 10:00 GMT', at('2025-12-02T10:00:00Z')],
+    ['no zone: read as UTC', 'Tue, 02 Dec 2025 10:00:00', at('2025-12-02T10:00:00Z')],
+    ['no weekday, single-digit day', '2 Dec 2025 10:00:00 +0000', at('2025-12-02T10:00:00Z')],
+    ['full month name', 'Tuesday, 02 December 2025 10:00:00 GMT', at('2025-12-02T10:00:00Z')],
+    ['two-digit year', 'Tue, 02 Dec 25 10:00:00 GMT', at('2025-12-02T10:00:00Z')],
+    ['zone with a colon', 'Tue, 02 Dec 2025 10:00:00 +01:00', at('2025-12-02T09:00:00Z')],
+    ['German', 'Di, 02 Dez 2025 10:00:00 +0100', at('2025-12-02T09:00:00Z')],
+    ['German, March with an umlaut', 'Mo, 03 Mär 2025 10:00:00 +0100', at('2025-03-03T09:00:00Z')],
+    ['French', 'mar., 02 déc. 2025 10:00:00 +0100', at('2025-12-02T09:00:00Z')],
+    ['French, July', 'jeu., 17 juil. 2025 10:00:00 +0200', at('2025-07-17T08:00:00Z')],
+    ['French, June', 'mer., 18 juin 2025 10:00:00 +0200', at('2025-06-18T08:00:00Z')],
+    ['Spanish', 'mar, 02 dic 2025 10:00:00 +0100', at('2025-12-02T09:00:00Z')],
+    ['Spanish, January', 'jue, 08 ene 2026 10:00:00 +0100', at('2026-01-08T09:00:00Z')],
+    ['Italian', 'mar, 02 dic 2025 10:00:00 +0100', at('2025-12-02T09:00:00Z')],
+    ['Italian, May', 'ven, 09 mag 2025 10:00:00 +0200', at('2025-05-09T08:00:00Z')],
+    ['Dutch', 'di, 04 mrt 2025 10:00:00 +0100', at('2025-03-04T09:00:00Z')],
+    ['Portuguese', 'ter, 07 out 2025 10:00:00 -0300', at('2025-10-07T13:00:00Z')],
+    ['ISO 8601, Z', '2025-12-02T10:00:00Z', at('2025-12-02T10:00:00Z')],
+    ['ISO 8601, fractional seconds and offset', '2025-12-02T10:00:00.123+02:00', at('2025-12-02T08:00:00.123Z')],
+    ['ISO 8601, no zone: read as UTC', '2025-12-02T10:00:00', at('2025-12-02T10:00:00Z')],
+    ['ISO 8601, space for T', '2025-12-02 10:00:00', at('2025-12-02T10:00:00Z')],
+    ['ISO 8601, no seconds', '2025-12-02T10:00+01:00', at('2025-12-02T09:00:00Z')],
+    ['date only', '2025-12-02', at('2025-12-02T00:00:00Z')],
+    ['padded with whitespace', '  Tue, 02 Dec 2025 10:00:00 GMT\n', at('2025-12-02T10:00:00Z')],
+  ])('%s: %s', (_, value, expected) => {
+    expect(readDate(value)).toBe(expected);
+  });
+
+  test.each(['', 'yesterday', 'Tue, 32 Dec 2025 10:00:00 GMT', '02 Foo 2025 10:00:00 GMT', '2025-13-02T10:00:00Z', 'Tue, 02 Dec 2025 25:00:00 GMT'])(
+    'an unreadable date is no date: %j',
+    (value) => {
+      expect(readDate(value)).toBeUndefined();
+    },
+  );
+
+  test('a hostile date, a hundred thousand spaces between words, is read as no date, quickly (Q8)', () => {
+    const hostile = `a${' '.repeat(100_000)}x`;
+    const started = performance.now();
+    expect(readDate(hostile)).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(50);
+  });
+
+  test('undated Articles keep their feed order, after the dated ones', () => {
+    const xml = `<rss version="2.0"><channel><title>T</title>
+      <item><title>U1</title><guid>u1</guid><pubDate>someday</pubDate></item>
+      <item><title>D1</title><guid>d1</guid><pubDate>Tue, 02 Dec 2025 10:00:00 GMT</pubDate></item>
+      <item><title>U2</title><guid>u2</guid></item>
+      <item><title>U3</title><guid>u3</guid></item>
+    </channel></rss>`;
+    expect(parse(xml).articles.map((a) => a.title)).toEqual(['D1', 'U1', 'U2', 'U3']);
   });
 });

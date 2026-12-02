@@ -173,7 +173,7 @@ export const moveFeed = internalMutation({
       .first();
     if (other && other._id !== feedId) return { ok: false as const, reason: 'already-added' as const, title: other.title, feedId: other._id };
     await ctx.db.patch(feedId, { url, ...(siteUrl ? { siteUrl } : {}) });
-    await storeNewArticles(ctx, userId, feedId, articles, now);
+    await storeNewArticles(ctx, userId, feedId, articles, now, { added: false });
     await markWorking(ctx, feedId, now, { etag, lastModified });
     return { ok: true as const, feedId };
   },
@@ -311,7 +311,7 @@ export const store = internalMutation({
     // The Account was deleted while this add was fetching: store nothing for it (P18, Q28).
     if ((await ctx.db.get(userId)) === null) return null;
     const feedId = await ctx.db.insert('feeds', { userId, url, title, siteUrl, iconUrl });
-    await storeNewArticles(ctx, userId, feedId, articles, now);
+    await storeNewArticles(ctx, userId, feedId, articles, now, { added: true });
     await markWorking(ctx, feedId, now, { etag, lastModified });
     return { title, feedId, added: true };
   },

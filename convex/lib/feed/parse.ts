@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import { DomUtils, parseDocument } from 'htmlparser2';
 
 import { httpsUrl, NO_BASE } from './blocks';
+import { readDate } from './dates';
 import { NotAFeed } from './errors';
 import { boundNesting } from './nesting';
 
@@ -23,7 +24,8 @@ export type ParsedArticle = {
   title: string;
   link?: string;
   subtitle?: string;
-  publishedAt: number;
+  /** When it was published; absent when the feed gives no date that can be read (FEED-173). */
+  publishedAt?: number;
   /** The Article's own lead image, from its media or enclosure tags (https only). */
   imageUrl?: string;
   /** The Feed's full text for the Article, still HTML; `htmlToBlocks` cleans it. */
@@ -119,15 +121,11 @@ function authorNames(values: string[]): string[] | undefined {
   return names.size > 0 ? [...names] : undefined;
 }
 
-function date(value: string, now: number): number {
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? ms : now;
-}
-
 function article(fields: Omit<ParsedArticle, 'guid'> & { guid: string }): ParsedArticle | undefined {
   const guid = clip(fields.guid || fields.link || '', MAX_GUID);
   if (!guid || !fields.title) return undefined;
-  const out: ParsedArticle = { guid, title: clip(fields.title, MAX_TITLE), publishedAt: fields.publishedAt };
+  const out: ParsedArticle = { guid, title: clip(fields.title, MAX_TITLE) };
+  if (fields.publishedAt !== undefined) out.publishedAt = fields.publishedAt;
   if (fields.link) out.link = fields.link;
   if (fields.subtitle) out.subtitle = clip(fields.subtitle, MAX_SUBTITLE);
   if (fields.imageUrl) out.imageUrl = fields.imageUrl;
@@ -136,7 +134,7 @@ function article(fields: Omit<ParsedArticle, 'guid'> & { guid: string }): Parsed
   return out;
 }
 
-function rssArticle(item: Element, base: string, now: number): ParsedArticle | undefined {
+function rssArticle(item: Element, base: string): ParsedArticle | undefined {
   const link = httpsUrl(text(child(item, 'link')), base);
   const description = DomUtils.textContent(child(item, 'description') ?? item).trim();
   return article({
@@ -144,7 +142,7 @@ function rssArticle(item: Element, base: string, now: number): ParsedArticle | u
     title: plain(text(child(item, 'title'))),
     link,
     subtitle: child(item, 'description') ? plain(description) : undefined,
-    publishedAt: date(text(child(item, 'pubdate') ?? child(item, 'dc:date')), now),
+    publishedAt: readDate(text(child(item, 'pubdate') ?? child(item, 'dc:date'))),
     imageUrl: leadImage(item, base),
     html: child(item, 'content:encoded') ? DomUtils.textContent(child(item, 'content:encoded')!) : undefined,
     authors: authorNames([...children(item, 'dc:creator'), ...children(item, 'author')].map((el) => DomUtils.textContent(el))),
@@ -173,7 +171,7 @@ function atomHtml(el: Element | undefined): string | undefined {
   return raw ? `<p>${raw.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>` : undefined;
 }
 
-function atomArticle(entry: Element, base: string, now: number): ParsedArticle | undefined {
+function atomArticle(entry: Element, base: string): ParsedArticle | undefined {
   const links = children(entry, 'link');
   const alternate = links.find((l) => !l.attribs.rel || l.attribs.rel === 'alternate');
   return article({
@@ -181,7 +179,7 @@ function atomArticle(entry: Element, base: string, now: number): ParsedArticle |
     title: atomText(child(entry, 'title')),
     link: httpsUrl(alternate?.attribs.href, base),
     subtitle: atomText(child(entry, 'summary')) || undefined,
-    publishedAt: date(text(child(entry, 'published') ?? child(entry, 'updated')), now),
+    publishedAt: readDate(text(child(entry, 'published') ?? child(entry, 'updated'))),
     imageUrl: leadImage(entry, base),
     html: atomHtml(child(entry, 'content')),
     authors: authorNames(children(entry, 'author').map((el) => DomUtils.textContent(child(el, 'name') ?? []))),
@@ -190,9 +188,10 @@ function atomArticle(entry: Element, base: string, now: number): ParsedArticle |
 
 /**
  * Reads an RSS 2.0 or Atom document into a Feed and its newest Articles. Custom DOCTYPE
- * entities are never expanded, and every field is capped. `now` dates undated Articles.
+ * entities are never expanded, and every field is capped. Undated Articles follow the dated ones, in feed order:
+ * storing them decides when they count from (FEED-173).
  */
-export const parseFeed = Effect.fnUntraced(function* (xml: string, now: number) {
+export const parseFeed = Effect.fnUntraced(function* (xml: string) {
   // Hostile nesting is cut before parsing, which costs the square of the depth (FEE-57, Q8).
   const document = parseDocument(boundNesting(xml, { xml: true }), { xmlMode: true, decodeEntities: true });
   const root = document.children.find(isTag);
@@ -206,7 +205,7 @@ export const parseFeed = Effect.fnUntraced(function* (xml: string, now: number) 
     feed = {
       title: clip(plain(text(child(channel, 'title'))), MAX_FEED_TITLE),
       siteUrl: siteOrigin(text(child(channel, 'link'))),
-      articles: children(channel, 'item').flatMap((item) => rssArticle(item, base, now) ?? []),
+      articles: children(channel, 'item').flatMap((item) => rssArticle(item, base) ?? []),
     };
   } else if (root && name === 'feed') {
     const self = children(root, 'link').find((l) => !l.attribs.rel || l.attribs.rel === 'alternate');
@@ -214,13 +213,13 @@ export const parseFeed = Effect.fnUntraced(function* (xml: string, now: number) 
     feed = {
       title: clip(atomText(child(root, 'title')), MAX_FEED_TITLE),
       siteUrl: siteOrigin(self?.attribs.href),
-      articles: children(root, 'entry').flatMap((entry) => atomArticle(entry, base, now) ?? []),
+      articles: children(root, 'entry').flatMap((entry) => atomArticle(entry, base) ?? []),
     };
   } else {
     return yield* new NotAFeed();
   }
 
-  feed.articles.sort((a, b) => b.publishedAt - a.publishedAt);
+  feed.articles.sort((a, b) => (b.publishedAt ?? -Infinity) - (a.publishedAt ?? -Infinity) || 0);
   feed.articles = feed.articles.slice(0, MAX_ARTICLES);
   return feed;
 });

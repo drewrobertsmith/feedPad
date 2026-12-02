@@ -245,7 +245,7 @@ describe('Article rows (FEE-27)', () => {
     network.mockImplementation(
       async () =>
         new Response(
-          '<rss version="2.0"><channel><title>T</title><link>https://site.example.com/blog</link><item><title>A</title><guid>1</guid></item></channel></rss>',
+          '<rss version="2.0"><channel><title>T</title><link>https://site.example.com/blog</link><item><title>A</title><guid>1</guid><pubDate>' + new Date().toUTCString() + '</pubDate></item></channel></rss>',
         ),
     );
     await a.action(api.feeds.add, { url: 'https://feeds.private.example.net/x.xml?key=SECRET-KEY-123' });
@@ -287,7 +287,7 @@ describe('Read (P7)', () => {
 describe('finding a Feed from a website (T21)', () => {
   const html = (head: string) => new Response(`<!doctype html><html><head>${head}</head><body><p>Home</p></body></html>`);
   const rssOf = (title: string) =>
-    new Response(`<rss version="2.0"><channel><title>${title}</title><link>https://www.site.example.com/</link><item><title>Post</title><guid>p1</guid></item></channel></rss>`);
+    new Response(`<rss version="2.0"><channel><title>${title}</title><link>https://www.site.example.com/</link><item><title>Post</title><guid>p1</guid><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`);
   const SITE_HEAD =
     '<meta property="og:site_name" content="Site Example"><link rel="apple-touch-icon" href="/touch.png"><link rel="alternate" type="application/rss+xml" title="All posts" href="/rss.xml">';
 
@@ -527,7 +527,7 @@ describe("a site's feed in two formats is one feed, not a choice (FEE-133)", () 
 describe("finding the feed a site doesn't advertise (FEE-162)", () => {
   const page = (head = '') => new Response(`<!doctype html><html><head>${head}</head><body><p>Home</p></body></html>`);
   const rss = (title: string) =>
-    new Response(`<rss version="2.0"><channel><title>${title}</title><item><title>Post</title><guid>p1</guid></item></channel></rss>`);
+    new Response(`<rss version="2.0"><channel><title>${title}</title><item><title>Post</title><guid>p1</guid><pubDate>${new Date().toUTCString()}</pubDate></item></channel></rss>`);
   /** The fake network as a map of addresses; anything else is a 404. */
   const route = (pages: Record<string, () => Response | Promise<Response>>) =>
     network.mockImplementation(async (url) => (pages[url] ?? (() => new Response('nope', { status: 404 })))());
@@ -688,7 +688,7 @@ describe("a new Feed's images keep their own shape (FEE-166)", () => {
     const { a } = await setup();
     const feed =
       '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Shapes</title><link>https://shapes.example.com/</link>' +
-      '<item><title>Tall</title><guid>t1</guid><link>https://shapes.example.com/t1</link>' +
+      '<item><title>Tall</title><guid>t1</guid><pubDate>' + new Date().toUTCString() + '</pubDate><link>https://shapes.example.com/t1</link>' +
       '<content:encoded><![CDATA[<p>A tall picture.</p><img src="https://shapes.example.com/tall.png"><img src="https://shapes.example.com/huge.png">]]></content:encoded></item></channel></rss>';
     network.mockImplementation(async (url) => {
       if (url === 'https://shapes.example.com/tall.png') return new Response(pngHeader(600, 1800));

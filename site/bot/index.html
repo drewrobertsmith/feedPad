@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>feedPad's fetcher</title>
+<meta name="description" content="What feedPad's server fetches from your site, how often, and how to ask it to stop.">
+<link rel="icon" href="/icon.png">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<header><a href="/"><img src="/icon.png" alt="">feedPad</a></header>
+<main>
+  <h1>feedPad's fetcher</h1>
+  <p class="lede">If you found this in your logs: feedPad is a personal RSS reader. Its server reads your feed because someone using feedPad follows your site.</p>
+  <code class="ua">feedPad/1.0.0 (+https://feedpad.app/bot)</code>
+
+  <dl>
+    <dt>What it fetches</dt>
+    <dd>Your feed. Then, once each, the page of a new post and its images, so the person reading can see the whole article. Nothing else on your site.</dd>
+    <dt>How often</dt>
+    <dd>At most every 15 minutes, and usually far less: the pace follows how often you post, up to every 12 hours. A feed that fails is checked less and less, down to once a day.</dd>
+    <dt>How it stays cheap</dt>
+    <dd>It sends <code>If-None-Match</code> and <code>If-Modified-Since</code>, so an unchanged feed costs a 304 and nothing more. It waits as long as a <code>Retry-After</code> asks, up to a day, and doesn't check again before your feed's <code>Cache-Control: max-age</code> runs out, up to 12 hours.</dd>
+    <dt>How to make it stop</dt>
+    <dd>Write to <a href="mailto:hello@feedpad.app">hello@feedpad.app</a> with your domain, and feedPad will stop fetching it. Or answer its requests with a 403: it treats that as a refusal and backs off. It fetches on a person's behalf, like a browser, so it doesn't read <code>robots.txt</code>.</dd>
+  </dl>
+</main>
+<footer>
+  <span><a href="/">feedPad</a></span>
+  <span><a href="mailto:hello@feedpad.app">hello@feedpad.app</a></span>
+</footer>
+</body>
+</html>

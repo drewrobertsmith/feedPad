@@ -22,12 +22,29 @@ type Shows = {
   sheet: { title: string; email?: string; signingOut: boolean; deletion: 'idle' | 'deleting' | 'failed' } | null;
   fontScale: number;
   reduceMotion: boolean;
+  /** The Theme row's value (FEED-191): the Theme you chose, shown without opening anything (D16). */
+  themeChoice?: 'Follow device settings' | 'Light' | 'Dark';
 };
 
 const ADA = 'Account, Ada Lovelace';
 const OPEN = { title: 'Ada Lovelace', email: 'ada@example.com', signingOut: false, deletion: 'idle' } as const;
 
 const SHOWS: Record<AccountWorldId, Shows> = {
+  // The Theme (FEED-191): the sheet shows your choice; the choosing worlds open Theme, as the gallery does.
+  'account-theme-light': { theme: 'light', section: 'Feeds', circle: ADA, initial: 'A', sheet: OPEN, fontScale: 1, reduceMotion: false, themeChoice: 'Light' },
+  'account-theme-dark': { theme: 'dark', section: 'Feeds', circle: ADA, initial: 'A', sheet: OPEN, fontScale: 1, reduceMotion: false, themeChoice: 'Dark' },
+  'account-theme-choosing': { theme: 'dark', section: 'Feeds', circle: ADA, initial: 'A', sheet: OPEN, fontScale: 1, reduceMotion: false },
+  'account-theme-choosing-light': {
+    theme: 'light',
+    section: 'Feeds',
+    circle: ADA,
+    initial: 'A',
+    sheet: OPEN,
+    fontScale: 1,
+    reduceMotion: false,
+    themeChoice: 'Light',
+  },
+  'account-theme-largest-font': { theme: 'dark', section: 'Feeds', circle: ADA, initial: 'A', sheet: OPEN, fontScale: 2, reduceMotion: false },
   'account-circle-dark': { theme: 'dark', section: 'Feeds', circle: ADA, initial: 'A', sheet: null, fontScale: 1, reduceMotion: false },
   'account-circle-light': { theme: 'light', section: 'Feeds', circle: ADA, initial: 'A', sheet: null, fontScale: 1, reduceMotion: false },
   'account-sheet': { theme: 'dark', section: 'Feeds', circle: ADA, initial: 'A', sheet: OPEN, fontScale: 1, reduceMotion: false },
@@ -90,7 +107,7 @@ const BUILD = 'feedPad 1.0.0 · dev';
 function renderWorld(world: World) {
   return renderRouter(
     {
-      _layout: () => <AppRoot environment={world.environment} auth={world.auth} feeds={world.feeds} />,
+      _layout: () => <AppRoot environment={world.environment} auth={world.auth} feeds={world.feeds} themeChoice={world.themeChoice} />,
       index: FeedsRoute,
       'sign-in': SignInRoute,
     },
@@ -215,6 +232,75 @@ describe.each(ACCOUNT_WORLDS)('$label', ({ id, spec }) => {
       world.dispose();
     });
   }
+
+  const THEMES = ['Follow device settings', 'Light', 'Dark'] as const;
+  const shownChoice = shows.themeChoice ?? 'Follow device settings';
+  const CHOICE_VALUES = { 'Follow device settings': 'system', Light: 'light', Dark: 'dark' } as const;
+
+  test('the Theme row shows the Theme you chose, and TalkBack hears it (FEED-191, D16)', async () => {
+    const world = createWorld(spec);
+    await renderWorld(world);
+    await userEvent.press(await circle(shows));
+
+    const row = within(sheet()).getByRole('button', { name: `Theme, ${shownChoice}` });
+    expect(row).toBeEnabled();
+    expect(within(row).getByText('Theme')).toBeOnTheScreen();
+    expect(within(row).getByText(shownChoice)).toBeOnTheScreen();
+    // Above the divider, with Sign out and Delete account last behind it (D17, Q32).
+    const order = [`Theme, ${shownChoice}`, open.signingOut ? 'Signing out' : 'Sign out', open.deletion === 'deleting' ? 'Deleting account' : 'Delete account'];
+    const buttons = within(sheet()).getAllByRole('button');
+    expect(buttons).toHaveLength(order.length);
+    order.forEach((name, index) => expect(buttons[index]).toHaveAccessibleName(name));
+
+    world.dispose();
+  });
+
+  test('Theme opens Android\'s choice, with yours selected; Cancel changes nothing', async () => {
+    const world = createWorld(spec);
+    await renderWorld(world);
+    await userEvent.press(await circle(shows));
+
+    await userEvent.press(within(sheet()).getByRole('button', { name: `Theme, ${shownChoice}` }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Theme' });
+    const radios = within(dialog).getAllByRole('radio');
+    expect(radios).toHaveLength(THEMES.length);
+    THEMES.forEach((name, index) => {
+      expect(radios[index]).toHaveAccessibleName(name);
+      if (name === shownChoice) expect(radios[index]).toBeChecked();
+      else expect(radios[index]).not.toBeChecked();
+    });
+
+    await userEvent.press(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByRole('dialog')).not.toBeOnTheScreen();
+    expect(within(sheet()).getByRole('button', { name: `Theme, ${shownChoice}` })).toBeOnTheScreen();
+    expect(world.themeChoice.read()).toBe(shows.themeChoice ? CHOICE_VALUES[shows.themeChoice] : null);
+
+    world.dispose();
+  });
+
+  test.each(THEMES)('choosing %s applies it at once and keeps it on the phone', async (label) => {
+    const world = createWorld(spec);
+    await renderWorld(world);
+    await userEvent.press(await circle(shows));
+    await userEvent.press(within(sheet()).getByRole('button', { name: `Theme, ${shownChoice}` }));
+
+    await userEvent.press(within(screen.getByRole('dialog', { name: 'Theme' })).getByRole('radio', { name: label }));
+
+    expect(screen.queryByRole('dialog')).not.toBeOnTheScreen();
+    expect(within(sheet()).getByRole('button', { name: `Theme, ${label}` })).toBeOnTheScreen();
+    expect(world.themeChoice.read()).toBe(CHOICE_VALUES[label]);
+    if (label === 'Follow device settings') {
+      expect(Uniwind.hasAdaptiveThemes).toBe(true);
+    } else {
+      // Held whatever the phone says.
+      expect(Uniwind.hasAdaptiveThemes).toBe(false);
+      expect(Uniwind.currentTheme).toBe(CHOICE_VALUES[label]);
+    }
+
+    world.dispose();
+  });
 
   if (open.signingOut) return;
 

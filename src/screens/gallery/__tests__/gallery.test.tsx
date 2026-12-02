@@ -1,4 +1,4 @@
-import { act, userEvent } from '@testing-library/react-native';
+import { act, userEvent, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Uniwind } from 'uniwind';
@@ -9,6 +9,7 @@ import GalleryRoute from '@/app/gallery';
 import SignInRoute from '@/app/sign-in';
 import { AppRoot } from '@/navigation/app-root';
 import { READY_PREFIX, readyLine } from '@/screens/gallery/capture-ready';
+import { memoryThemeChoiceStore } from '@/theme/theme-choice';
 import { GALLERY } from '@/screens/gallery/registry';
 import * as catalog from '@/worlds/catalog';
 import { FIXTURE_ARRIVED_ROWS, FIXTURE_ARTICLE, FIXTURE_UNEXTRACTED_ARTICLE } from '@/worlds/fixtures';
@@ -95,12 +96,44 @@ test('a world pins its theme only while the gallery is in front (FEED-186)', asy
   expect(Uniwind.currentTheme).toBe('dark');
 });
 
+test('leaving the gallery puts back the Theme you chose, not the phone’s (FEED-191)', async () => {
+  // You chose Dark; the phone is light (Jest's default), and the world is light.
+  Uniwind.setTheme('dark');
+  await renderRouter(routes, { initialUrl: '/gallery?world=light' });
+  await screen.findByRole('heading', { name: 'State gallery' });
+  expect(Uniwind.currentTheme).toBe('light');
+
+  await act(() => router.push('/'));
+
+  expect(Uniwind.hasAdaptiveThemes).toBe(false);
+  expect(Uniwind.currentTheme).toBe('dark');
+});
+
 test('an Account world with the sheet open shows it at once (FEE-35)', async () => {
   await renderRouter(routes, { initialUrl: '/gallery?world=account-sheet' });
 
   expect(await screen.findByRole('heading', { name: 'State gallery' })).toBeOnTheScreen();
   expect(screen.getByTestId('account-sheet')).toBeOnTheScreen();
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeOnTheScreen();
+});
+
+test('a Theme world shows its own choice open, and choosing there never keeps it on the phone (FEED-191)', async () => {
+  const phone = memoryThemeChoiceStore(null);
+  await renderRouter(
+    { ...routes, _layout: () => <AppRoot auth={worldAuth({ colorScheme: 'dark' })} feeds={worldFeeds({ colorScheme: 'dark' })} themeChoice={phone} /> },
+    { initialUrl: '/gallery?world=account-theme-choosing-light' },
+  );
+  await screen.findByRole('heading', { name: 'State gallery' });
+
+  expect(screen.getByRole('button', { name: 'Theme, Light' })).toBeOnTheScreen();
+  // The gallery's own Light and Dark are radios too: these are the dialog's.
+  const dialog = screen.getByRole('dialog', { name: 'Theme' });
+  expect(within(dialog).getByRole('radio', { name: 'Light' })).toBeChecked();
+
+  await userEvent.press(within(dialog).getByRole('radio', { name: 'Dark' }));
+
+  expect(screen.getByRole('button', { name: 'Theme, Dark' })).toBeOnTheScreen();
+  expect(phone.read()).toBeNull();
 });
 
 test('capture mode shows only the world, filling the screen, for the visual check (FEE-70)', async () => {

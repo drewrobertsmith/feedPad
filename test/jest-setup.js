@@ -53,6 +53,33 @@ jest.mock('@/components/confirm-dialog', () => {
   };
 });
 
+// Choosing one of a few is Compose's AlertDialog too (FEED-191): while open, its adapter shows the title, each choice
+// as a radio, checked when it's the one selected, then Cancel, as TalkBack hears them.
+jest.mock('@/components/choice-dialog', () => {
+  const { Pressable, Text, View } = jest.requireActual('react-native');
+  return {
+    ChoiceDialog: jest.fn(({ open, title, choices, selected, onChoose, onCancel }) =>
+      open ? (
+        <View accessible role="dialog" aria-label={title}>
+          <Text role="heading">{title}</Text>
+          <View role="radiogroup">
+            {choices.map((choice) => (
+              <Pressable
+                key={choice.value}
+                role="radio"
+                aria-label={choice.label}
+                aria-checked={choice.value === selected}
+                onPress={() => onChoose(choice.value)}
+              />
+            ))}
+          </View>
+          <Pressable role="button" aria-label="Cancel" onPress={onCancel} />
+        </View>
+      ) : null,
+    ),
+  };
+});
+
 // Android's own menu is Compose too (FEE-97): its adapter shows the trigger, and while open, each
 // action as a menu item named by its label.
 jest.mock('@/components/native-menu', () => {

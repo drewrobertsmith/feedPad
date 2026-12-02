@@ -14,6 +14,8 @@ export type StartState = {
   chipMenu?: string;
   /** The row the list starts at. */
   startAtRow?: number;
+  /** The dialog that starts open, over its sheet: choosing the Theme (FEED-191). */
+  dialog?: 'theme';
 };
 
 export const StartContext = createContext<StartState>({});

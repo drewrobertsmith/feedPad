@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
+import { ChoiceDialog, type Choice } from '@/components/choice-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { useSheet } from '@/navigation/start-state';
+import { useSheet, useStartState } from '@/navigation/start-state';
 import { AppSymbol } from '@/components/app-symbol';
 import { AppText } from '@/components/app-text';
 import { DepthPressable } from '@/components/depth-pressable';
@@ -13,6 +14,7 @@ import { NativeSheet } from '@/components/native-sheet';
 import { buildLine } from '@/screens/account/build-line';
 import { useEnvironment, useSizeScale } from '@/environment';
 import { spacing } from '@/theme/spacing';
+import { useThemeChoice, type ThemeChoice } from '@/theme/theme-choice';
 import { themes } from '@/theme/tokens';
 
 const CIRCLE = 32;
@@ -27,9 +29,20 @@ const BUILD = buildLine({
   dev: __DEV__,
 });
 
-/** One thing to do in the sheet: an icon and its words, the whole row tappable. */
+/** The Themes to choose from (FEED-191, D71), the default first. */
+const THEME_CHOICES: readonly Choice<ThemeChoice>[] = [
+  { value: 'system', label: 'Follow device settings' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+/**
+ * One thing to do in the sheet: an icon and its words, the whole row tappable. A setting's row shows its `value`
+ * under its name, so you can read it without opening anything (D16), and TalkBack hears both.
+ */
 function SheetRow({
   label,
+  value,
   icon,
   onPress,
   busy = false,
@@ -37,6 +50,7 @@ function SheetRow({
   tone = 'plain',
 }: {
   label: string;
+  value?: string;
   icon: SymbolViewProps['name'];
   onPress: () => void;
   busy?: boolean;
@@ -46,12 +60,13 @@ function SheetRow({
 }) {
   const { colorScheme } = useEnvironment();
   const shown = busy && busyLabel ? busyLabel : label;
+  const heard = value ? `${shown}, ${value}` : shown;
   const destructive = tone === 'destructive';
   const colour = destructive ? themes[colorScheme].destructive : themes[colorScheme].text;
   return (
     <Pressable
       role="button"
-      aria-label={shown}
+      aria-label={heard}
       aria-busy={busy}
       aria-disabled={busy}
       disabled={busy}
@@ -67,20 +82,28 @@ function SheetRow({
         tintColor={colour}
         style={{ flexShrink: 0 }}
       />
-      <AppText variant="action" className={destructive ? 'shrink text-destructive' : 'shrink text-text'} accessible={false}>
-        {shown}
-      </AppText>
+      <View className="shrink">
+        <AppText variant="action" className={destructive ? 'text-destructive' : 'text-text'} accessible={false}>
+          {shown}
+        </AppText>
+        {value ? (
+          <AppText variant="label" className="text-text-muted" accessible={false}>
+            {value}
+          </AppText>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
 
 /**
- * The Account sheet (P17): who is signed in, then, behind a divider, Sign out and Delete account
- * last (Q32), and below them which build this is (FEE-140). Manage Feeds is gone (FEE-97).
+ * The Account sheet (P17): who is signed in, the Theme (FEED-191), then, behind a divider, Sign out and
+ * Delete account last (Q32), and below them which build this is (FEE-140). Manage Feeds is gone (FEE-97).
  */
-function AccountSheetContent({ onDelete }: { onDelete: () => void }) {
+function AccountSheetContent({ onDelete, onTheme }: { onDelete: () => void; onTheme: () => void }) {
   const { account, signOut, signingOut, deletion } = useAuth();
   const { colorScheme } = useEnvironment();
+  const { choice } = useThemeChoice();
 
   return (
     <View testID="account-sheet" className="gap-related pb-section">
@@ -97,6 +120,13 @@ function AccountSheetContent({ onDelete }: { onDelete: () => void }) {
           ) : null}
         </View>
       ) : null}
+      {/* Settings above the divider, as Manage Feeds was (D17); Sign out and Delete account stay last (Q32). */}
+      <SheetRow
+        label="Theme"
+        value={THEME_CHOICES.find((theme) => theme.value === choice)?.label}
+        icon={{ ios: 'circle.lefthalf.filled', android: 'contrast' }}
+        onPress={onTheme}
+      />
       <View className="mx-edge" style={{ height: StyleSheet.hairlineWidth, backgroundColor: themes[colorScheme].decor }} />
       <SheetRow
         label="Sign out"
@@ -137,6 +167,10 @@ export function AccountButton() {
   // Delete account asks once, in Android's own dialog, before deleting it for good (P18, Q32, FEE-49). The dialog
   // sits beside the sheet, never inside it: it's a window over both.
   const [askingDelete, setAskingDelete] = useState(false);
+  // Choosing the Theme is Android's own dialog, beside the sheet like Delete's (FEED-191). It stays open over the
+  // sheet, and closes once you choose.
+  const [choosingTheme, setChoosingTheme] = useState(useStartState().dialog === 'theme');
+  const { choice, choose } = useThemeChoice();
   const close = () => setOpen(false);
   // Grows with the initial inside it, so large text never outgrows the circle (Q16).
   const size = CIRCLE * useSizeScale();
@@ -161,8 +195,19 @@ export function AccountButton() {
         ) : null}
       </DepthPressable>
       <NativeSheet open={open} onClose={close}>
-        <AccountSheetContent onDelete={() => setAskingDelete(true)} />
+        <AccountSheetContent onDelete={() => setAskingDelete(true)} onTheme={() => setChoosingTheme(true)} />
       </NativeSheet>
+      <ChoiceDialog
+        open={choosingTheme}
+        title="Theme"
+        choices={THEME_CHOICES}
+        selected={choice}
+        onCancel={() => setChoosingTheme(false)}
+        onChoose={(next) => {
+          setChoosingTheme(false);
+          choose(next);
+        }}
+      />
       <ConfirmDialog
         open={askingDelete}
         title="Delete your account and everything in it?"

@@ -71,6 +71,6 @@ export const GALLERY: readonly GalleryEntry[] = [
     screen: 'Account',
     worlds: ACCOUNT_WORLDS,
     render: () => <FeedsScreen />,
-    start: (spec) => ({ sheet: spec.accountSheet === 'open' ? 'account' : undefined }),
+    start: (spec) => ({ sheet: spec.accountSheet === 'open' ? 'account' : undefined, dialog: spec.themeDialog === 'open' ? 'theme' : undefined }),
   },
 ];

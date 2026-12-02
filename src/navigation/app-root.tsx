@@ -12,6 +12,8 @@ import { FeedsContext, type FeedsData } from '@/feeds/feeds-data';
 import { kvPlaceStore } from '@/navigation/kv-place-store';
 import { memoryPlaceStore, type PlaceStore } from '@/navigation/place';
 import { PlaceProvider } from '@/navigation/place-context';
+import { kvThemeChoiceStore } from '@/theme/kv-theme-choice-store';
+import { memoryThemeChoiceStore, ThemeChoiceProvider, type ThemeChoiceStore } from '@/theme/theme-choice';
 import { themes, type ThemeName } from '@/theme/tokens';
 
 function navigationTheme(scheme: ThemeName): Theme {
@@ -70,22 +72,28 @@ export function AppRoot({
   auth,
   feeds,
   place,
+  themeChoice,
 }: {
   environment?: Environment;
   auth?: Auth;
   feeds?: FeedsData;
   /** Where your place is kept (FEE-130): a world's in memory; the app's on the phone. */
   place?: PlaceStore;
+  /** Where the Theme you chose is kept (FEED-191): a world's in memory; the app's on the phone. */
+  themeChoice?: ThemeChoiceStore;
 }) {
   // A world without a place of its own starts fresh; the app keeps yours on the phone.
   const [store] = useState(() => place ?? (auth && feeds ? memoryPlaceStore() : kvPlaceStore));
+  const [themeStore] = useState(() => themeChoice ?? (auth && feeds ? memoryThemeChoiceStore() : kvThemeChoiceStore));
   const stack = (
     // Gesture Handler's root: nothing of ours drags or swipes since FEE-94/95, but navigation may.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <EnvironmentProvider environment={environment}>
-        <PlaceProvider store={store}>
-          <ThemedStack />
-        </PlaceProvider>
+        <ThemeChoiceProvider store={themeStore}>
+          <PlaceProvider store={store}>
+            <ThemedStack />
+          </PlaceProvider>
+        </ThemeChoiceProvider>
       </EnvironmentProvider>
     </GestureHandlerRootView>
   );

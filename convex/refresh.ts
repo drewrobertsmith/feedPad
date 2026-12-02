@@ -10,7 +10,7 @@ import { fetchFeedEffect, type FetchOutcome } from './lib/feed/fetch';
 import { withImageSizes } from './lib/feed/sizes';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
-import { KEEP_NEWEST, markFailing, markWorking, RETENTION, scheduleOf, storeNewArticles } from './lib/feed/record';
+import { heldArticle, KEEP_NEWEST, markFailing, markWorking, RETENTION, scheduleOf, sharedLinks, storeNewArticles } from './lib/feed/record';
 import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
 import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
 import { feedName, nameFromTitle } from './lib/feed/name';
@@ -41,7 +41,7 @@ function described(outcome: FetchOutcome): Record<string, string | number> {
  * when first stored, so their images are never asked about again.
  */
 export const withNewSizes = Effect.fnUntraced(function* (ctx: ActionCtx, feedId: Id<'feeds'>, articles: StoredArticle[]): Effect.fn.Return<StoredArticle[], never, FeedHttp> {
-  const unheld = new Set(yield* Effect.promise(() => ctx.runQuery(internal.refresh.unheldGuids, { feedId, guids: articles.map((article) => article.guid) })));
+  const unheld = new Set(yield* Effect.promise(() => ctx.runQuery(internal.refresh.unheldGuids, { feedId, articles: articles.map(({ guid, link }) => ({ guid, link })) })));
   if (unheld.size === 0) return articles;
   const sized = new Map((yield* withImageSizes(articles.filter((article) => unheld.has(article.guid)))).map((article) => [article.guid, article]));
   return articles.map((article) => sized.get(article.guid) ?? article);
@@ -117,20 +117,17 @@ export async function refreshOne(ctx: ActionCtx, feedId: Id<'feeds'>): Promise<n
   return recorded?.at ?? null;
 }
 
-/** Which of these guids the Feed doesn't hold yet, so only new Articles' images are sized (FEE-166). */
+/**
+ * The guids of the fetched Articles the Feed doesn't hold yet, so only new Articles' images are sized (FEE-166).
+ * Held is as storing judges it: by guid, else by link (FEED-174).
+ */
 export const unheldGuids = internalQuery({
-  args: { feedId: v.id('feeds'), guids: v.array(v.string()) },
+  args: { feedId: v.id('feeds'), articles: v.array(v.object({ guid: v.string(), link: v.optional(v.string()) })) },
   returns: v.array(v.string()),
-  handler: async (ctx, { feedId, guids }) => {
-    const held = await Promise.all(
-      guids.map((guid) =>
-        ctx.db
-          .query('articles')
-          .withIndex('by_feed_guid', (q) => q.eq('feedId', feedId).eq('guid', guid))
-          .first(),
-      ),
-    );
-    return guids.filter((_, i) => held[i] === null);
+  handler: async (ctx, { feedId, articles }) => {
+    const shared = sharedLinks(articles);
+    const held = await Promise.all(articles.map((article) => heldArticle(ctx, feedId, article, shared)));
+    return articles.filter((_, i) => held[i] === null).map((article) => article.guid);
   },
 });
 

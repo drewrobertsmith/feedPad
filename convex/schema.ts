@@ -92,6 +92,8 @@ export default defineSchema({
   })
     .index('by_user_published', ['userId', 'publishedAt'])
     .index('by_feed_guid', ['feedId', 'guid'])
+    /** A post whose feed gave it a new guid is still found by its link (FEED-174). */
+    .index('by_feed_link', ['feedId', 'link'])
     .index('by_feed_published', ['feedId', 'publishedAt']),
   /**
    * Reading a summary-only Article in full from its page (T8, T24): `pending`, `reading` while

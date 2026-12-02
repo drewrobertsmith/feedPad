@@ -30,11 +30,10 @@ async function feedFaces(ctx: QueryCtx, feedIds: Id<'feeds'>[]) {
   );
 }
 
-/** One Article in a list: All, a Feed's, or Saved. Never a feed URL (Q9). */
+/** One Article in a list: All, or a Feed's. Never a feed URL (Q9). */
 const vRow = v.object({
   id: v.id('articles'),
-  /** Absent for a Saved Article whose Feed was removed (T23). */
-  feedId: v.optional(v.id('feeds')),
+  feedId: v.id('feeds'),
   title: v.string(),
   subtitle: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
@@ -45,24 +44,22 @@ const vRow = v.object({
   faviconUrl: v.optional(v.string()),
   publishedAt: v.number(),
   read: v.boolean(),
-  saved: v.boolean(),
 });
 
-/** An Article as a list row, named by its Feed, or by the name it kept when its Feed went (T23). */
-function rowOf(article: Doc<'articles'>, face: FeedFace | undefined) {
+/** An Article as a list row, named by its Feed. */
+function rowOf(article: Doc<'articles'>, face: FeedFace) {
   return {
     id: article._id,
-    ...(face ? { feedId: article.feedId } : {}),
+    feedId: article.feedId,
     title: article.title,
     subtitle: article.subtitle,
     imageUrl: article.imageUrl,
     ...(article.thumbhash ? { thumbhash: article.thumbhash } : {}),
     authors: article.authors,
-    feedTitle: face?.title ?? article.feedTitle ?? '',
-    faviconUrl: face?.faviconUrl,
+    feedTitle: face.title,
+    faviconUrl: face.faviconUrl,
     publishedAt: article.publishedAt,
     read: article.readAt !== undefined,
-    saved: article.savedAt !== undefined,
   };
 }
 
@@ -102,7 +99,10 @@ export const all = query({
     }
     const faces = await feedFaces(ctx, articles.map((a) => a.feedId));
     // A removed Feed's Articles are deleted in batches after it; they're never shown meanwhile.
-    return articles.filter((a) => faces.has(a.feedId)).map((a) => rowOf(a, faces.get(a.feedId)));
+    return articles.flatMap((a) => {
+      const face = faces.get(a.feedId);
+      return face ? [rowOf(a, face)] : [];
+    });
   },
 });
 
@@ -116,8 +116,8 @@ export const get = query({
     v.null(),
     v.object({
       title: v.string(),
-      /** Its Feed, so the Reading view's Feed name links to it (FEE-47); absent once removed (T23). */
-      feedId: v.optional(v.id('feeds')),
+      /** Its Feed, so the Reading view's Feed name links to it (FEE-47). */
+      feedId: v.id('feeds'),
       feedTitle: v.string(),
       publishedAt: v.number(),
       link: v.optional(v.string()),
@@ -130,7 +130,6 @@ export const get = query({
       omitted: v.array(vOmittedKind),
       /** Summary only: its page is still being read, or couldn't be (T8, Q6). Absent once the text is whole. */
       page: v.optional(vReadingPage),
-      saved: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -144,8 +143,8 @@ export const get = query({
         .withIndex('by_article', (q) => q.eq('articleId', article._id))
         .unique(),
     ]);
-    // A removed Feed's Articles are on their way out, except those Saved (T23); a link to one opens nothing.
-    if (!feed && article.savedAt === undefined) return null;
+    // A removed Feed's Articles are on their way out; a link to one opens nothing.
+    if (!feed) return null;
     const read = await ctx.db
       .query('pageReads')
       .withIndex('by_article', (q) => q.eq('articleId', article._id))
@@ -153,8 +152,8 @@ export const get = query({
     const page = pageOf(read?.state);
     return {
       title: article.title,
-      ...(feed ? { feedId: feed._id } : {}),
-      feedTitle: feed?.title ?? article.feedTitle ?? '',
+      feedId: feed._id,
+      feedTitle: feed.title,
       publishedAt: article.publishedAt,
       link: article.link,
       subtitle: article.subtitle,
@@ -164,7 +163,6 @@ export const get = query({
       blocks: body?.blocks ?? [],
       omitted: body?.omitted ?? [],
       ...(page ? { page } : {}),
-      saved: article.savedAt !== undefined,
     };
   },
 });

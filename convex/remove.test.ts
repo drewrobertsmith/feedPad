@@ -77,6 +77,19 @@ describe('removing a Feed (T23)', () => {
     expect(await s.a.query(api.articles.get, { id: articleId })).toBeNull();
   });
 
+  // D41, FEED-100: Saved is gone, so nothing outlives its Feed, even an Article Saved before Saved went.
+  test('an Article Saved before Saved went goes with its Feed too', async () => {
+    const s = await setup(['Gone'], 2);
+    await s.t.run(async (ctx) => {
+      const [article] = await ctx.db.query('articles').take(1);
+      await ctx.db.patch(article._id, { savedAt: NOW });
+    });
+    await s.a.mutation(api.feeds.remove, { id: s.feedIds[0] });
+    await runScheduledNow(s.t);
+    expect(await s.t.run((ctx) => ctx.db.query('articles').take(10))).toEqual([]);
+    expect(await s.t.run((ctx) => ctx.db.query('articleBodies').take(10))).toEqual([]);
+  });
+
   test('a large Feed is removed in batches', async () => {
     const s = await setup(['Big'], 230);
     await s.a.mutation(api.feeds.remove, { id: s.feedIds[0] });

@@ -69,7 +69,7 @@ export const motion = {
    */
   fabSink: { drop: 8, scale: 0.8, down: 150, back: 250, easing: [0.2, 0, 0, 1] },
   /**
-   * The strip behind the status bar taking a tone off the page once content scrolls under it, and losing it at the top
+   * The strip behind the status bar tinting, a fade from the surface tone to the page, once content scrolls under it, and losing it at the top
    * (FEED-193), as Material's top app bar does: a short colour change on Material's standard curve, nothing moving.
    */
   statusBarTint: { duration: 150, easing: [0.2, 0, 0, 1] },

@@ -1,4 +1,4 @@
-import { backingSettle } from '@/components/status-bar-backing';
+import { backingSettle } from '@/components/status-bar-settle';
 import { motion } from '@/theme/motion';
 
 describe('the status bar strip changing tone (FEED-193)', () => {

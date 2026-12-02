@@ -22,3 +22,23 @@ export function nameFromTitle(title: string): string {
   const name = beforeByline(beforeTagline(title)).trim();
   return name || title;
 }
+
+/** What sits between a page's section and its site's name: "Quick Posts | The Verge". */
+const SECTION_SEPARATORS = ['|', '–', '—', '-', '·'];
+
+/**
+ * A Feed's name (FEED-187): its site's, unless its feed names a part of that site the way pages do, "<section> |
+ * <site>" ("Quick Posts | The Verge"), when the feed's own title names it whole, so two Feeds from one site differ.
+ * A feed title that only adds to the site's name after it ("Margelo Blog", "Site – a tagline") says nothing more.
+ * With no site name, the feed's own title names it (T21).
+ */
+export function feedName(siteName: string | undefined, feedTitle: string): string {
+  if (!siteName) return feedTitle;
+  const title = feedTitle.toLowerCase();
+  const site = siteName.toLowerCase();
+  const names = SECTION_SEPARATORS.some((separator) => {
+    const ending = ` ${separator} ${site}`;
+    return title.endsWith(ending) && title.slice(0, -ending.length).trim() !== '';
+  });
+  return names ? feedTitle : siteName;
+}

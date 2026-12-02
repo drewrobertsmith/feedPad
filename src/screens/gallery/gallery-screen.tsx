@@ -9,6 +9,7 @@ import { EnvironmentProvider } from '@/environment';
 import { isShot, readyLine } from '@/screens/gallery/capture-ready';
 import { GALLERY, type GalleryEntry } from '@/screens/gallery/registry';
 import { spacing } from '@/theme/spacing';
+import { memoryThemeChoiceStore, ThemeChoiceProvider } from '@/theme/theme-choice';
 import type { ThemeName } from '@/theme/tokens';
 import { FeedsContext } from '@/feeds/feeds-data';
 import { StartContext } from '@/navigation/start-state';
@@ -59,6 +60,8 @@ function WorldPreview({ entry, world, theme, shot }: { entry: GalleryEntry; worl
   useFocusEffect(useCallback(() => createWorld({ ...world.spec, colorScheme: theme }).dispose, [world, theme]));
   // One world's Feeds for as long as it's shown: removing a Feed changes it, and it keeps the change (FEE-97).
   const [feeds] = useState(() => worldFeeds(spec));
+  // The world's own Theme choice, so choosing one here never reaches the phone's (FEED-191).
+  const [themeChoice] = useState(() => memoryThemeChoiceStore(world.spec.theme ?? null));
   // A world whose new Articles arrive does so just after it opens (FEE-102); capture mode says ready only after.
   const [arrived, setArrived] = useState(world.spec.arrivals !== 'later');
   useEffect(() => {
@@ -81,8 +84,10 @@ function WorldPreview({ entry, world, theme, shot }: { entry: GalleryEntry; worl
     <AuthContext value={worldAuth(spec)}>
       <FeedsContext value={feeds}>
         <EnvironmentProvider environment={worldEnvironment(spec)}>
-          {/* Where the world starts, as its Feeds are provided: screens take no props for it (FEE-105). */}
-          <StartContext value={entry.start?.(spec) ?? NOWHERE}>{entry.render(spec)}</StartContext>
+          <ThemeChoiceProvider store={themeChoice}>
+            {/* Where the world starts, as its Feeds are provided: screens take no props for it (FEE-105). */}
+            <StartContext value={entry.start?.(spec) ?? NOWHERE}>{entry.render(spec)}</StartContext>
+          </ThemeChoiceProvider>
         </EnvironmentProvider>
       </FeedsContext>
     </AuthContext>

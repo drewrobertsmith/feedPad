@@ -37,6 +37,7 @@ import {
   FIXTURE_UNEXTRACTED_ARTICLE,
 } from '@/worlds/fixtures';
 import type { ThemeName } from '@/theme/tokens';
+import { memoryThemeChoiceStore, type ThemeChoice, type ThemeChoiceStore } from '@/theme/theme-choice';
 import { accountInitial } from '../../convex/lib/account';
 
 /**
@@ -56,6 +57,10 @@ export type WorldSpec = {
   account?: 'no-name';
   /** The Account sheet starts open (the state gallery; tests tap the circle). */
   accountSheet?: 'open';
+  /** The Theme you chose, as the phone keeps it (FEED-191). Defaults to nothing kept: Follow device settings. */
+  theme?: ThemeChoice;
+  /** Choosing the Theme starts open, over the Account sheet (the state gallery; tests tap the Theme row). */
+  themeDialog?: 'open';
   /** Signing out: `busy` is under way; `no-server` can't reach the server, and signs out anyway. */
   signOut?: 'busy' | 'no-server';
   /** Deleting the Account: `busy` is under way; `failed` didn't reach the server. */
@@ -457,9 +462,11 @@ export type World = {
   feedsLog: FeedsLog;
   /** What `<AppRoot place>` takes: the phone's store, holding the spec's place, counting its writes (FEE-130). */
   place: ReturnType<typeof memoryPlaceStore>;
+  /** What `<AppRoot themeChoice>` takes: the phone's store for the Theme, holding the spec's (FEED-191). */
+  themeChoice: ThemeChoiceStore;
   /** Where the router starts. */
   initialUrl: '/' | '/sign-in' | `/article/${string}` | `/?feed=${string}`;
-  /** Puts back what the world changed: the theme follows the phone again. */
+  /** Puts back what the world changed: the Theme in effect before it. */
   dispose: () => void;
 };
 
@@ -516,6 +523,8 @@ const SECTION_URLS = {
 } as const satisfies Record<NonNullable<WorldSpec['section']>, World['initialUrl']>;
 
 export function createWorld(spec: WorldSpec): World {
+  // The Theme in effect before the world pinned its own: yours, Light, Dark or following device settings (FEED-191).
+  const before = Uniwind.hasAdaptiveThemes ? 'system' : Uniwind.currentTheme;
   Uniwind.setTheme(spec.colorScheme);
   const signInLog = emptySignInLog();
   const signedIn = (spec.auth ?? 'signed-in') === 'signed-in';
@@ -527,13 +536,14 @@ export function createWorld(spec: WorldSpec): World {
     signInLog,
     feeds: worldFeeds(spec, feedsLog),
     feedsLog,
+    themeChoice: memoryThemeChoiceStore(spec.theme ?? null),
     place: memoryPlaceStore(spec.place === undefined ? null : typeof spec.place === 'string' ? spec.place : JSON.stringify(spec.place)),
     initialUrl: !signedIn
       ? '/sign-in'
       : spec.feed && (spec.section ?? 'feeds') === 'feeds'
         ? `/?feed=${encodeURIComponent(spec.feed)}`
         : SECTION_URLS[spec.section ?? 'feeds'],
-    dispose: () => Uniwind.setTheme('system'),
+    dispose: () => Uniwind.setTheme(before),
   };
 }
 

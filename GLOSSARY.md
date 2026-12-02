@@ -20,6 +20,14 @@ _Avoid_: Source, channel, subscription, site
 A Feed that has failed every try for a day (FEE-126, FEE-127): its chip carries a badge, and its page says since when and why, with fixes: **Try again** (fetch it now, FEE-128), **New address** (the same Feed, with its name and Articles, at the address it moved to, FEE-129), Open site, then Remove. Its Articles stay.
 _Avoid_: Broken, dead, failing (in the app's words), error
 
+**Theme**:
+Light or dark, as feedPad draws itself (D3, D71). It follows device settings unless you choose Light or Dark in the Account sheet.
+_Avoid_: Appearance, mode, dark mode (as the setting's name)
+
+**Follow device settings**:
+The default Theme: feedPad is light or dark as the phone is, and changes when the phone does.
+_Avoid_: System, automatic, follow the phone (in the app's words)
+
 **Article**:
 One entry published in a Feed.
 _Avoid_: Item, entry, post, story

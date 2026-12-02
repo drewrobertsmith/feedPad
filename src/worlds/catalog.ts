@@ -272,6 +272,24 @@ export const ACCOUNT_WORLDS = [
     label: 'Deleting failed',
     spec: { colorScheme: 'light', feeds: 'some', accountSheet: 'open', deleteAccount: 'failed' },
   },
+  // The Theme (FEED-191, D71): the row shows your choice, and Theme opens Android's choice of three.
+  { id: 'account-theme-light', label: 'Theme, Light chosen', spec: { colorScheme: 'light', feeds: 'some', accountSheet: 'open', theme: 'light' } },
+  { id: 'account-theme-dark', label: 'Theme, Dark chosen', spec: { colorScheme: 'dark', feeds: 'some', accountSheet: 'open', theme: 'dark' } },
+  {
+    id: 'account-theme-choosing',
+    label: 'Choosing the Theme',
+    spec: { colorScheme: 'dark', feeds: 'some', accountSheet: 'open', themeDialog: 'open' },
+  },
+  {
+    id: 'account-theme-choosing-light',
+    label: 'Choosing the Theme, Light chosen',
+    spec: { colorScheme: 'light', feeds: 'some', accountSheet: 'open', theme: 'light', themeDialog: 'open' },
+  },
+  {
+    id: 'account-theme-largest-font',
+    label: 'Choosing the Theme, largest font size',
+    spec: { colorScheme: 'dark', feeds: 'some', accountSheet: 'open', themeDialog: 'open', fontScale: 2 },
+  },
 ] as const satisfies readonly CatalogWorld[];
 
 export type AccountWorldId = (typeof ACCOUNT_WORLDS)[number]['id'];

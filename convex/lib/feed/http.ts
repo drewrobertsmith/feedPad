@@ -2,6 +2,7 @@ import { Clock, Context, Duration, Effect, Layer, Result, Schedule, Schema } fro
 import { Headers } from 'effect/http';
 
 import { Blocked, InvalidUrl, RateLimited, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
+import { USER_AGENT } from './userAgent';
 
 /** The fetch policy (T18). */
 export const MAX_REDIRECTS = 3;
@@ -68,7 +69,7 @@ export function safeUrl(input: string, base?: string): URL | null {
 
 const HEADERS = {
   accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/xml;q=0.9, */*;q=0.1',
-  'user-agent': 'feedPad/1.0 (+https://feedpad.app)',
+  'user-agent': USER_AGENT,
 };
 
 /** The body as text, or null when it's over the cap. */
@@ -125,9 +126,9 @@ async function readHeader(response: Response): Promise<Uint8Array> {
 }
 
 /** What asking for an image's header sends: the first `MAX_HEADER` bytes, of an image. */
-const HEADER_HEADERS = { accept: 'image/*', range: `bytes=0-${MAX_HEADER - 1}`, 'user-agent': 'feedPad/1.0 (+https://feedpad.app)' };
+const HEADER_HEADERS = { accept: 'image/*', range: `bytes=0-${MAX_HEADER - 1}`, 'user-agent': USER_AGENT };
 /** What asking for a whole image sends (FEE-167). */
-const IMAGE_HEADERS = { accept: 'image/*', 'user-agent': 'feedPad/1.0 (+https://feedpad.app)' };
+const IMAGE_HEADERS = { accept: 'image/*', 'user-agent': USER_AGENT };
 
 type Fetch = typeof globalThis.fetch;
 

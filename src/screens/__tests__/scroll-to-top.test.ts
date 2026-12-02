@@ -1,4 +1,4 @@
-import { backToTopPath } from '@/screens/scroll-to-top';
+import { backToTopDrawDistance, backToTopPath } from '@/screens/scroll-to-top';
 
 const SCREEN = 900;
 
@@ -16,5 +16,10 @@ describe('the way back to the top', () => {
   });
   test('at the top already, there is nothing to scroll', () => {
     expect(backToTopPath(0, SCREEN, false)).toBeNull();
+  });
+  // The scroll runs on the UI thread, faster than the list draws rows from JS: the rows it passes are drawn already,
+  // so it never shows a blank list (owner's look, FEED-178).
+  test('the list keeps drawn every row the scroll passes', () => {
+    expect(backToTopDrawDistance(SCREEN)).toBeGreaterThanOrEqual(backToTopPath(30_000, SCREEN, false)!.from);
   });
 });

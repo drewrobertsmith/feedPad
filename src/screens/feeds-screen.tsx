@@ -1,4 +1,5 @@
-import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
+import type { LegendListRef } from '@legendapp/list/react-native';
+import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { RefreshControl, ToastAndroid, useWindowDimensions, View } from 'react-native';
@@ -241,8 +242,11 @@ export function FeedsScreen({
     <View className="flex-1 bg-background">
       <ChipSwitch index={shown.index} slide={slide}>
         <ArrivalProvider value={arrival}>
-        <LegendList
+        <AnimatedLegendList
           ref={list}
+          // Back to top scrolls it on the UI thread, over rows already drawn (FEED-178).
+          refScrollView={backToTop.scrollView}
+          drawDistance={backToTop.drawDistance}
           testID="all-list"
           data={shown.articles}
           // Your place holds when Articles arrive above you; at the top they push in, in view (FEE-102).

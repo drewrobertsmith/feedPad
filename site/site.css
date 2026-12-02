@@ -1,0 +1,62 @@
+@font-face { font-family: Literata; src: url(/fonts/Literata_400Regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Literata; src: url(/fonts/Literata_400Regular_Italic.woff2) format('woff2'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url(/fonts/InstrumentSans_400Regular.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url(/fonts/InstrumentSans_500Medium.woff2) format('woff2'); font-weight: 500; font-display: swap; }
+@font-face { font-family: 'Instrument Sans'; src: url(/fonts/InstrumentSans_600SemiBold.woff2) format('woff2'); font-weight: 600; font-display: swap; }
+
+/* feedPad's palette (src/theme/tokens.ts). Dark is the icon's own ground; light is the app's cream. */
+:root {
+  --bg: #1D2532;       /* midnight */
+  --surface: #272F40;  /* dusk */
+  --text: #F3ECDD;     /* cream */
+  --muted: #B9B2A4;    /* creamMuted */
+  --accent: #CBB07B;   /* gold */
+  --decor: #50716C;    /* sage */
+  --deep: #2D423E;     /* forest */
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #F3ECDD; --surface: #E8DECA; --text: #1D2532; --muted: #4A5468;
+    --accent: #6F5626; --decor: #50716C; --deep: #2D423E;
+    color-scheme: light;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 400 1.0625rem/1.6 'Instrument Sans', system-ui, sans-serif;
+}
+main, header, footer { width: min(40rem, 100% - 2.5rem); margin-inline: auto; }
+
+header { display: flex; align-items: center; gap: .625rem; padding-block: 1.5rem; }
+header a { display: flex; align-items: center; gap: .625rem; color: inherit; text-decoration: none; font-weight: 600; font-size: 1.0625rem; letter-spacing: -.01em; }
+header img { width: 2rem; height: 2rem; border-radius: .5rem; }
+
+h1, h2 { font-family: Literata, Georgia, serif; font-weight: 400; letter-spacing: -.015em; }
+h1 { font-size: clamp(2.25rem, 7vw, 3.25rem); line-height: 1.1; margin: 3rem 0 1.25rem; text-wrap: balance; }
+h1 em { color: var(--accent); }
+h2 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 .5rem; }
+p { margin: 0 0 1rem; }
+.lede { font-size: 1.1875rem; color: var(--muted); max-width: 32rem; }
+a { color: var(--accent); text-underline-offset: .2em; }
+
+/* The three jobs, between hairlines. */
+.jobs { list-style: none; padding: 0; margin: 3.5rem 0; border-top: 1px solid var(--decor); }
+.jobs li { padding: 1.5rem 0 1.25rem; border-bottom: 1px solid var(--decor); }
+.jobs p { color: var(--muted); margin: 0; }
+.jobs h2 { font-size: 1.25rem; }
+
+.status { display: inline-flex; align-items: center; gap: .5rem; font-weight: 500; font-size: .9375rem; color: var(--muted); border: 1px solid var(--decor); border-radius: 999px; padding: .375rem .875rem; }
+.status::before { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); }
+
+section { margin: 3rem 0; }
+dl { margin: 0; }
+dt { font-weight: 600; margin-top: 1.5rem; }
+dd { margin: .25rem 0 0; color: var(--muted); }
+code { font: 500 .9375rem/1.5 ui-monospace, 'SF Mono', Menlo, monospace; }
+.ua { display: block; background: var(--surface); border-radius: .75rem; padding: 1rem 1.25rem; overflow-wrap: anywhere; color: var(--text); margin: 1.5rem 0 2rem; }
+
+footer { padding-block: 0 3rem; margin-top: 2rem; color: var(--muted); font-size: .9375rem; display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; }

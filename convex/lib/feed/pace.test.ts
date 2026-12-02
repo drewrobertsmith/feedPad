@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { backoff, MAX_INTERVAL, MIN_INTERVAL, nextCheckIn } from './pace';
+import { afterLimit, backoff, MAX_INTERVAL, MIN_INTERVAL, nextCheckIn, withMaxAge } from './pace';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -61,5 +61,42 @@ describe('a failing Feed backs off (Q7)', () => {
 
   test('never sooner than its first step', () => {
     expect(backoff(0)).toBe(30 * MINUTE);
+  });
+});
+
+describe('a site that asks feedPad to wait is waited for (FEED-171)', () => {
+  test("its Retry-After sets the next try, when that's later than the backoff", () => {
+    expect(afterLimit(1, 3 * HOUR)).toBe(3 * HOUR);
+  });
+
+  test('never more than a day away, whatever it asks', () => {
+    expect(afterLimit(1, 3 * DAY)).toBe(DAY);
+  });
+
+  test('never sooner than the backoff, so asking for a second is no tight loop (Q7)', () => {
+    expect(afterLimit(1, 1_000)).toBe(30 * MINUTE);
+    expect(afterLimit(3, 0)).toBe(2 * HOUR);
+  });
+
+  test('with no Retry-After, the backoff', () => {
+    expect(afterLimit(2)).toBe(HOUR);
+  });
+});
+
+describe("a feed's max-age is respected (FEED-171)", () => {
+  test('a longer max-age lengthens the next check', () => {
+    expect(withMaxAge(15 * MINUTE, HOUR)).toBe(HOUR);
+  });
+
+  test('a shorter one never makes it sooner than the pace', () => {
+    expect(withMaxAge(3 * HOUR, HOUR)).toBe(3 * HOUR);
+  });
+
+  test('never later than the 12-hour ceiling', () => {
+    expect(withMaxAge(15 * MINUTE, 3 * DAY)).toBe(MAX_INTERVAL);
+  });
+
+  test('none, the pace', () => {
+    expect(withMaxAge(3 * HOUR)).toBe(3 * HOUR);
   });
 });

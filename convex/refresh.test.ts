@@ -246,7 +246,7 @@ describe('Feeds and Articles stored before rows were complete (FEE-27)', () => {
 describe('a Feed that stops working (Q7)', () => {
   test.each([
     ['times out', () => new Promise<Response>(() => {})],
-    ['returns an HTTP error', async () => new Response('down', { status: 503 })],
+    ['returns an HTTP error', async () => new Response('down', { status: 502 })],
     ['serves invalid XML', async () => new Response('<html><body>Moved</body></html>')],
   ])('one that %s is marked not working, keeps its Articles, and backs off', async (_case, answer) => {
     const s = await setup();
@@ -313,7 +313,8 @@ describe('a network blip is retried, not counted against the Feed (FEE-111)', ()
     const s = await setup();
     const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
     network.mockReset();
-    network.mockImplementation(async () => new Response('busy', { status: 503 }));
+    // A 502: a 429 or 503 is the site asking to wait, which isn't a failure (FEED-171).
+    network.mockImplementation(async () => new Response('busy', { status: 502 }));
     await refreshLater(s, feed._id);
     expect(network).toHaveBeenCalledTimes(3);
     const failed = (await feedOf(s, feed._id))!;
@@ -378,7 +379,7 @@ describe('what the server logs about fetching (FEE-113, Q9)', () => {
     const s = await setup();
     const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
     const logs = captureLogs();
-    network.mockImplementation(async () => new Response('busy', { status: 503 }));
+    network.mockImplementation(async () => new Response('busy', { status: 502 }));
     vi.setSystemTime(START + HOUR);
     const done = refresh(s, feed._id);
     await vi.advanceTimersByTimeAsync(11_000);
@@ -968,5 +969,141 @@ describe("a Feed that names a part of its site takes its feed's title, on its ne
     const { s, feedId, name } = await named('A Site', channel);
     await refresh(s, feedId);
     expect(await name()).toBe('A Site');
+  });
+});
+
+describe('a site that asks feedPad to wait is waited for, and isn\'t counted as broken (FEED-171)', () => {
+  /** Refreshes `feedId` at `at`, letting the fake clock run through the retries inside the fetch. */
+  async function refreshAt(s: Awaited<ReturnType<typeof setup>>, feedId: Id<'feeds'>, at: number) {
+    vi.setSystemTime(at);
+    const done = refresh(s, feedId);
+    await vi.advanceTimersByTimeAsync(11_000);
+    await done;
+    vi.setSystemTime(at);
+  }
+  const slowDown = (status: number, retryAfter?: string) =>
+    network.mockImplementation(async () => new Response('slow down', { status, headers: retryAfter === undefined ? {} : { 'retry-after': retryAfter } }));
+  /** When the fetch at `at` was answered: after its two retries, about 1.5 seconds on. */
+  const nextAfter = async (s: Awaited<ReturnType<typeof setup>>, feedId: Id<'feeds'>) => {
+    const feed = (await feedOf(s, feedId))!;
+    return feed.nextFetchAt - feed.lastFetchedAt!;
+  };
+
+  test('Retry-After in seconds sets the next check', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(429, String(3 * 3600));
+    await refreshAt(s, feed._id, START + HOUR);
+    expect(await nextAfter(s, feed._id)).toBe(3 * HOUR);
+  });
+
+  test('Retry-After as an HTTP date sets the next check', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(503, new Date(START + 5 * HOUR).toUTCString());
+    await refreshAt(s, feed._id, START + HOUR);
+    const after = (await feedOf(s, feed._id))!;
+    // Four hours from the fetch, less the moment its retries took, and to the second the date names.
+    expect(after.nextFetchAt).toBeGreaterThan(START + 5 * HOUR - 5_000);
+    expect(after.nextFetchAt).toBeLessThanOrEqual(START + 5 * HOUR);
+  });
+
+  test('a Retry-After over a day is capped at a day', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(429, String(7 * 24 * 3600));
+    await refreshAt(s, feed._id, START + HOUR);
+    expect(await nextAfter(s, feed._id)).toBe(DAY);
+  });
+
+  test('without Retry-After, the failure backoff applies', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(429);
+    await refreshAt(s, feed._id, START + HOUR);
+    expect(await nextAfter(s, feed._id)).toBe(backoff(1));
+  });
+
+  test('a day of being asked to wait leaves the Feed working; more than a day turns it Not updating, since the first', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(429, '3600');
+    const first = START + HOUR;
+    for (let hour = 0; hour < 24; hour++) await refreshAt(s, feed._id, first + hour * HOUR);
+    const chip = async () => (await s.a.query(api.feeds.chips, {})).find((c) => c.id === feed._id)!;
+    expect(await feedOf(s, feed._id)).toMatchObject({ status: 'working' });
+    expect(await chip()).not.toHaveProperty('failing');
+
+    await refreshAt(s, feed._id, first + DAY + MINUTE);
+    const after = (await feedOf(s, feed._id))!;
+    expect(after).toMatchObject({ status: 'failing', failure: 'unreachable' });
+    // Dated from the first "slow down", so the app says Not updating at once.
+    expect(after.failingSince).toBeGreaterThanOrEqual(first);
+    expect(after.failingSince).toBeLessThan(first + MINUTE);
+  });
+
+  test('an answer clears it: a Feed asked to wait for under a day, then answering, starts the count again', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(429, '3600');
+    await refreshAt(s, feed._id, START + HOUR);
+    network.mockImplementation(async () => new Response(rss([{ guid: 'g1', ago: 2 * HOUR }])));
+    await refreshAt(s, feed._id, START + 20 * HOUR);
+    slowDown(429, '3600');
+    await refreshAt(s, feed._id, START + 30 * HOUR);
+    expect(await feedOf(s, feed._id)).toMatchObject({ status: 'working', failures: 1 });
+  });
+
+  test('a Feed already failing keeps failing since then while it is asked to wait', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    network.mockImplementation(async () => new Response('down', { status: 500 }));
+    await refreshAt(s, feed._id, START + HOUR);
+    slowDown(429, '3600');
+    await refreshAt(s, feed._id, START + 3 * HOUR);
+    expect(await feedOf(s, feed._id)).toMatchObject({ status: 'failing', failure: 'unreachable', failingSince: START + HOUR, failures: 2 });
+  });
+
+  test('Try again on a Feed asked to wait still fetches now', async () => {
+    const s = await setup();
+    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);
+    slowDown(429, String(12 * 3600));
+    await refreshAt(s, feed._id, START + HOUR);
+    network.mockClear();
+    network.mockImplementation(async () => new Response(rss([{ guid: 'g1', ago: 2 * HOUR }])));
+    vi.setSystemTime(START + 2 * HOUR);
+    expect(await s.a.action(api.feeds.tryAgain, { id: feed._id })).toBe('working');
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
+  test("max-age lengthens a busy Feed's next check", async () => {
+    const s = await setup();
+    // 4 an hour for a day: paced at the 15-minute floor.
+    const items = Array.from({ length: 96 }, (_, i) => ({ guid: `g${i}`, ago: (i + 1) * 15 * MINUTE }));
+    const feed = await follow(s, items, { 'cache-control': 'max-age=3600' });
+    expect(feed.nextFetchAt - feed.lastFetchedAt!).toBe(HOUR);
+  });
+
+  test('max-age beyond 12 hours is capped at 12 hours', async () => {
+    const s = await setup();
+    const items = Array.from({ length: 96 }, (_, i) => ({ guid: `g${i}`, ago: (i + 1) * 15 * MINUTE }));
+    const feed = await follow(s, items, { 'cache-control': `max-age=${3 * 24 * 3600}` });
+    expect(feed.nextFetchAt - feed.lastFetchedAt!).toBe(MAX_INTERVAL);
+  });
+
+  test('a "not modified" answer with max-age is paced by it too', async () => {
+    const s = await setup();
+    const items = Array.from({ length: 96 }, (_, i) => ({ guid: `g${i}`, ago: (i + 1) * 15 * MINUTE }));
+    const feed = await follow(s, items, { etag: '"v1"' });
+    network.mockImplementation(async () => new Response(null, { status: 304, headers: { 'cache-control': 'max-age=7200' } }));
+    await refreshAt(s, feed._id, START + HOUR);
+    expect(await nextAfter(s, feed._id)).toBe(2 * HOUR);
+  });
+
+  test('no-cache changes nothing', async () => {
+    const s = await setup();
+    const items = Array.from({ length: 96 }, (_, i) => ({ guid: `g${i}`, ago: (i + 1) * 15 * MINUTE }));
+    const feed = await follow(s, items, { 'cache-control': 'no-cache' });
+    expect(feed.nextFetchAt - feed.lastFetchedAt!).toBe(15 * MINUTE);
   });
 });

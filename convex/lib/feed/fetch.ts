@@ -14,18 +14,24 @@ export const REASONS = {
   InvalidUrl: 'invalid-url',
   Unreachable: 'unreachable',
   Blocked: 'unreachable',
+  // Shown only once it has lasted a day; until then it isn't counted as failing (FEED-171).
+  RateLimited: 'unreachable',
   Timeout: 'timeout',
   TooLarge: 'too-large',
   NotAFeed: 'not-a-feed',
 } as const satisfies Record<string, FetchFailure>;
 
 export type FetchOutcome =
-  | { _tag: 'Fetched'; title: string; siteUrl?: string; articles: StoredArticle[]; validators: Validators }
-  | { _tag: 'NotModified' }
+  /** `maxAgeMs`: how long the feed said it stays fresh, which may push its next check out (FEED-171). */
+  | { _tag: 'Fetched'; title: string; siteUrl?: string; articles: StoredArticle[]; validators: Validators; maxAgeMs?: number }
+  | { _tag: 'NotModified'; maxAgeMs?: number }
   /** A web page, not a feed: its HTML and the address it was finally read from (T21). */
   | { _tag: 'Page'; body: string; url: string }
-  /** `blocked`: the site refused feedPad; the app is told it's unreachable, the failure table that it was blocked (FEE-162). */
-  | { _tag: 'Failed'; reason: FetchFailure; blocked?: true };
+  /**
+   * `blocked`: the site refused feedPad; the app is told it's unreachable, the failure table that it was blocked (FEE-162).
+   * `limited`: the site said "slow down", with how long its Retry-After asked to wait, when it said (FEED-171).
+   */
+  | { _tag: 'Failed'; reason: FetchFailure; blocked?: true; limited?: { retryAfterMs?: number } };
 
 /**
  * Fetches a Feed under the fetch policy (T18), sending its validators (T19), and turns it
@@ -39,7 +45,7 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
     if (response._tag === 'NotModified') return response;
     const feed = yield* parseFeed(response.body).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
     if (!feed) return { _tag: 'Page', body: response.body, url: response.url };
-    const { etag, lastModified } = response;
+    const { etag, lastModified, maxAgeMs } = response;
     // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).
     let left = MAX_THUMBNAILS;
     const articles: ReturnType<typeof articlesToStore> = [];
@@ -58,14 +64,14 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
       siteUrl: feed.siteUrl,
       articles,
       validators: { etag, lastModified },
+      ...(maxAgeMs === undefined ? {} : { maxAgeMs }),
     };
   },
-  Effect.catch((error) =>
-    Effect.succeed(
-      error._tag === 'Blocked'
-        ? { _tag: 'Failed' as const, reason: REASONS[error._tag], blocked: true as const }
-        : { _tag: 'Failed' as const, reason: REASONS[error._tag] },
-    ),
-  ),
+  Effect.catch((error): Effect.Effect<FetchOutcome> => {
+    const failed = { _tag: 'Failed' as const, reason: REASONS[error._tag] };
+    if (error._tag === 'Blocked') return Effect.succeed({ ...failed, blocked: true as const });
+    if (error._tag === 'RateLimited') return Effect.succeed({ ...failed, limited: error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs } });
+    return Effect.succeed(failed);
+  }),
 );
 

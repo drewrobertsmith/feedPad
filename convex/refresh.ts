@@ -10,7 +10,7 @@ import { fetchFeedEffect, type FetchOutcome } from './lib/feed/fetch';
 import { withImageSizes } from './lib/feed/sizes';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
-import { heldArticle, KEEP_NEWEST, markFailing, markWorking, RETENTION, scheduleOf, sharedLinks, storeNewArticles } from './lib/feed/record';
+import { heldArticle, KEEP_NEWEST, markFailing, markLimited, markWorking, RETENTION, scheduleOf, sharedLinks, storeNewArticles } from './lib/feed/record';
 import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
 import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
 import { feedName, nameFromTitle } from './lib/feed/name';
@@ -32,7 +32,7 @@ function described(outcome: FetchOutcome): Record<string, string | number> {
     case 'Page':
       return { outcome: 'failed', reason: 'page-not-feed' };
     case 'Failed':
-      return { outcome: 'failed', reason: outcome.reason };
+      return outcome.limited ? { outcome: 'limited' } : { outcome: 'failed', reason: outcome.reason };
   }
 }
 
@@ -63,6 +63,7 @@ const fetchAndRecord = Effect.fnUntraced(function* (
         siteUrl: outcome.siteUrl,
         feedTitle: outcome.title,
         articles,
+        maxAgeMs: outcome.maxAgeMs,
         ...outcome.validators,
       }));
     yield* Effect.logInfo('fetch').pipe(Effect.annotateLogs(described(outcome)));
@@ -70,7 +71,11 @@ const fetchAndRecord = Effect.fnUntraced(function* (
   }
   const now = Date.now();
   if (outcome._tag === 'NotModified') {
-    yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordNotModified, { feedId, now }));
+    yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordNotModified, { feedId, now, maxAgeMs: outcome.maxAgeMs }));
+  } else if (outcome._tag === 'Failed' && outcome.limited) {
+    // The site asked feedPad to wait: not a failure, until it has asked for longer than a day (FEED-171).
+    const { retryAfterMs } = outcome.limited;
+    yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordLimited, { feedId, now, retryAfterMs }));
   } else {
     // Failed, or a page where a feed used to be: either way the Feed isn't working, and a page is no feed.
     const reason = outcome._tag === 'Page' ? 'not-a-feed' : outcome.reason;
@@ -153,16 +158,18 @@ export const recordFetch = internalMutation({
     /** The feed's own title, as fetched: it may name the Feed (FEED-187). */
     feedTitle: v.optional(v.string()),
     articles: v.array(vStoredArticle),
+    /** How long the feed said it stays fresh (FEED-171). */
+    maxAgeMs: v.optional(v.number()),
     ...vValidators,
   },
   returns: v.null(),
-  handler: async (ctx, { feedId, now, siteUrl, feedTitle, articles, etag, lastModified }) => {
+  handler: async (ctx, { feedId, now, siteUrl, feedTitle, articles, maxAgeMs, etag, lastModified }) => {
     const feed = await ctx.db.get(feedId);
     // Gone, or a newer fetch already finished: an older result never overwrites it.
     if (!feed || ((await scheduleOf(ctx, feedId))?.lastFetchedAt ?? 0) > now) return null;
     if (siteUrl && siteUrl !== feed.siteUrl) await ctx.db.patch(feedId, { siteUrl });
     await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
-    await markWorking(ctx, feedId, now, { etag, lastModified });
+    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
     // A Feed named by its site may be one of its feeds, named the way pages are ("Quick Posts | The Verge", FEED-187).
     const name = feedTitle ? feedName(feed.title, feedTitle) : feed.title;
     if (name !== feed.title) await ctx.db.patch(feedId, { title: name });
@@ -177,11 +184,21 @@ export const recordFetch = internalMutation({
 });
 
 export const recordNotModified = internalMutation({
-  args: { feedId: v.id('feeds'), now: v.number() },
+  args: { feedId: v.id('feeds'), now: v.number(), maxAgeMs: v.optional(v.number()) },
   returns: v.null(),
-  handler: async (ctx, { feedId, now }) => {
+  handler: async (ctx, { feedId, now, maxAgeMs }) => {
     const schedule = await scheduleOf(ctx, feedId);
-    if ((schedule?.lastFetchedAt ?? 0) <= now) await markWorking(ctx, feedId, now);
+    if ((schedule?.lastFetchedAt ?? 0) <= now) await markWorking(ctx, feedId, now, { maxAgeMs });
+    return null;
+  },
+});
+
+/** A site asked feedPad to wait, `retryAfterMs` when it said how long (FEED-171). */
+export const recordLimited = internalMutation({
+  args: { feedId: v.id('feeds'), now: v.number(), retryAfterMs: v.optional(v.number()) },
+  returns: v.null(),
+  handler: async (ctx, { feedId, now, retryAfterMs }) => {
+    await markLimited(ctx, feedId, now, retryAfterMs);
     return null;
   },
 });

@@ -101,6 +101,7 @@ export const add = action({
       iconUrl: meta.iconUrl,
       articles: outcome.articles,
       now: Date.now(),
+      maxAgeMs: outcome.maxAgeMs,
       ...outcome.validators,
     });
     if (stored === null) {
@@ -145,6 +146,7 @@ export const newAddress = action({
       siteUrl: outcome.siteUrl,
       articles: outcome.articles,
       now: Date.now(),
+      maxAgeMs: outcome.maxAgeMs,
       ...outcome.validators,
     });
   },
@@ -162,10 +164,12 @@ export const moveFeed = internalMutation({
     siteUrl: v.optional(v.string()),
     articles: v.array(vStoredArticle),
     now: v.number(),
+    /** How long the feed said it stays fresh (FEED-171). */
+    maxAgeMs: v.optional(v.number()),
     ...vValidators,
   },
   returns: v.union(vAddResult, v.object({ ok: v.literal(false), reason: v.literal('not-found') })),
-  handler: async (ctx, { userId, feedId, url, siteUrl, articles, now, etag, lastModified }) => {
+  handler: async (ctx, { userId, feedId, url, siteUrl, articles, now, maxAgeMs, etag, lastModified }) => {
     const feed = await ctx.db.get(feedId);
     if (!feed || feed.userId !== userId) return { ok: false as const, reason: 'not-found' as const };
     const other = await ctx.db
@@ -175,7 +179,7 @@ export const moveFeed = internalMutation({
     if (other && other._id !== feedId) return { ok: false as const, reason: 'already-added' as const, title: other.title, feedId: other._id };
     await ctx.db.patch(feedId, { url, ...(siteUrl ? { siteUrl } : {}) });
     await storeNewArticles(ctx, userId, feedId, articles, now, { added: false });
-    await markWorking(ctx, feedId, now, { etag, lastModified });
+    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
     return { ok: true as const, feedId };
   },
 });
@@ -299,11 +303,13 @@ export const store = internalMutation({
     iconUrl: v.optional(v.string()),
     articles: v.array(vStoredArticle),
     now: v.number(),
+    /** How long the feed said it stays fresh (FEED-171). */
+    maxAgeMs: v.optional(v.number()),
     ...vValidators,
   },
   // The Feed now followed at this URL: `added` when this call created it. Null when the Account is gone.
   returns: v.union(v.null(), v.object({ title: v.string(), feedId: v.id('feeds'), added: v.boolean() })),
-  handler: async (ctx, { userId, url, title, siteUrl, iconUrl, articles, now, etag, lastModified }) => {
+  handler: async (ctx, { userId, url, title, siteUrl, iconUrl, articles, now, maxAgeMs, etag, lastModified }) => {
     const existing = await ctx.db
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', url))
@@ -313,7 +319,7 @@ export const store = internalMutation({
     if ((await ctx.db.get(userId)) === null) return null;
     const feedId = await ctx.db.insert('feeds', { userId, url, title, siteUrl, iconUrl });
     await storeNewArticles(ctx, userId, feedId, articles, now, { added: true });
-    await markWorking(ctx, feedId, now, { etag, lastModified });
+    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
     return { title, feedId, added: true };
   },
 });

@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { useScrollLine } from '@/components/scroll-line';
+import { StatusBarBacking } from '@/components/status-bar-backing';
 import { useSizeScale } from '@/environment';
 import { useArticle, useMarkRead, useOffline, type ArticleView, type Block, type ReadingArticle } from '@/feeds/feeds-data';
 import { byline, publishedDate } from '@/feeds/format';
@@ -227,6 +229,8 @@ export function ReadingScreen({ id }: { id: string }) {
     if (ready) markOpened();
   }, [ready, id]);
   const { startAt, onScroll, onContentSizeChange, scroller } = useArticlePlace(id, view.status);
+  // Once text passes under the status bar, its strip takes a tone off the page (FEED-193).
+  const [scrolled, trackScrolled] = useScrollLine(startAt > 0, (offset) => offset > 0);
 
   if (view.status === 'missing') {
     // Settled at once: there's nothing more to wait for, and it opens and leaves like any page (FEE-115).
@@ -250,7 +254,10 @@ export function ReadingScreen({ id }: { id: string }) {
           ref={scroller}
           testID="reading-scroll"
           contentOffset={{ x: 0, y: startAt }}
-          onScroll={onScroll}
+          onScroll={(event) => {
+            onScroll(event);
+            trackScrolled(event.nativeEvent.contentOffset.y);
+          }}
           scrollEventThrottle={100}
           onContentSizeChange={onContentSizeChange}
           className="flex-1"
@@ -271,13 +278,8 @@ export function ReadingScreen({ id }: { id: string }) {
             ) : null}
           </View>
         </ScrollView>
-        {/* Edge-to-edge (Q18): the text scrolls behind the status bar, and this still strip keeps its icons legible. */}
-        <View
-          testID="status-bar-backing"
-          pointerEvents="none"
-          className="absolute left-0 right-0 top-0 bg-background"
-          style={{ height: insets.top }}
-        />
+        {/* Edge-to-edge (Q18): the text scrolls behind the status bar, under this strip. */}
+        <StatusBarBacking raised={scrolled} />
         </View>
       )}
     </ArticleTransition>

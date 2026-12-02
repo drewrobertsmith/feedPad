@@ -103,6 +103,45 @@ export const FIXTURE_BUSY_ROWS: ArticleRow[] = [16, 14, 12, 10].map((d, i) => ({
 }));
 
 /**
+ * A month of a frequent site, older than every other fixture Article (FEED-178): enough rows that All runs past two
+ * screens, so the floating button turns into Back to top.
+ */
+export const FIXTURE_LONG_ROWS: ArticleRow[] = [
+  'The quiet return of the headphone jack',
+  'What a good charger actually does',
+  'Smart glasses, again',
+  'The year in foldables',
+  'A router that stays out of the way',
+  'Why your TV is watching you',
+  'The case for a boring phone',
+  'Small cameras, big sensors',
+  'The keyboard you didn’t know you wanted',
+  'Batteries are getting better, slowly',
+  'A watch that lasts a week',
+  'The best budget earbuds',
+  'Repairable laptops are finally here',
+  'Your next car is a computer',
+  'The end of the cable drawer',
+  'A speaker for every room',
+  'The tablet that replaced my laptop',
+  'Phones are getting heavier again',
+  'What happened to the stylus',
+  'A quieter mechanical keyboard',
+  'The streaming bundle is back',
+  'Why chargers got smaller',
+  'A better webcam for the home office',
+  'The smart home finally works',
+  'E-ink is having a moment',
+  'The best travel adapters',
+  'A month with a flip phone',
+  'Printers are still terrible',
+  'The return of the physical button',
+  'Your router needs an update',
+  'A drone for the rest of us',
+  'The last great MP3 player',
+].map((title, i) => ({ id: `l${i + 1}`, title, ...VERGE_FACE, publishedAt: day(9) - i * 6 * 3_600_000, read: false }));
+
+/**
  * Two Articles a fetch brings while the screen is open (FEE-102): newer than every other, between the
  * newest fixture Article and "now", from The Verge, so they reach All and The Verge's page alike.
  */

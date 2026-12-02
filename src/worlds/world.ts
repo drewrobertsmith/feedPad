@@ -30,6 +30,7 @@ import {
   FIXTURE_READ_ROWS,
   FIXTURE_ROWS,
   FIXTURE_BUSY_ROWS,
+  FIXTURE_LONG_ROWS,
   FIXTURE_IMAGES_LOADING_ROWS,
   FIXTURE_KEPT_ROWS,
   FIXTURE_SEVERAL_AUTHORS_ARTICLE,
@@ -64,7 +65,8 @@ export type WorldSpec = {
    * The Verge posting more than five times in 30 days (FEE-93).
    */
   /** `images-loading`: All's rows, their pictures still on their way, each showing its thumbhash's blur (FEE-167). */
-  feeds?: 'none' | 'loading' | 'some' | 'read' | 'busy' | 'images-loading';
+  /** `long`: `busy`, with a month more of The Verge, so All runs past two screens (FEED-178). */
+  feeds?: 'none' | 'loading' | 'some' | 'read' | 'busy' | 'long' | 'images-loading';
   /** Eight followed Feeds, one with a long name, instead of the usual three (FEE-44). */
   chips?: 'many';
   /** The Feeds with a live Return (FEE-157), newest first: their chips lead the row, as the server sends them. */
@@ -338,13 +340,15 @@ export function worldFeeds(
             ? FIXTURE_ROWS
             : feeds === 'busy'
               ? [...FIXTURE_ROWS, ...FIXTURE_BUSY_ROWS]
+              : feeds === 'long'
+                ? [...FIXTURE_ROWS, ...FIXTURE_BUSY_ROWS, ...FIXTURE_LONG_ROWS]
               : feeds === 'read'
                 ? FIXTURE_READ_ROWS
                 : feeds === 'images-loading'
                   ? FIXTURE_IMAGES_LOADING_ROWS
                   : [];
         const recent = arrived ? [...FIXTURE_ARRIVED_ROWS, ...fetched] : fetched;
-        const kept = feeds === 'some' || feeds === 'busy' ? FIXTURE_KEPT_ROWS : [];
+        const kept = feeds === 'some' || feeds === 'busy' || feeds === 'long' ? FIXTURE_KEPT_ROWS : [];
         const newestFirst = (list: ArticleRow[]) => [...list].sort((x, y) => y.publishedAt - x.publishedAt);
         const shown =
           feedId === null ? newestFirst(recent) : newestFirst([...recent, ...kept].filter((row) => row.feedId === feedId));

@@ -64,7 +64,7 @@ describe('which Articles arrive in view, at the top (FEE-104)', () => {
     expect(update(shown(['a1', 'a2']), 'all', ['n1', 'n2', 'a1', 'a2'], true).arrived).toEqual(['n1', 'n2']);
   });
 
-  test('scrolled down, nothing arrives in view: they wait above, with the note', () => {
+  test('scrolled down, nothing arrives in view: they wait above, and the button says so', () => {
     expect(update(shown(['a1']), 'all', ['n1', 'a1'], false).arrived).toEqual([]);
   });
 

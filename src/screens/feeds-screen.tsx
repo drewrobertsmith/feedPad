@@ -1,7 +1,7 @@
 import { LegendList, type LegendListRef } from '@legendapp/list/react-native';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { RefreshControl, ToastAndroid, View } from 'react-native';
+import { RefreshControl, ToastAndroid, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
@@ -22,7 +22,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { AddFeedSheet } from '@/screens/add-feed-sheet';
 import { ChipRow } from '@/screens/chip-row';
 import { FloatingButton, useFloatingButtonRoom } from '@/screens/floating-button';
-import { NewArticlesNote } from '@/screens/new-articles-note';
+import { floatingButtonMode } from '@/screens/floating-button-motion';
 import { FeedPageTop } from '@/screens/not-updating-notice';
 import { FeedsUpdatedLine } from '@/screens/updated-line';
 import { spacing } from '@/theme/spacing';
@@ -110,13 +110,31 @@ const ESTIMATED_ROW = 112;
 
 /** How near the top still counts as at the top, where new Articles are in view (FEE-102). */
 const AT_TOP = spacing.related;
+/** How many window heights down counts as far down, where the floating button goes back to the top (FEED-178). */
+const FAR_DOWN_SCREENS = 2;
+
+/**
+ * Whether the list's scroll offset is past a line (`isPast`), starting at `initial`: set only when the offset crosses
+ * it, never on every scroll frame (FEE-102). `track` takes each offset the list reports.
+ */
+function useScrollLine(initial: boolean, isPast: (offset: number) => boolean) {
+  const [past, setPast] = useState(initial);
+  const pastRef = useRef(past);
+  const track = (offset: number) => {
+    const now = isPast(offset);
+    if (now === pastRef.current) return;
+    pastRef.current = now;
+    setPast(now);
+  };
+  return [past, track] as const;
+}
 
 /**
  * The Feeds section: All, or one Feed's Articles, newest first (Q1, P5, P12), under the chip
  * row (P9). The chosen chip lives in the route (`?feed=`), so it can be linked to (until you choose, the one you
  * left stands in for an empty one: FEE-130, FEE-146); a link's value is untrusted, so anything but one of the User's chips means All (Q25).
  * Adding a Feed is a sheet over it, from the floating button (FEE-45, FEED-176); removing one is in its chip's menu (FEE-97). New Articles that
- * arrive while you're scrolled down wait above you, your place held, with a note to go to them (FEE-102).
+ * arrive while you're scrolled down wait above you, your place held, and the floating button says so (FEE-102, FEED-178).
  * `startAtOffset` opens the list where you left it (FEE-130). A state gallery world may start with a sheet or a
  * chip's menu open, or the list scrolled to a row, through its start state (FEE-105).
  */
@@ -149,15 +167,10 @@ export function FeedsScreen({
   const rowsNameFeeds = order[shown.index] === '';
   // Scrolled down, new Articles wait above you, and the list holds your place (FEE-102); at the top they're in view.
   const list = useRef<LegendListRef>(null);
-  const [atTop, setAtTop] = useState(startAtRow === undefined && startAtOffset === undefined);
-  // Scrolling sets state only when it crosses the top, never on every frame (FEE-102).
-  const atTopRef = useRef(atTop);
-  const trackTop = (offset: number) => {
-    const top = offset <= AT_TOP;
-    if (top === atTopRef.current) return;
-    atTopRef.current = top;
-    setAtTop(top);
-  };
+  const [atTop, trackTop] = useScrollLine(startAtRow === undefined && startAtOffset === undefined, (offset) => offset <= AT_TOP);
+  // Far down, the floating button takes you back to the top (FEED-178); a list opened far down starts there.
+  const farLine = FAR_DOWN_SCREENS * useWindowDimensions().height;
+  const [farDown, trackFarDown] = useScrollLine((startAtOffset ?? 0) > farLine, (offset) => offset > farLine);
   const newArticles = useNewArticles(order[shown.index] ?? '', shown.articles, atTop);
   const shownIds = shown.articles.map((article) => article.id);
   const arrival = useArrival(list, shownIds, newArticles.arrived);
@@ -237,6 +250,7 @@ export function FeedsScreen({
           onContentSizeChange={listPlace.onContentSizeChange}
           onScroll={(event) => {
             trackTop(event.nativeEvent.contentOffset.y);
+            trackFarDown(event.nativeEvent.contentOffset.y);
             listPlace.onScroll(event.nativeEvent.contentOffset.y);
           }}
           keyExtractor={(article) => article.id}
@@ -266,8 +280,9 @@ export function FeedsScreen({
         />
         </ArrivalProvider>
       </ChipSwitch>
-      {newArticles.waiting ? <NewArticlesNote onPress={goToTop} /> : null}
-      {floating ? <FloatingButton sunk={adding} onPress={addFeed} /> : null}
+      {floating ? (
+        <FloatingButton mode={floatingButtonMode(newArticles.waiting, farDown)} sunk={adding} onAdd={addFeed} onTop={goToTop} />
+      ) : null}
       {addSheet}
       {removeDialog}
     </View>

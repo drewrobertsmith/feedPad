@@ -3,7 +3,7 @@ import { act, fireEvent, userEvent, within } from '@testing-library/react-native
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
 import { useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, ScrollView, StyleSheet, ToastAndroid } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Dimensions, ScrollView, StyleSheet, ToastAndroid } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { Uniwind } from 'uniwind';
 
@@ -16,6 +16,7 @@ import { spacing } from '@/theme/spacing';
 import {
   ADD_FEED_WORLDS,
   ALL_WORLDS,
+  FAR_DOWN_WORLDS,
   NEW_ADDRESS_WORLDS,
   NEW_ARTICLES_WORLDS,
   NOT_UPDATING_WORLDS,
@@ -23,6 +24,7 @@ import {
   RETURN_WORLDS,
   type AddFeedWorldId,
   type AllWorldId,
+  type FarDownWorldId,
   type NewAddressWorldId,
   type NewArticlesWorldId,
   type NotUpdatingWorldId,
@@ -724,14 +726,20 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
   });
 });
 
-describe('new Articles arriving while you read (FEE-102)', () => {
-  const NOTE = 'New Articles, go to top';
-  /** Scrolls the list as a finger would: past the header, or back to the top. */
+describe('the floating button: Add a Feed near the top, Back to top far down, New Articles when they wait (FEE-102, FEED-178)', () => {
+  const ADD = 'Add a Feed';
+  const TOP = 'Back to top';
+  const NEW = 'New Articles, back to top';
+  /** Where the far-down worlds open, as a restart would. */
+  const FAR_DOWN_OFFSET = FAR_DOWN_WORLDS[0].spec.place.listOffset;
+  /** Past two window heights: far enough down for Back to top. */
+  const FAR = 2 * Dimensions.get('window').height + 1;
+  /** Scrolls the list as a finger would: past the header, far down, or back to the top. */
   const scrollList = async (y: number) =>
     fireEvent.scroll(screen.getByTestId('all-list'), {
       nativeEvent: {
         contentOffset: { x: 0, y },
-        contentSize: { width: 412, height: 2000 },
+        contentSize: { width: 412, height: 6000 },
         layoutMeasurement: { width: 412, height: 915 },
       },
     });
@@ -739,80 +747,157 @@ describe('new Articles arriving while you read (FEE-102)', () => {
     await act(async () => world!.feeds.arrive());
     await layOutList('all-list');
   };
+  const button = (name: string) => within(screen.getByTestId('floating-button')).queryByRole('button', { name });
+  /** What the floating button is now: its one TalkBack name. */
+  const shown = () => within(screen.getByTestId('floating-button')).getByRole('button').props.accessibilityLabel;
   /** Opens a world, scrolled down when it says so, and lets its new Articles arrive. */
   const openAndArrive = async (spec: WorldSpec) => {
     await open(spec);
     await screen.findAllByRole('link');
     if (spec.scrolled) await scrollList(600);
-    expect(screen.queryByRole('button', { name: NOTE })).not.toBeOnTheScreen();
+    expect(shown()).toBe(ADD);
     await arrive();
   };
 
-  type Shows = { note: boolean; theme: 'dark' | 'light'; labelSize: number };
+  test('the far-down line is past two screens, and the far-down worlds open beyond it', () => {
+    expect(FAR_DOWN_OFFSET).toBeGreaterThan(FAR);
+  });
+
+  type Shows = { button: typeof ADD | typeof NEW; theme: 'dark' | 'light'; labelSize: number };
   const SHOWS: Record<NewArticlesWorldId, Shows> = {
-    'arrive-scrolled': { note: true, theme: 'dark', labelSize: 13 },
-    'arrive-scrolled-light': { note: true, theme: 'light', labelSize: 13 },
-    'arrive-scrolled-largest-font': { note: true, theme: 'dark', labelSize: 26 },
-    'arrive-scrolled-remove-animations': { note: true, theme: 'dark', labelSize: 13 },
-    'arrive-top': { note: false, theme: 'dark', labelSize: 13 },
-    'arrive-top-remove-animations': { note: false, theme: 'dark', labelSize: 13 },
-    'arrive-feed-scrolled': { note: true, theme: 'dark', labelSize: 13 },
+    'arrive-scrolled': { button: NEW, theme: 'dark', labelSize: 13 },
+    'arrive-scrolled-light': { button: NEW, theme: 'light', labelSize: 13 },
+    'arrive-scrolled-largest-font': { button: NEW, theme: 'dark', labelSize: 26 },
+    'arrive-scrolled-remove-animations': { button: NEW, theme: 'dark', labelSize: 13 },
+    'arrive-top': { button: ADD, theme: 'dark', labelSize: 13 },
+    'arrive-top-remove-animations': { button: ADD, theme: 'dark', labelSize: 13 },
+    'arrive-feed-scrolled': { button: NEW, theme: 'dark', labelSize: 13 },
   };
 
   test.each(NEW_ARTICLES_WORLDS)('$label', async ({ id, spec }) => {
     const shows = SHOWS[id];
     await openAndArrive(spec);
-    // At the top the new Articles are in view; scrolled down they wait above, and the note says so.
-    if (!shows.note) {
+    // At the top the new Articles are in view; scrolled down they wait above, and the button says so.
+    if (shows.button === ADD) {
       for (const row of FIXTURE_ARRIVED_ROWS) expect(screen.getByText(row.title)).toBeOnTheScreen();
     }
-    const note = screen.queryByRole('button', { name: NOTE });
-    if (!shows.note) {
-      expect(note).not.toBeOnTheScreen();
-      return;
+    expect(shown()).toBe(shows.button);
+    // There's no other note: the button is the one place that says New Articles (D46, FEED-178).
+    expect(screen.getAllByText(/New Articles/, { includeHiddenElements: true })).toHaveLength(1);
+    const face = button(shows.button)!;
+    // A raised object over the rows it floats above, full-strength, not Gold (D5, D27).
+    expect(faceOf(face)).toMatchObject(depthStyle(shows.theme, 'raised'));
+    const label = within(screen.getByTestId('floating-button')).getByText('New Articles', { includeHiddenElements: true });
+    if (shows.button === NEW) {
+      // Says only that there are new Articles, never how many (P7).
+      expect(label).toHaveStyle({ fontSize: shows.labelSize });
+      expect(label).toHaveProp('className', expect.stringContaining('text-text'));
+      expect(label).not.toHaveProp('className', expect.stringContaining('text-accent'));
+      expect(within(screen.getByTestId('floating-button')).queryByText(/\d/)).not.toBeOnTheScreen();
     }
-    expect(note).toBeOnTheScreen();
-    // Says only that there are new Articles, never how many (P7).
-    expect(within(note!).getByText('New Articles')).toHaveStyle({ fontSize: shows.labelSize });
-    expect(within(note!).queryByText(/\d/)).not.toBeOnTheScreen();
-    // A raised object over the rows it floats above, its label full-strength, not Gold (D5, D27).
-    expect(faceOf(note!)).toMatchObject(depthStyle(shows.theme, 'raised'));
-    expect(within(note!).getByText('New Articles')).toHaveProp('className', expect.stringContaining('text-text'));
-    expect(within(note!).getByText('New Articles')).not.toHaveProp('className', expect.stringContaining('text-accent'));
   });
 
-  test('tapping the note goes to the top, where the new Articles are, and the note goes', async () => {
-    await openAndArrive({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later', scrolled: true });
+  type FarShows = { theme: 'dark' | 'light' };
+  const FAR_SHOWS: Record<FarDownWorldId, FarShows> = {
+    'far-down': { theme: 'dark' },
+    'far-down-light': { theme: 'light' },
+    'far-down-largest-font': { theme: 'dark' },
+  };
+
+  // A world opened far down is where the app opens after a restart, far down a long list (Q4).
+  test.each(FAR_DOWN_WORLDS)('$label: the button is Back to top', async ({ id, spec }) => {
+    await open(spec);
+    await screen.findAllByRole('link');
+    expect(shown()).toBe(TOP);
+    expect(faceOf(button(TOP)!)).toMatchObject(depthStyle(FAR_SHOWS[id].theme, 'raised'));
+  });
+
+  test('scrolling past two screens turns + into Back to top; tapping it goes to the top and turns it back', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long' });
+    await screen.findAllByRole('link');
+    expect(shown()).toBe(ADD);
+    await scrollList(FAR - 2);
+    // Scrolled, but not that far: still Add a Feed.
+    expect(shown()).toBe(ADD);
+    await scrollList(FAR);
+    expect(shown()).toBe(TOP);
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
-    await userEvent.press(screen.getByRole('button', { name: NOTE }));
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
-    expect(screen.queryByRole('button', { name: NOTE })).not.toBeOnTheScreen();
+    await userEvent.press(button(TOP)!);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0, animated: true }));
+    scrollTo.mockRestore();
+    // The list reports where the scroll ends.
+    await scrollList(0);
+    expect(shown()).toBe(ADD);
+  });
+
+  test('scrolling back up yourself turns it back into Add a Feed', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long' });
+    await screen.findAllByRole('link');
+    await scrollList(FAR);
+    expect(shown()).toBe(TOP);
+    await scrollList(300);
+    expect(shown()).toBe(ADD);
+  });
+
+  test('with Remove animations on, Back to top scrolls without animating (Q17)', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long', reduceMotion: true });
+    await screen.findAllByRole('link');
+    await scrollList(FAR);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await userEvent.press(button(TOP)!);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0, animated: false }));
     scrollTo.mockRestore();
   });
 
-  test('scrolling to the top yourself clears the note too', async () => {
-    await openAndArrive({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later', scrolled: true });
-    expect(screen.getByRole('button', { name: NOTE })).toBeOnTheScreen();
-    await scrollList(0);
-    expect(screen.queryByRole('button', { name: NOTE })).not.toBeOnTheScreen();
-    // Scrolling down again doesn't bring it back: what arrived is in view now.
-    await scrollList(600);
-    expect(screen.queryByRole('button', { name: NOTE })).not.toBeOnTheScreen();
+  test('far down, Articles arriving make it New Articles; tapping it goes to the top and the label goes', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long', arrivals: 'later' });
+    await screen.findAllByRole('link');
+    await scrollList(FAR);
+    await arrive();
+    expect(shown()).toBe(NEW);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await userEvent.press(button(NEW)!);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
+    scrollTo.mockRestore();
+    // Cleared at once: what was waiting is what you're going to.
+    expect(shown()).not.toBe(NEW);
   });
 
-  test("switching chips while scrolled shows no note: another chip's Articles are a new list", async () => {
-    await open({ colorScheme: 'dark', feeds: 'busy', scrolled: true });
+  test('tapping New Articles while scrolled a little goes to the top too', async () => {
+    await openAndArrive({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later', scrolled: true });
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await userEvent.press(button(NEW)!);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
+    expect(shown()).toBe(ADD);
+    scrollTo.mockRestore();
+  });
+
+  test('scrolling to the top yourself clears New Articles too, and scrolling down again does not bring it back', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long', arrivals: 'later' });
     await screen.findAllByRole('link');
-    await scrollList(600);
+    await scrollList(FAR);
+    await arrive();
+    expect(shown()).toBe(NEW);
+    await scrollList(0);
+    expect(shown()).toBe(ADD);
+    // What arrived is in view now: far down again, it's only Back to top.
+    await scrollList(FAR);
+    expect(shown()).toBe(TOP);
+  });
+
+  test("switching chips while far down shows no New Articles: another chip's Articles are a new list", async () => {
+    await open({ colorScheme: 'dark', feeds: 'long' });
+    await screen.findAllByRole('link');
+    await scrollList(FAR);
     await userEvent.press(screen.getByRole('tab', { name: 'Calm Notes' }));
     await layOutList('all-list');
-    expect(screen.queryByRole('button', { name: NOTE })).not.toBeOnTheScreen();
+    expect(shown()).not.toBe(NEW);
   });
 
-  test('a first load, filling an empty screen, shows no note', async () => {
-    await open({ colorScheme: 'dark', feeds: 'busy', scrolled: true });
+  test('a first load, filling an empty screen far down, shows no New Articles', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long', place: { listOffset: FAR_DOWN_OFFSET, articleOffset: 0 } });
     expect(await screen.findAllByRole('link')).not.toHaveLength(0);
-    expect(screen.queryByRole('button', { name: NOTE })).not.toBeOnTheScreen();
+    expect(shown()).toBe(TOP);
   });
 });
 

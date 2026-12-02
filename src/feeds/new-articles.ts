@@ -1,6 +1,6 @@
 /**
  * Whether new Articles are waiting above where you're reading (FEE-102). A fetch reaches the list
- * live; scrolled down, its new rows go in above you and wait there, and the note says so. No React,
+ * live; scrolled down, its new rows go in above you and wait there, and the floating button says so (FEED-178). No React,
  * no timers: the screen feeds it each list it shows and whether you're at the top.
  *
  * It holds no count, only whether something is waiting (P7).
@@ -27,7 +27,7 @@ export function update(state: NewArticles | null, view: string, ids: readonly st
   return { view, shown, waiting: !atTop && (state.waiting || fresh.length > 0), arrived: atTop ? fresh : [] };
 }
 
-/** You've reached the top, by the note or by scrolling: whatever was waiting is in view. */
+/** You've reached the top, by the floating button or by scrolling: whatever was waiting is in view. */
 export function reachTop(state: NewArticles): NewArticles {
   return state.waiting ? { ...state, waiting: false } : state;
 }

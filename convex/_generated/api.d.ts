@@ -25,6 +25,7 @@ import type * as lib_deleteArticles from "../lib/deleteArticles.js";
 import type * as lib_feed_add from "../lib/feed/add.js";
 import type * as lib_feed_blocks from "../lib/feed/blocks.js";
 import type * as lib_feed_code from "../lib/feed/code.js";
+import type * as lib_feed_dates from "../lib/feed/dates.js";
 import type * as lib_feed_decoder from "../lib/feed/decoder.js";
 import type * as lib_feed_decoderLive from "../lib/feed/decoderLive.js";
 import type * as lib_feed_discover from "../lib/feed/discover.js";
@@ -85,6 +86,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feed/add": typeof lib_feed_add;
   "lib/feed/blocks": typeof lib_feed_blocks;
   "lib/feed/code": typeof lib_feed_code;
+  "lib/feed/dates": typeof lib_feed_dates;
   "lib/feed/decoder": typeof lib_feed_decoder;
   "lib/feed/decoderLive": typeof lib_feed_decoderLive;
   "lib/feed/discover": typeof lib_feed_discover;

@@ -24,6 +24,7 @@ import { ChipRow } from '@/screens/chip-row';
 import { FloatingButton, useFloatingButtonRoom } from '@/screens/floating-button';
 import { floatingButtonMode } from '@/screens/floating-button-motion';
 import { FeedPageTop } from '@/screens/not-updating-notice';
+import { useBackToTop } from '@/screens/scroll-to-top';
 import { FeedsUpdatedLine } from '@/screens/updated-line';
 import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
@@ -174,9 +175,10 @@ export function FeedsScreen({
   const newArticles = useNewArticles(order[shown.index] ?? '', shown.articles, atTop);
   const shownIds = shown.articles.map((article) => article.id);
   const arrival = useArrival(list, shownIds, newArticles.arrived);
+  const backToTop = useBackToTop(list, reduceMotion);
   const goToTop = () => {
     newArticles.clear();
-    list.current?.scrollToOffset({ offset: 0, animated: !reduceMotion });
+    backToTop.go();
   };
   const { refreshing, onRefresh, offline } = usePullUnlessOffline();
   const theme = themes[colorScheme];
@@ -248,9 +250,12 @@ export function FeedsScreen({
           initialScrollIndex={startAtRow}
           initialScrollOffset={startAtOffset}
           onContentSizeChange={listPlace.onContentSizeChange}
+          // A finger on the list ends the way back to the top where it is (FEED-178).
+          onScrollBeginDrag={backToTop.stop}
           onScroll={(event) => {
             trackTop(event.nativeEvent.contentOffset.y);
             trackFarDown(event.nativeEvent.contentOffset.y);
+            backToTop.track(event.nativeEvent.contentOffset.y);
             listPlace.onScroll(event.nativeEvent.contentOffset.y);
           }}
           keyExtractor={(article) => article.id}

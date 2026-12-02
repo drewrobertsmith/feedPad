@@ -750,6 +750,14 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
   const button = (name: string) => within(screen.getByTestId('floating-button')).queryByRole('button', { name });
   /** What the floating button is now: its one TalkBack name. */
   const shown = () => within(screen.getByTestId('floating-button')).getByRole('button').props.accessibilityLabel;
+  /** Watches where the list is scrolled to by the app (not a finger): `ys` lists each offset in order. */
+  const watchScrolls = () => {
+    const spy = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const calls = () => spy.mock.calls.map(([to]) => to as { y: number; animated: boolean });
+    return { ys: () => calls().map((to) => to.y), calls, restore: () => spy.mockRestore() };
+  };
+  /** Lets the way back to the top play out. */
+  const settle = (ms = 1000) => act(async () => jest.advanceTimersByTime(ms));
   /** Opens a world, scrolled down when it says so, and lets its new Articles arrive. */
   const openAndArrive = async (spec: WorldSpec) => {
     await open(spec);
@@ -821,10 +829,15 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     expect(shown()).toBe(ADD);
     await scrollList(FAR);
     expect(shown()).toBe(TOP);
-    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const scrolls = watchScrolls();
     await userEvent.press(button(TOP)!);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0, animated: true }));
-    scrollTo.mockRestore();
+    await settle();
+    // It scrolls up rather than jumping: from where you are, frame by frame, down to the top (FEED-178).
+    const ys = scrolls.ys();
+    expect(new Set(ys).size).toBeGreaterThan(5);
+    expect(ys.at(-1)).toBe(0);
+    ys.slice(1).forEach((y, i) => expect(y).toBeLessThanOrEqual(ys[i]));
+    scrolls.restore();
     // The list reports where the scroll ends.
     await scrollList(0);
     expect(shown()).toBe(ADD);
@@ -839,14 +852,47 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     expect(shown()).toBe(ADD);
   });
 
-  test('with Remove animations on, Back to top scrolls without animating (Q17)', async () => {
+  test('from very far down, it jumps to three screens from the top, then scrolls the rest (FEED-178)', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long' });
+    await screen.findAllByRole('link');
+    await scrollList(20 * Dimensions.get('window').height);
+    const scrolls = watchScrolls();
+    await userEvent.press(button(TOP)!);
+    await settle();
+    const ys = scrolls.ys();
+    // Never further from the top than three screens: the rest was one jump.
+    expect(Math.max(...ys)).toBeLessThanOrEqual(3 * Dimensions.get('window').height);
+    expect(new Set(ys).size).toBeGreaterThan(5);
+    expect(ys.at(-1)).toBe(0);
+    scrolls.restore();
+  });
+
+  test('a finger on the list stops the way back to the top where it is (FEED-178)', async () => {
+    await open({ colorScheme: 'dark', feeds: 'long' });
+    await screen.findAllByRole('link');
+    await scrollList(FAR);
+    const scrolls = watchScrolls();
+    await userEvent.press(button(TOP)!);
+    await settle(100);
+    await fireEvent(screen.getByTestId('all-list'), 'scrollBeginDrag', {
+      nativeEvent: { contentOffset: { x: 0, y: FAR }, contentSize: { width: 412, height: 6000 }, layoutMeasurement: { width: 412, height: 915 } },
+    });
+    const before = scrolls.ys().length;
+    await settle();
+    expect(scrolls.ys()).toHaveLength(before);
+    expect(scrolls.ys().at(-1)).toBeGreaterThan(0);
+    scrolls.restore();
+  });
+
+  test('with Remove animations on, Back to top jumps, without scrolling (Q17)', async () => {
     await open({ colorScheme: 'dark', feeds: 'long', reduceMotion: true });
     await screen.findAllByRole('link');
     await scrollList(FAR);
-    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const scrolls = watchScrolls();
     await userEvent.press(button(TOP)!);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0, animated: false }));
-    scrollTo.mockRestore();
+    await settle();
+    expect(scrolls.calls()).toEqual([expect.objectContaining({ y: 0, animated: false })]);
+    scrolls.restore();
   });
 
   test('far down, Articles arriving make it New Articles; tapping it goes to the top and the label goes', async () => {
@@ -855,21 +901,23 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     await scrollList(FAR);
     await arrive();
     expect(shown()).toBe(NEW);
-    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const scrolls = watchScrolls();
     await userEvent.press(button(NEW)!);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
-    scrollTo.mockRestore();
     // Cleared at once: what was waiting is what you're going to.
     expect(shown()).not.toBe(NEW);
+    await settle();
+    expect(scrolls.ys().at(-1)).toBe(0);
+    scrolls.restore();
   });
 
   test('tapping New Articles while scrolled a little goes to the top too', async () => {
     await openAndArrive({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later', scrolled: true });
-    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    const scrolls = watchScrolls();
     await userEvent.press(button(NEW)!);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ y: 0 }));
     expect(shown()).toBe(ADD);
-    scrollTo.mockRestore();
+    await settle();
+    expect(scrolls.ys().at(-1)).toBe(0);
+    scrolls.restore();
   });
 
   test('scrolling to the top yourself clears New Articles too, and scrolling down again does not bring it back', async () => {

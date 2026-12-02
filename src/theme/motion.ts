@@ -58,6 +58,11 @@ export const motion = {
    */
   fabExtend: { duration: 300, easing: [0.2, 0, 0, 1], slide: 8 },
   /**
+   * Back to top (FEED-178): a fast scroll you can watch rather than a jump, from where you are or, from further down,
+   * from `screens` window heights up, over `duration` on Material's emphasized-decelerate curve, like a fling landing.
+   */
+  backToTop: { duration: 400, screens: 3, easing: [0.05, 0.7, 0.1, 1] },
+  /**
    * The floating Add a Feed button sinking under its sheet (FEED-176): as the sheet rises from it, it drops `drop`
    * points, shrinks to `scale` and fades, in `down`; when the sheet closes it comes back, a little slower, in `back`.
    * Both on Material's emphasized curve, so the sheet reads as coming from the button you tapped.

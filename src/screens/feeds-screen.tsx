@@ -9,7 +9,7 @@ import { AppText } from '@/components/app-text';
 import { ChipSwitch, SlideRow, useChipSwitch } from '@/components/chip-switch';
 import { ArticleRow } from '@/components/article-row';
 import { ArrivalProvider, ArrivingRow, useArrival } from '@/components/arriving-row';
-import { TopBar, TopBarIcon } from '@/components/top-bar';
+import { TopBar } from '@/components/top-bar';
 import { useEnvironment } from '@/environment';
 import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, type FeedChip } from '@/feeds/feeds-data';
 import { useHeldChips } from '@/feeds/held-order';
@@ -21,6 +21,7 @@ import { useSheet, useStartState } from '@/navigation/start-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { AddFeedSheet } from '@/screens/add-feed-sheet';
 import { ChipRow } from '@/screens/chip-row';
+import { FloatingButton, useFloatingButtonRoom } from '@/screens/floating-button';
 import { NewArticlesNote } from '@/screens/new-articles-note';
 import { FeedPageTop } from '@/screens/not-updating-notice';
 import { FeedsUpdatedLine } from '@/screens/updated-line';
@@ -114,7 +115,7 @@ const AT_TOP = spacing.related;
  * The Feeds section: All, or one Feed's Articles, newest first (Q1, P5, P12), under the chip
  * row (P9). The chosen chip lives in the route (`?feed=`), so it can be linked to (until you choose, the one you
  * left stands in for an empty one: FEE-130, FEE-146); a link's value is untrusted, so anything but one of the User's chips means All (Q25).
- * Adding a Feed is a sheet over it (FEE-45); removing one is in its chip's menu (FEE-97). New Articles that
+ * Adding a Feed is a sheet over it, from the floating button (FEE-45, FEED-176); removing one is in its chip's menu (FEE-97). New Articles that
  * arrive while you're scrolled down wait above you, your place held, with a note to go to them (FEE-102).
  * `startAtOffset` opens the list where you left it (FEE-130). A state gallery world may start with a sheet or a
  * chip's menu open, or the list scrolled to a row, through its start state (FEE-105).
@@ -170,6 +171,9 @@ export function FeedsScreen({
   const empty = all.status === 'ready' && all.articles.length === 0;
 
   const listPlace = useListPlace(list, selection, startAtOffset);
+  // Adding a Feed is the floating button once there are Feeds (FEED-176); the empty state has its own button.
+  const floating = chips.length > 0;
+  const floatingRoom = useFloatingButtonRoom();
   const [adding, setAdding] = useSheet('add-feed');
   const addFeed = () => setAdding(true);
   // A Feed added, or one already followed: the sheet closes on its chip (FEE-45, T22).
@@ -185,8 +189,6 @@ export function FeedsScreen({
       <TopBar
         title="Feeds"
         summary={<FeedsUpdatedLine refreshing={refreshing} offline={offline} />}
-        // Adding a Feed is always here, in the same place (Q31, D18); the empty state has its own button.
-        action={chips.length > 0 ? <TopBarIcon label="Add a Feed" icon={{ ios: 'plus', android: 'add' }} onPress={addFeed} /> : undefined}
         trailing={<AccountButton />}
       />
       {chips.length > 0 ? (
@@ -259,11 +261,13 @@ export function FeedsScreen({
             />
           }
           className="flex-1 bg-background"
-          contentContainerStyle={{ paddingBottom: insets.bottom + spacing.section }}
+          // Room to scroll the last row clear of the floating button (FEED-176).
+          contentContainerStyle={{ paddingBottom: insets.bottom + floatingRoom }}
         />
         </ArrivalProvider>
       </ChipSwitch>
       {newArticles.waiting ? <NewArticlesNote onPress={goToTop} /> : null}
+      {floating ? <FloatingButton sunk={adding} onPress={addFeed} /> : null}
       {addSheet}
       {removeDialog}
     </View>

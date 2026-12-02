@@ -79,29 +79,31 @@ describe('All', () => {
     menu: string | null;
     /** How a row's picture replaces its thumbhash's blur when it arrives (FEE-167): a short fade, or at once. */
     imageSwap: 'fade' | 'instant';
+    /** The floating Add a Feed button (FEED-176): there once there are Feeds; the empty state has its own. */
+    fab: boolean;
   };
   const ROWS = FIXTURE_ROWS.length;
   const READ = FIXTURE_ROWS.filter((r) => r.read).length;
   const VERGE_ROWS = FIXTURE_ROWS.filter((r) => r.feedId === 'f1').length;
-  const pictures = { rows: ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' } as const;
+  const pictures = { rows: ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true } as const;
   const SHOWS: Record<AllWorldId, Shows> = {
-    'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade' },
-    'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade' },
-    'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, menu: null, imageSwap: 'fade' },
-    'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-feed': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-feed-light': { rows: 1, read: 0, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Calm Notes', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade', fab: false },
+    'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade', fab: false },
+    'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-feed': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-feed-light': { rows: 1, read: 0, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Calm Notes', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
     // FEE-93: empty only for a Feed that has never had an Article.
-    'all-feed-empty': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Farnam Street', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove Farnam Street', menu: null, imageSwap: 'fade' },
+    'all-feed-empty': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Farnam Street', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove Farnam Street', menu: null, imageSwap: 'fade', fab: true },
     // FEE-93: a rare writer's last two posts, months old, one Read; never an empty page.
-    'feed-rare': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'feed-rare-light': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'feed-rare': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'feed-rare-light': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
     // FEE-93: a frequent site shows its whole last 30 days, more than five.
-    'feed-frequent': { rows: VERGE_ROWS + 4, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-many-feeds': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'feed-frequent': { rows: VERGE_ROWS + 4, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-many-feeds': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
     'all-many-feeds-largest-font': {
       rows: ROWS,
       read: READ,
@@ -115,18 +117,19 @@ describe('All', () => {
       remove: null,
       menu: null,
       imageSwap: 'fade',
+      fab: true,
     },
     // FEE-97: a Feed chip's long-press menu, holding Remove.
-    'feed-menu': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade' },
-    'feed-menu-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade' },
-    'feed-menu-largest-font': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade' },
-    'all-remove-animations': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'instant' },
+    'feed-menu': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade', fab: true },
+    'feed-menu-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade', fab: true },
+    'feed-menu-largest-font': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade', fab: true },
+    'all-remove-animations': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'instant', fab: true },
     // FEE-167: the pictures are still on their way; each square is its picture's blur until it arrives.
     'all-images-loading': { ...pictures, theme: 'dark' },
     'all-images-loading-light': { ...pictures, theme: 'light' },
-    'all-images-loading-remove-animations': { ...pictures, theme: 'dark', imageSwap: 'instant' },
-    'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
-    'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade' },
+    'all-images-loading-remove-animations': { ...pictures, theme: 'dark', imageSwap: 'instant', fab: true },
+    'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
   };
 
   test.each(ALL_WORLDS)('$label', async ({ id, spec }) => {
@@ -137,6 +140,19 @@ describe('All', () => {
     expect(await screen.findByRole('heading', { name: 'Feeds' })).toHaveStyle({ fontSize: shows.titleSize });
     expect(screen.queryAllByRole('link')).toHaveLength(shows.rows);
     expect(screen.queryAllByRole('link', { name: /, Read$/ })).toHaveLength(shows.read);
+    // One way in to Add a Feed (FEED-176): the floating button once there are Feeds, the empty state's own before.
+    expect(screen.queryAllByRole('button', { name: 'Add a Feed' })).toHaveLength(shows.fab || shows.empty ? 1 : 0);
+    const fab = screen.queryByTestId('floating-button');
+    if (shows.fab) {
+      const button = within(fab!).getByRole('button', { name: 'Add a Feed' });
+      // A raised object over the rows, its + in the text colour, not Gold (D5, D27).
+      expect(faceOf(button)).toMatchObject(depthStyle(shows.theme, 'raised'));
+      for (const stroke of within(fab!).getAllByTestId('plus-arrow-stroke', { includeHiddenElements: true })) {
+        expect(stroke).toHaveStyle({ backgroundColor: themes[shows.theme].text });
+      }
+    } else {
+      expect(fab).not.toBeOnTheScreen();
+    }
     if (shows.empty) {
       expect(screen.getByText('Add a Feed to see its Articles here.')).toBeOnTheScreen();
       expect(screen.getByRole('button', { name: 'Add a Feed' })).toBeEnabled();
@@ -192,15 +208,13 @@ describe('All', () => {
     },
   );
 
-  test('the top bar: the Feeds title, then Add a Feed, then the account circle; one way to add (Q31, D17)', async () => {
+  test('the top bar: the Feeds title, the Updated line and the account circle; Add a Feed floats below (FEED-176)', async () => {
     await open({ colorScheme: 'dark', feeds: 'some' });
     const bar = await screen.findByTestId('top-bar-Feeds');
     expect(within(bar).getByRole('heading', { name: 'Feeds' })).toBeOnTheScreen();
-    expect(within(bar).getAllByRole('button').map((button) => button.props.accessibilityLabel)).toEqual([
-      'Add a Feed',
-      'Account, Ada Lovelace',
-    ]);
-    expect(screen.getAllByRole('button', { name: 'Add a Feed' })).toHaveLength(1);
+    expect(within(bar).getByTestId('updated-line')).toBeOnTheScreen();
+    expect(within(bar).getAllByRole('button').map((button) => button.props.accessibilityLabel)).toEqual(['Account, Ada Lovelace']);
+    expect(within(screen.getByTestId('floating-button')).getByRole('button', { name: 'Add a Feed' })).toBeOnTheScreen();
   });
 
   test("a long Feed name is short on its chip, but TalkBack hears all of it (FEE-44)", async () => {
@@ -572,6 +586,51 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     // One field, for an address: it never asks for a name (FEE-96).
     expect(screen.queryByText(/name/i)).not.toBeOnTheScreen();
     expect(Uniwind.currentTheme).toBe(shows.theme);
+  });
+
+  test.each([
+    ['at the top of All', undefined],
+    ["on a Feed's page", 'f1'],
+  ])('%s, the floating button opens the sheet (FEED-176)', async (_where, feed) => {
+    await open({ colorScheme: 'dark', feeds: 'some', feed });
+    await userEvent.press(within(await screen.findByTestId('floating-button')).getByRole('button', { name: 'Add a Feed' }));
+    sheetOpen(true);
+    expect(within(sheet()).getByRole('heading', { name: 'Add a Feed' })).toBeOnTheScreen();
+  });
+
+  describe('the floating button sinks as the sheet rises, and comes back when it closes (FEED-176, Q17)', () => {
+    const fab = () => screen.getByTestId('floating-button', { includeHiddenElements: true });
+    // How long it takes is floating-button.test.ts's: the transition isn't on the native view under Jest.
+    const { drop, scale } = motion.fabSink;
+    const sunkLook = { opacity: 0, transform: [{ translateY: drop }, { scale }] };
+    const restingLook = { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
+
+    test.each([false, true])('with Remove animations %s', async (reduceMotion) => {
+      await open({ colorScheme: 'dark', feeds: 'some', reduceMotion });
+      const user = userEvent.setup();
+      await user.press(await screen.findByRole('button', { name: 'Add a Feed' }));
+      sheetOpen(true);
+      // Nothing floats over the sheet: out of reach of touch and TalkBack while it's open.
+      expect(screen.queryByRole('button', { name: 'Add a Feed' })).not.toBeOnTheScreen();
+      expect(fab()).toHaveProp('pointerEvents', 'none');
+      expect(fab()).toHaveStyle(sunkLook);
+
+      await act(async () => jest.mocked(NativeSheet).mock.lastCall![0].onClose());
+      sheetOpen(false);
+      expect(screen.getByRole('button', { name: 'Add a Feed' })).toBeOnTheScreen();
+      expect(fab()).toHaveStyle(restingLook);
+    });
+
+    test('adding a Feed closes the sheet on its chip, and the button comes back', async () => {
+      const user = userEvent.setup();
+      await openSheet({ colorScheme: 'dark', feeds: 'some' });
+      await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
+      await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+      sheetOpen(false);
+      expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
+      expect(fab()).toHaveStyle(restingLook);
+      expect(screen.getByRole('button', { name: 'Add a Feed' })).toBeOnTheScreen();
+    });
   });
 
   test('a site with several feeds lists them, each named and placed for TalkBack, and choosing one adds it', async () => {

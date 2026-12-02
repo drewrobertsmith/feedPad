@@ -60,6 +60,12 @@ export const motion = {
     exitEasing: [0.3, 0, 0.8, 0.15],
   },
   /**
+   * The floating Add a Feed button sinking under its sheet (FEED-176): as the sheet rises from it, it drops `drop`
+   * points, shrinks to `scale` and fades, in `down`; when the sheet closes it comes back, a little slower, in `back`.
+   * Both on Material's emphasized curve, so the sheet reads as coming from the button you tapped.
+   */
+  fabSink: { drop: 8, scale: 0.8, down: 150, back: 250, easing: [0.2, 0, 0, 1] },
+  /**
    * New Articles arriving at the top of Feeds (FEE-104): the rows below ease down together on Material's
    * emphasized curve, then, once the space is open, the new rows fade in where they live, so nothing ever
    * shares a place.

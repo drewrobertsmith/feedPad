@@ -10,7 +10,11 @@ const NO_REPOS = { group: ['**/repos/**', 'repos/**'], message: 'repos/ is read-
 /** Effect stays on the server: the app is screens fed by Convex's live queries (T44). */
 const NO_EFFECT_PATH = { name: 'effect', message: 'Effect belongs on the server, in convex/lib/ (T44), not in the app.' };
 const NO_EFFECT_PATTERN = { group: ['effect/*', '@effect/*'], message: NO_EFFECT_PATH.message };
-/** Symbols are drawn by AppSymbol, which sizes the box to the glyph Android grows (D31, FEE-39). */
+/**
+ * Symbols are drawn by AppSymbol, which sizes the box to the glyph Android grows (D31, FEE-39). One exception: the
+ * floating button's +, drawn as strokes in `src/components/plus-arrow.tsx` so it can morph into ↑ (D67, FEED-176).
+ * It draws no SymbolView, so the rule needs no carve-out, and it grows with the font size as AppSymbol does.
+ */
 const NO_BARE_SYMBOL = {
   name: 'expo-symbols',
   importNames: ['SymbolView'],

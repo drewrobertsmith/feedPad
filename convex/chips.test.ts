@@ -133,15 +133,6 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
     expect(await titles(s)).toEqual(['Rare', 'Busy']);
   });
 
-  test('a Feed with a leftover Pin value doesn’t sort first (D40, FEE-153)', async () => {
-    const s = await setup(['Rare', 'Busy'].map((title) => ({ title, ago: HOUR })));
-    await fetched(s, 0, 40 * DAY, 4);
-    await fetched(s, 1, HOUR, 4);
-    await s.t.run((ctx) => ctx.db.patch(s.feedIds[1], { pinOrder: 1 }));
-    await readAll(s);
-    expect(await titles(s)).toEqual(['Rare', 'Busy']);
-  });
-
   test("the backfill gives every existing Feed its usual gap, every User's, across batches", async () => {
     vi.useFakeTimers();
     const s = await setup([]);
@@ -300,7 +291,6 @@ describe("each User's own Feeds (Q10)", () => {
 
   test('a malformed Feed id is nothing, and so is `pinned`, now that Pinned is gone (FEE-98)', async () => {
     const s = await setup([{ title: 'A', ago: HOUR }]);
-    await s.t.run((ctx) => ctx.db.patch(s.feedIds[0], { pinOrder: 1 }));
     expect(await s.a.query(api.articles.all, { feedId: 'x'.repeat(5000) })).toEqual([]);
     expect(await s.a.query(api.articles.all, { feedId: 'pinned' })).toEqual([]);
   });
@@ -384,33 +374,5 @@ describe('a Feed that stops updating (FEE-126, Q7)', () => {
     const s = await setup([{ title: 'The Verge', ago: HOUR }]);
     await s.t.mutation(internal.refresh.recordFailure, { feedId: s.feedIds[0], now: NOW, reason: 'timeout' });
     expect(await s.b.query(api.feeds.chips, {})).toEqual([]);
-  });
-});
-
-describe('stale Pin values are cleared (FEE-153 migration)', () => {
-  test("every Feed's leftover Pin value goes, every User's, across batches; nothing else changes", async () => {
-    vi.useFakeTimers();
-    const s = await setup([
-      { title: 'A', ago: HOUR },
-      { title: 'B', ago: 2 * HOUR },
-    ]);
-    await s.t.run(async (ctx) => {
-      const b = (await ctx.db.query('users').order('desc').first())!._id;
-      await ctx.db.insert('feeds', { userId: b, url: 'https://b.example.com/feed', title: 'Theirs', pinOrder: 1 });
-      for (let i = 0; i < 150; i++)
-        await ctx.db.insert('feeds', { userId: b, url: `https://m${i}.example.com/feed`, title: `M${i}`, pinOrder: i + 2 });
-      await ctx.db.patch(s.feedIds[1], { pinOrder: 1 });
-    });
-    const unpinned = await s.t.run((ctx) => ctx.db.get(s.feedIds[0]));
-
-    await s.t.mutation(internal.migrations.clearPins, {});
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-    vi.useRealTimers();
-
-    const feeds = await s.t.run((ctx) => ctx.db.query('feeds').take(500));
-    expect(feeds).toHaveLength(153);
-    expect(feeds.filter((feed) => feed.pinOrder !== undefined)).toEqual([]);
-    expect(await s.t.run((ctx) => ctx.db.get(s.feedIds[0]))).toEqual(unpinned);
-    expect(await s.t.run((ctx) => ctx.db.get(s.feedIds[1]))).toMatchObject({ title: 'B', url: 'https://f1.example.com/feed' });
   });
 });

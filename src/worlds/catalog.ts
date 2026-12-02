@@ -119,6 +119,20 @@ export const NEW_ARTICLES_WORLDS = [
 
 export type NewArticlesWorldId = (typeof NEW_ARTICLES_WORLDS)[number]['id'];
 
+/**
+ * Far down All, nothing new (FEED-178): the list opens past two screens, as it would after a restart, so the floating
+ * button is Back to top.
+ */
+const FAR_DOWN_OFFSET = 3000;
+const farDown = { feeds: 'long', place: { listOffset: FAR_DOWN_OFFSET, articleOffset: 0 } } as const;
+export const FAR_DOWN_WORLDS = [
+  { id: 'far-down', label: 'Far down, nothing new', spec: { colorScheme: 'dark', ...farDown } },
+  { id: 'far-down-light', label: 'Far down, light', spec: { colorScheme: 'light', ...farDown } },
+  { id: 'far-down-largest-font', label: 'Far down, largest font size', spec: { colorScheme: 'dark', fontScale: 2, ...farDown } },
+] as const satisfies readonly CatalogWorld[];
+
+export type FarDownWorldId = (typeof FAR_DOWN_WORLDS)[number]['id'];
+
 
 /** Adding a Feed (FEE-23). */
 export const ADD_FEED_WORLDS = [

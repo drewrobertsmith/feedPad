@@ -2,6 +2,12 @@
 // loads its web initializers instead of the native ones, and this adds its matchers
 // (`toHaveAnimatedStyle`) and fake-timer support.
 require('react-native-reanimated').setUpTests();
+// Reanimated's `scrollTo` only warns under Jest. On the phone it scrolls the scroll view its ref is on, from the UI
+// thread, as Back to top does (FEED-178); here it scrolls that ScrollView, where tests can see it.
+jest.mock('react-native-reanimated', () => {
+  const actual = jest.requireActual('react-native-reanimated');
+  return { ...actual, __esModule: true, scrollTo: (ref, x, y, animated) => ref.current?.scrollTo({ x, y, animated }) };
+});
 // Expo Router's testing library would swap them back for mocks: its mocks file, without those two.
 jest.mock('expo-router/build/testing-library/mocks', () => require('./expo-router-test-mocks'));
 

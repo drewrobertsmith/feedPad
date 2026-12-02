@@ -7,7 +7,7 @@ type Tracked = { state: NewArticles; articles: ArticleRow[]; atTop: boolean };
 
 /**
  * Whether new Articles are waiting above you (FEE-102), for the list the screen shows in `view`
- * (All, or one Feed's id) and whether you're at the top. `clear` is for going to the top by the note.
+ * (All, or one Feed's id) and whether you're at the top. `clear` is for going to the top by the floating button (FEED-178).
  */
 export function useNewArticles(view: string, articles: ArticleRow[], atTop: boolean) {
   const [tracked, setTracked] = useState<Tracked>(() => ({

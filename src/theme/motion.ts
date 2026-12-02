@@ -47,18 +47,21 @@ export const motion = {
    */
   predictiveBack: { scale: 0.9, inset: 8, radius: 28, cancel: { duration: 250, dampingRatio: 1 } },
   /**
-   * The New Articles note (FEE-102) arrives because something did, as Material moves a small floating button
-   * (FEE-118): it grows in from `from` of its size while fading in, on the emphasized-decelerate curve, and
-   * when you reach the new Articles shrinks to `to` while fading out, quicker, on emphasized-accelerate.
+   * The floating button's + turning into ↑ and back (FEED-178): one drawing, its arms' pivot rising to the tip as each
+   * arm turns 45° down. Quick and small, since you see it every time you scroll far down, on Material's emphasized curve.
    */
-  newArticlesNote: {
-    from: 0.8,
-    to: 0.9,
-    duration: 200,
-    exit: 150,
-    easing: [0.05, 0.7, 0.1, 1],
-    exitEasing: [0.3, 0, 0.8, 0.15],
-  },
+  fabMorph: { duration: 250, easing: [0.2, 0, 0, 1] },
+  /**
+   * ↑ extending to "↑ New Articles" and collapsing back (FEED-178), as Material's extended floating button does: the
+   * face grows over `duration` while the ↑ keeps its shape, and the label fades in over the second half, sliding
+   * `slide` points into place; collapsing, it fades out over the first half. Replaces D46's pill.
+   */
+  fabExtend: { duration: 300, easing: [0.2, 0, 0, 1], slide: 8 },
+  /**
+   * Back to top (FEED-178): a fast scroll you can watch rather than a jump, from where you are or, from further down,
+   * from `screens` window heights up, over `duration` on Material's emphasized-decelerate curve, like a fling landing.
+   */
+  backToTop: { duration: 400, screens: 3, easing: [0.05, 0.7, 0.1, 1] },
   /**
    * The floating Add a Feed button sinking under its sheet (FEED-176): as the sheet rises from it, it drops `drop`
    * points, shrinks to `scale` and fades, in `down`; when the sheet closes it comes back, a little slower, in `back`.

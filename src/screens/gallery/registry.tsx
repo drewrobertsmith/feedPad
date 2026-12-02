@@ -7,6 +7,7 @@ import {
   ACCOUNT_WORLDS,
   ADD_FEED_WORLDS,
   ALL_WORLDS,
+  FAR_DOWN_WORLDS,
   NEW_ARTICLES_WORLDS,
   NEW_ADDRESS_WORLDS,
   NOT_UPDATING_WORLDS,
@@ -50,6 +51,12 @@ export const GALLERY: readonly GalleryEntry[] = [
     worlds: NEW_ARTICLES_WORLDS,
     render: (spec) => <FeedsScreen feed={spec.feed} />,
     start: (spec) => ({ startAtRow: spec.scrolled ? SCROLLED_ROW : undefined }),
+  },
+  // Far down a long All, as after a restart (FEED-178): the floating button is Back to top.
+  {
+    screen: 'Far down',
+    worlds: FAR_DOWN_WORLDS,
+    render: (spec) => <FeedsScreen startAtOffset={typeof spec.place === 'object' ? spec.place.listOffset : undefined} />,
   },
   // The add sheet over Feeds, open (FEE-45).
   { screen: 'Add a Feed', worlds: ADD_FEED_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} />, start: () => ({ sheet: 'add-feed' }) },

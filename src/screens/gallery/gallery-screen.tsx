@@ -1,5 +1,5 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { LogBox, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -48,14 +48,15 @@ const NOWHERE = {};
 const ARRIVAL_DELAY = 300;
 
 /**
- * Applies the world for as long as it's shown, then hands the theme back to the phone. In capture mode
- * (`shot`), it tells the visual check when the world is ready (FEE-121): once its new Articles, if it has
- * any, are on screen, and two frames have drawn them.
+ * Applies the world while the gallery is in front, and hands the theme back to the phone whenever it isn't: the
+ * world's theme is set natively, for the whole app, so a screen opened over the gallery would keep it (FEED-186).
+ * In capture mode (`shot`), it tells the visual check when the world is ready (FEE-121): once its new Articles,
+ * if it has any, are on screen, and two frames have drawn them.
  */
 function WorldPreview({ entry, world, theme, shot }: { entry: GalleryEntry; world: CatalogWorld; theme: ThemeName; shot?: string }) {
   const spec = { ...world.spec, colorScheme: theme };
   // `world` comes from the catalog, so it's stable while it stays selected.
-  useEffect(() => createWorld({ ...world.spec, colorScheme: theme }).dispose, [world, theme]);
+  useFocusEffect(useCallback(() => createWorld({ ...world.spec, colorScheme: theme }).dispose, [world, theme]));
   // One world's Feeds for as long as it's shown: removing a Feed changes it, and it keeps the change (FEE-97).
   const [feeds] = useState(() => worldFeeds(spec));
   // A world whose new Articles arrive does so just after it opens (FEE-102); capture mode says ready only after.

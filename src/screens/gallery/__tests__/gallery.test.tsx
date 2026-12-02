@@ -79,6 +79,22 @@ test('the light and dark toggle switches the world’s theme', async () => {
   expect(Uniwind.currentTheme).toBe('light');
 });
 
+test('a world pins its theme only while the gallery is in front (FEED-186)', async () => {
+  // The phone is light (Jest's default); the world is dark.
+  await renderRouter(routes, { initialUrl: '/gallery?world=dark' });
+  await screen.findByRole('heading', { name: 'State gallery' });
+  expect(Uniwind.currentTheme).toBe('dark');
+
+  // A link opens Feeds over the gallery, which stays beneath it: the app follows the phone again.
+  await act(() => router.push('/'));
+  expect(Uniwind.hasAdaptiveThemes).toBe(true);
+  expect(Uniwind.currentTheme).toBe('light');
+
+  // Back in the gallery, its world pins its theme again.
+  await act(() => router.back());
+  expect(Uniwind.currentTheme).toBe('dark');
+});
+
 test('an Account world with the sheet open shows it at once (FEE-35)', async () => {
   await renderRouter(routes, { initialUrl: '/gallery?world=account-sheet' });
 

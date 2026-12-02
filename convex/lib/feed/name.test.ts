@@ -16,6 +16,8 @@ describe("a Feed's name: its site's, unless its feed names a part of that site (
     ['Margelo', 'Margelo Blog', 'Margelo'],
     ['React Native', 'React Native Blog', 'React Native'],
     ['Stratechery', 'Stratechery by Ben Thompson', 'Stratechery'],
+    // The site's own main feed, its title starting with the site's name too (FEED-188): the site's name.
+    ['The Verge', 'The Verge - Full RSS for subscribers | The Verge', 'The Verge'],
     // Only a separator before the site's name, or the name inside another word, says nothing more.
     ['Example', ' | Example', 'Example'],
     ['Example', 'Notes | MyExample', 'Example'],

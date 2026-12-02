@@ -156,12 +156,21 @@ export function htmlToBlocks(html: string, base: string): Content {
   /** Inline content of `nodes` as spans, trimmed, with neighbouring like spans merged. */
   const spansOf = (nodes: Node[], style: Omit<Span, 'text'> = {}): Span[] => {
     const out: Span[] = [];
+    // Past MAX_SPANS, `tidy` folds the rest into plain text, so no more addresses are worth linking.
+    let room = MAX_SPANS;
     const walk = (list: Node[], current: Omit<Span, 'text'>, depth: number) => {
       if (depth > MAX_DEPTH) return;
       for (const node of list) {
         if (isText(node)) {
           const text = collapse(node.data);
-          if (text) out.push({ text, ...current });
+          if (!text) continue;
+          // One at a time: a text full of addresses makes too many spans to spread into one call (FEED-188).
+          if (current.href) out.push({ text, ...current });
+          else
+            for (const span of linked(text, current, room)) {
+              if (span.href) room -= 1;
+              out.push(span);
+            }
         } else if (isTag(node)) {
           const name = tagName(node);
           if (DROPPED.has(name) || OMITTED.has(name) || name === 'img') continue;
@@ -322,6 +331,34 @@ const INLINE = new Set([
 
 function isInline(name: string): boolean {
   return INLINE.has(name);
+}
+
+/**
+ * An `https:` address written as plain text (FEED-188), as in a link post's "[Link: title | https://… | source]".
+ * It ends at a space, a quote, a bracket or a bar; punctuation that ends a sentence is trimmed off after.
+ */
+const BARE_ADDRESS = /https:\/\/[^\s"'<>()[\]{}|]+/g;
+const TRAILING = /[.,;:!?]+$/;
+
+/**
+ * `text` as spans in `style`, each https address in it a link (FEED-188), up to `room` of them; one past `MAX_URL`
+ * stays text.
+ */
+function linked(text: string, style: Omit<Span, 'text'>, room: number): Span[] {
+  const out: Span[] = [];
+  let from = 0;
+  for (const match of text.matchAll(BARE_ADDRESS)) {
+    if (room === 0) break;
+    const address = match[0].replace(TRAILING, '');
+    const href = httpsUrl(address, NO_BASE);
+    if (!href) continue;
+    if (match.index > from) out.push({ text: text.slice(from, match.index), ...style });
+    out.push({ text: address, ...style, href });
+    room -= 1;
+    from = match.index + address.length;
+  }
+  if (from < text.length) out.push({ text: text.slice(from), ...style });
+  return out;
 }
 
 function sameStyle(a: Span, b: Span): boolean {

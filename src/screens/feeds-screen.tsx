@@ -1,7 +1,7 @@
 import type { LegendListRef } from '@legendapp/list/react-native';
 import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { RefreshControl, ToastAndroid, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -107,6 +107,31 @@ function useChosenFeed(feed: string | undefined) {
   return { asked: feed ?? restored, select };
 }
 
+/**
+ * A chip you choose starts at its top (FEED-190, D69): once its rows are the ones shown, the list goes to the top
+ * before paint. Only a chip you choose: the chip a restart or a link opens on keeps its place (FEE-130). The function
+ * it returns takes the chip chosen (null for All), and answers whether the list is going to the top.
+ */
+function useChosenChipAtTop(list: RefObject<LegendListRef | null>, shownChip: string | null) {
+  const [chosen, setChosen] = useState<{ chip: string | null } | null>(null);
+  /** How many times a chosen chip's rows have come in: each time, the list goes to the top. */
+  const [arrivals, setArrivals] = useState(0);
+  // Derived during render, as React recommends for adjusting state to new props.
+  if (chosen && shownChip === chosen.chip) {
+    setChosen(null);
+    setArrivals((count) => count + 1);
+  }
+  useLayoutEffect(() => {
+    if (arrivals > 0) list.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [list, arrivals]);
+  // The chip already shown keeps its place.
+  return (chip: string | null) => {
+    if (chip === shownChip) return false;
+    setChosen({ chip });
+    return true;
+  };
+}
+
 /** A row's usual height, for the list's first layout before rows measure themselves. */
 const ESTIMATED_ROW = 112;
 
@@ -173,6 +198,18 @@ export function FeedsScreen({
   // Far down, the floating button takes you back to the top (FEED-178); a list opened far down starts there.
   const farLine = FAR_DOWN_SCREENS * useWindowDimensions().height;
   const [farDown, trackFarDown] = useScrollLine((startAtOffset ?? 0) > farLine, (offset) => offset > farLine);
+  const chooseAtTop = useChosenChipAtTop(list, shown.chip);
+  /**
+   * Chooses a chip, which starts at its top: the list counts as there from now, so it doesn't anchor on the old
+   * chip's rows (D46) and the floating button is + again.
+   */
+  const choose = (feedId: string | null) => {
+    if (chooseAtTop(feedId)) {
+      trackTop(0);
+      trackFarDown(0);
+    }
+    select(feedId);
+  };
   const newArticles = useNewArticles(order[shown.index] ?? '', shown.articles, atTop);
   const shownIds = shown.articles.map((article) => article.id);
   const arrival = useArrival(list, shownIds, newArticles.arrived);
@@ -195,9 +232,9 @@ export function FeedsScreen({
   // A Feed added, or one already followed: the sheet closes on its chip (FEE-45, T22).
   const showFeed = (feedId: string) => {
     setAdding(false);
-    select(feedId);
+    choose(feedId);
   };
-  const { ask: confirmRemove, dialog: removeDialog } = useConfirmRemove(() => select(null));
+  const { ask: confirmRemove, dialog: removeDialog } = useConfirmRemove(() => choose(null));
   const addSheet = <AddFeedSheet open={adding} onClose={() => setAdding(false)} onFeed={showFeed} />;
 
   const header = (
@@ -208,7 +245,7 @@ export function FeedsScreen({
         trailing={<AccountButton />}
       />
       {chips.length > 0 ? (
-        <ChipRow chips={chips} selected={selection} onSelect={select} onRemove={confirmRemove} />
+        <ChipRow chips={chips} selected={selection} onSelect={choose} onRemove={confirmRemove} />
       ) : null}
       {selectedChip && selection === selectedChip.id ? (
         // A Feed's page: whether it's not updating (FEE-127), and never a dead end when it has no Articles (Q34).
@@ -217,7 +254,7 @@ export function FeedsScreen({
           chip={selectedChip}
           empty={empty}
           onRemove={() => confirmRemove(selectedChip)}
-          onFeed={select}
+          onFeed={choose}
         />
       ) : null}
     </View>

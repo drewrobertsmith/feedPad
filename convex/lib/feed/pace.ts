@@ -33,3 +33,19 @@ export function backoff(failures: number): number {
   const steps = Math.min(Math.max(failures, 1) - 1, 20);
   return Math.min(BACKOFF_MAX, BACKOFF_FIRST * 2 ** steps);
 }
+
+/** A site that asks feedPad to wait is next tried no later than this (FEED-171). */
+export const LONGEST_WAIT = DAY;
+
+/**
+ * How long until a rate-limited Feed's next try, after `failures` in a row (FEED-171): what its Retry-After asked,
+ * up to a day, but never sooner than the backoff, so a site asking for a second can't make a tight loop (Q7).
+ */
+export function afterLimit(failures: number, retryAfterMs = 0): number {
+  return Math.max(backoff(failures), Math.min(LONGEST_WAIT, retryAfterMs));
+}
+
+/** A working Feed's next check given its feed's max-age (FEED-171): never sooner than its pace, never past 12 hours. */
+export function withMaxAge(paced: number, maxAgeMs = 0): number {
+  return Math.max(paced, Math.min(MAX_INTERVAL, maxAgeMs));
+}

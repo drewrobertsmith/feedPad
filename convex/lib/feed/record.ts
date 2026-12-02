@@ -2,7 +2,7 @@ import { internal } from '../../_generated/api';
 import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../../_generated/server';
 import type { Validators } from './http';
-import { backoff, nextCheckIn, PACE_WINDOW } from './pace';
+import { afterLimit, backoff, LONGEST_WAIT, nextCheckIn, PACE_WINDOW, withMaxAge } from './pace';
 import { bringFetchForward } from './timer';
 import type { FetchFailure, StoredArticle } from './validators';
 
@@ -187,10 +187,10 @@ async function setHealth(ctx: MutationCtx, feed: Doc<'feeds'>, health: { failing
 }
 
 /**
- * Marks a Feed working and sets its next check from its pace (T19). Callers check first that no
- * newer fetch has finished (`recordFetch`, `recordNotModified`), so an older result never wins.
+ * Marks a Feed working and sets its next check from its pace (T19), pushed out by its feed's max-age (FEED-171).
+ * Callers check first that no newer fetch has finished (`recordFetch`, `recordNotModified`), so an older result never wins.
  */
-export async function markWorking(ctx: MutationCtx, feedId: Id<'feeds'>, now: number, validators?: Validators) {
+export async function markWorking(ctx: MutationCtx, feedId: Id<'feeds'>, now: number, { validators, maxAgeMs }: { validators?: Validators; maxAgeMs?: number } = {}) {
   const feed = await ctx.db.get(feedId);
   if (!feed) return;
   const recent = await ctx.db
@@ -201,10 +201,11 @@ export async function markWorking(ctx: MutationCtx, feedId: Id<'feeds'>, now: nu
   await writeSchedule(ctx, feed, schedule, {
     failures: 0,
     lastFetchedAt: now,
-    nextFetchAt: now + nextCheckIn(recent.map((a) => a.publishedAt), now),
+    nextFetchAt: now + withMaxAge(nextCheckIn(recent.map((a) => a.publishedAt), now), maxAgeMs),
     // A 304 brings no new validators: the ones the Feed gave last time still stand.
     etag: validators ? validators.etag : schedule?.etag,
     lastModified: validators ? validators.lastModified : schedule?.lastModified,
+    limitedSince: undefined,
   });
   await setHealth(ctx, feed, { failing: false });
 }
@@ -223,6 +224,31 @@ export async function markFailing(ctx: MutationCtx, feedId: Id<'feeds'>, now: nu
     nextFetchAt: now + backoff(failures),
     etag: schedule?.etag,
     lastModified: schedule?.lastModified,
+    limitedSince: undefined,
   });
   await setHealth(ctx, feed, { failing: true, now, reason });
+}
+
+/**
+ * Records a site asking feedPad to wait (FEED-171): its next try is when it asked, within `afterLimit`'s bounds. It
+ * isn't a failure, so the Feed's health is left as it was, until every answer has been "slow down" for longer than a
+ * day: then it's failing since the first, so a site can't hide behind 429 forever.
+ */
+export async function markLimited(ctx: MutationCtx, feedId: Id<'feeds'>, now: number, retryAfterMs?: number) {
+  const feed = await ctx.db.get(feedId);
+  if (!feed) return;
+  const schedule = await scheduleOf(ctx, feedId);
+  // A newer fetch already finished: an older answer never overwrites it.
+  if ((schedule?.lastFetchedAt ?? 0) > now) return;
+  const failures = (schedule?.failures ?? 0) + 1;
+  const limitedSince = schedule?.limitedSince ?? now;
+  await writeSchedule(ctx, feed, schedule, {
+    failures,
+    lastFetchedAt: now,
+    nextFetchAt: now + afterLimit(failures, retryAfterMs),
+    etag: schedule?.etag,
+    lastModified: schedule?.lastModified,
+    limitedSince,
+  });
+  if (now - limitedSince > LONGEST_WAIT) await setHealth(ctx, feed, { failing: true, now: limitedSince, reason: 'unreachable' });
 }

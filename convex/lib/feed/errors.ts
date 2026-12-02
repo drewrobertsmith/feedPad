@@ -5,8 +5,13 @@ export class InvalidUrl extends Schema.TaggedError<InvalidUrl>()('InvalidUrl', {
 export class Unreachable extends Schema.TaggedError<Unreachable>()('Unreachable', {}) {}
 /** The site answered, and refused feedPad (401 or 403). The app shows it as unreachable (FEE-162). */
 export class Blocked extends Schema.TaggedError<Blocked>()('Blocked', {}) {}
+/**
+ * The site said "slow down" (429 or 503) on every try (FEED-171). `retryAfterMs`: how long its Retry-After asked
+ * feedPad to wait, from when it answered; absent when it didn't say. It sets the next check, never a wait inside a fetch.
+ */
+export class RateLimited extends Schema.TaggedError<RateLimited>()('RateLimited', { retryAfterMs: Schema.optionalKey(Schema.Number) }) {}
 export class Timeout extends Schema.TaggedError<Timeout>()('Timeout', {}) {}
 export class TooLarge extends Schema.TaggedError<TooLarge>()('TooLarge', {}) {}
 export class NotAFeed extends Schema.TaggedError<NotAFeed>()('NotAFeed', {}) {}
 
-export type FetchError = InvalidUrl | Unreachable | Blocked | Timeout | TooLarge;
+export type FetchError = InvalidUrl | Unreachable | RateLimited | Blocked | Timeout | TooLarge;

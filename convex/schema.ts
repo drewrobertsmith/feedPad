@@ -54,6 +54,8 @@ export default defineSchema({
     /** What the Feed said about its version last time, sent back on the next check (T19). */
     etag: v.optional(v.string()),
     lastModified: v.optional(v.string()),
+    /** Since when every answer has been "slow down" (429 or 503); cleared by any other answer (FEED-171). */
+    limitedSince: v.optional(v.number()),
   })
     .index('by_feed', ['feedId'])
     .index('by_next_fetch', ['nextFetchAt'])

@@ -1,6 +1,7 @@
-import { Context, Effect, Layer, Schedule, Schema } from 'effect';
+import { Clock, Context, Duration, Effect, Layer, Result, Schedule, Schema } from 'effect';
+import { Headers } from 'effect/http';
 
-import { Blocked, InvalidUrl, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
+import { Blocked, InvalidUrl, RateLimited, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
 
 /** The fetch policy (T18). */
 export const MAX_REDIRECTS = 3;
@@ -14,8 +15,25 @@ export const MAX_VALIDATOR = 256;
 /** What a Feed said about its version last time, sent back so it can answer "not modified" (T19). */
 export type Validators = { etag?: string; lastModified?: string };
 
+/** How long the feed said it stays fresh, from its `Cache-Control: max-age` (FEED-171). */
+type Fresh = { maxAgeMs?: number };
+
 /** `url` is the address finally read, after redirects; relative links on it resolve against it. */
-export type FetchResult = ({ _tag: 'Fetched'; body: string; url: string } & Validators) | { _tag: 'NotModified' };
+export type FetchResult = ({ _tag: 'Fetched'; body: string; url: string } & Validators & Fresh) | ({ _tag: 'NotModified' } & Fresh);
+
+/**
+ * A `Cache-Control` header's max-age in milliseconds, or undefined without a valid one (FEED-171). Only `max-age`
+ * counts: `no-cache` and `no-store` would ask for checks sooner, and feedPad's pace already decides that.
+ */
+export function maxAgeOf(cacheControl: string | null): number | undefined {
+  for (const directive of (cacheControl ?? '').split(',')) {
+    const [name, value = ''] = directive.split('=', 2);
+    if (name.trim().toLowerCase() !== 'max-age') continue;
+    const seconds = value.trim().replace(/^"(.*)"$/, '$1');
+    return /^\d{1,10}$/.test(seconds) ? Number(seconds) * 1000 : undefined;
+  }
+  return undefined;
+}
 
 /** A validator worth keeping: short, printable, no control characters. */
 function cleanValidator(value: string | null | undefined): string | undefined {
@@ -116,11 +134,30 @@ type Fetch = typeof globalThis.fetch;
 /**
  * A failure that's likely gone a moment later: the connection failed, or the server said it's
  * briefly busy. Retried, then reported as `Unreachable`; it never leaves this module (FEE-111).
+ * `limited`: the server said "slow down" (429 or 503), reported as `RateLimited` with its Retry-After (FEED-171).
  */
-class Blip extends Schema.TaggedError<Blip>()('Blip', {}) {}
+class Blip extends Schema.TaggedError<Blip>()('Blip', {
+  limited: Schema.optionalKey(Schema.Boolean),
+  retryAfterMs: Schema.optionalKey(Schema.Number),
+}) {}
 
 /** Answers that mean "try again shortly". Any other error status is lasting. */
 const BUSY = new Set([429, 502, 503, 504]);
+/** Busy answers that mean "slow down": the site is limiting feedPad, not broken (FEED-171). */
+const LIMITED = new Set([429, 503]);
+
+/** What a blip that outlasted the retries is: rate-limited when the last try was told to slow down (FEED-171). */
+function outlasted(blip: Blip): Unreachable | RateLimited {
+  if (!blip.limited) return new Unreachable();
+  return blip.retryAfterMs === undefined ? new RateLimited() : new RateLimited({ retryAfterMs: blip.retryAfterMs });
+}
+
+/** How long a Retry-After header asks to wait from `now`, or undefined without a valid one (FEED-171). */
+function retryAfterMsOf(header: string | null, now: number): number | undefined {
+  if (header === null) return undefined;
+  const parsed = Headers.parseRetryAfter(header);
+  return Result.isSuccess(parsed) ? Duration.toMillis(Headers.retryAfterDelay(parsed.success, now)) : undefined;
+}
 
 /**
  * The retry policy for blips (FEE-111): up to two more tries, about 500 ms then 1 s apart,
@@ -175,7 +212,9 @@ export class FeedHttp extends Context.Service<
         }
         if (BUSY.has(response.status)) {
           yield* Effect.promise(async () => response.body?.cancel());
-          return yield* new Blip();
+          if (!LIMITED.has(response.status)) return yield* new Blip();
+          const retryAfterMs = retryAfterMsOf(response.headers.get('retry-after'), yield* Clock.currentTimeMillis);
+          return yield* new Blip(retryAfterMs === undefined ? { limited: true } : { limited: true, retryAfterMs });
         }
         if (response.status === 401 || response.status === 403) return yield* new Blocked();
         return { response, url };
@@ -192,7 +231,8 @@ export class FeedHttp extends Context.Service<
       if (response.status === 304) {
         // Only meaningful as an answer to our validators.
         if (!etag && !lastModified) return yield* new Unreachable();
-        return { _tag: 'NotModified' } as const;
+        const maxAgeMs = maxAgeOf(response.headers.get('cache-control'));
+        return maxAgeMs === undefined ? ({ _tag: 'NotModified' } as const) : ({ _tag: 'NotModified', maxAgeMs } as const);
       }
       if (!response.ok) return yield* new Unreachable();
       const body = yield* Effect.tryPromise({ try: () => readCapped(response), catch: () => new Blip() });
@@ -202,6 +242,8 @@ export class FeedHttp extends Context.Service<
       const newLastModified = cleanValidator(response.headers.get('last-modified'));
       if (newEtag) result.etag = newEtag;
       if (newLastModified) result.lastModified = newLastModified;
+      const maxAgeMs = maxAgeOf(response.headers.get('cache-control'));
+      if (maxAgeMs !== undefined) result.maxAgeMs = maxAgeMs;
       return result;
     });
 
@@ -225,11 +267,14 @@ export class FeedHttp extends Context.Service<
       return bytes;
     });
 
-    /** The policy every request keeps: blips retried, then unreachable, all within the time limit (T18, FEE-111). */
+    /**
+     * The policy every request keeps: blips retried, then unreachable, all within the time limit (T18, FEE-111).
+     * Retry-After never stretches those retries; when the last try was told to slow down, it's `RateLimited` (FEED-171).
+     */
     const policed = <A>(request: Effect.Effect<A, FetchError | Blip>): Effect.Effect<A, FetchError> =>
       request.pipe(
         Effect.retry({ schedule: RETRY, while: (error) => error._tag === 'Blip' }),
-        Effect.catchTag('Blip', () => Effect.fail(new Unreachable())),
+        Effect.catchTag('Blip', (blip) => Effect.fail(outlasted(blip))),
         Effect.timeoutOrElse({
           duration: options.timeoutMs ?? TIMEOUT_MS,
           orElse: () => Effect.fail(new Timeout()),

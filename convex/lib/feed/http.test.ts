@@ -10,7 +10,7 @@ async function get(url: string, fake: Fake, timeoutMs = 1000, validators?: Valid
   const fetch = vi.fn(fake);
   const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs });
   const exit = await Effect.runPromiseExit(http.get(url, validators));
-  return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
+  return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|RateLimited|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
 }
 
 const ok = (body = '<rss/>', headers: Record<string, string> = {}) => async () => new Response(body, { status: 200, headers });
@@ -197,9 +197,15 @@ describe('a network blip is retried inside the fetch limit (FEE-111, T18)', () =
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
-  test.each(TRANSIENT)('%s every time is tried three times, then unreachable', async (_, always) => {
+  test.each([
+    ['a failed connection', 'Unreachable', reject],
+    ['429', 'RateLimited', status(429)],
+    ['502', 'Unreachable', status(502)],
+    ['503', 'RateLimited', status(503)],
+    ['504', 'Unreachable', status(504)],
+  ] as const)('%s every time is tried three times, then %s', async (_, expected, always) => {
     const { tag, fetch } = await settled('https://example.com/feed', always);
-    expect(tag).toBe('Unreachable');
+    expect(tag).toBe(expected);
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 
@@ -328,7 +334,7 @@ describe('an image is read whole as bytes, never past the cap (FEE-167)', () => 
     const fetch = vi.fn(fake);
     const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs: 1000 });
     const exit = await Effect.runPromiseExit(http.image(url));
-    return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
+    return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|RateLimited|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
   }
 
   test('a picture comes back as its bytes, asking for an image', async () => {
@@ -360,5 +366,85 @@ describe('an image is read whole as bytes, never past the cap (FEE-167)', () => 
     const { fetch, tag } = await image('https://169.254.169.254/latest', async () => new Response(new Uint8Array([1])));
     expect(tag).toBe('InvalidUrl');
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('a site that asks feedPad to wait says how long (FEED-171)', () => {
+  const NOW = Date.UTC(2026, 11, 2, 12);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The error `get` fails with, run until it settles. */
+  async function failure(fake: Fake) {
+    const http = FeedHttp.make(vi.fn(fake) as unknown as typeof globalThis.fetch, { timeoutMs: 10_000 });
+    const pending = Effect.runPromise(Effect.flip(http.get('https://example.com/feed')));
+    await vi.advanceTimersByTimeAsync(11_000);
+    return pending;
+  }
+  const limited = (status: number, headers: Record<string, string> = {}) => async () => new Response('slow down', { status, headers });
+
+  test('Retry-After in seconds', async () => {
+    expect(await failure(limited(429, { 'retry-after': '7200' }))).toMatchObject({ _tag: 'RateLimited', retryAfterMs: 2 * 3_600_000 });
+  });
+
+  test('Retry-After as an HTTP date, from when the last try was answered', async () => {
+    const error = await failure(limited(503, { 'retry-after': new Date(NOW + 3 * 3_600_000).toUTCString() }));
+    expect(error._tag).toBe('RateLimited');
+    // The retries inside the fetch took a moment of the wait.
+    const waited = (error as { retryAfterMs?: number }).retryAfterMs!;
+    expect(waited).toBeLessThanOrEqual(3 * 3_600_000);
+    expect(waited).toBeGreaterThan(3 * 3_600_000 - 5_000);
+  });
+
+  test('a date already past asks for no wait', async () => {
+    expect(await failure(limited(503, { 'retry-after': new Date(NOW - 3_600_000).toUTCString() }))).toMatchObject({ _tag: 'RateLimited', retryAfterMs: 0 });
+  });
+
+  test.each([['none', {}], ['one that is neither', { 'retry-after': 'soon' }], ['a negative one', { 'retry-after': '-5' }]])(
+    'with %s, no wait is asked for',
+    async (_, headers) => {
+      const error = await failure(limited(429, headers));
+      expect(error._tag).toBe('RateLimited');
+      expect(error).not.toHaveProperty('retryAfterMs', expect.anything());
+    },
+  );
+
+  test('only the last try answered rate-limited counts: a 502 after a 429 is unreachable', async () => {
+    let n = 0;
+    expect(await failure(async () => new Response('', { status: n++ < 2 ? 429 : 502, headers: { 'retry-after': '60' } }))).toMatchObject({ _tag: 'Unreachable' });
+  });
+});
+
+describe("a feed's max-age is read (FEED-171)", () => {
+  const fetched = async (headers: Record<string, string>, validators?: Validators, status = 200) => {
+    const { exit } = await get('https://example.com/feed', async () => new Response(status === 304 ? null : '<rss/>', { status, headers }), 1000, validators);
+    if (!Exit.isSuccess(exit)) throw new Error('expected an answer');
+    return exit.value;
+  };
+
+  test.each([
+    ['max-age=3600', 3_600_000],
+    ['public, max-age=600', 600_000],
+    ['Max-Age = 60, must-revalidate', 60_000],
+    ['max-age="120"', 120_000],
+  ])('%s', async (cacheControl, maxAgeMs) => {
+    expect(await fetched({ 'cache-control': cacheControl })).toMatchObject({ _tag: 'Fetched', maxAgeMs });
+  });
+
+  test.each([['no-cache'], ['no-store'], ['s-maxage=3600'], ['max-age=soon'], ['max-age=-1']])('%s changes nothing', async (cacheControl) => {
+    expect(await fetched({ 'cache-control': cacheControl })).not.toHaveProperty('maxAgeMs');
+  });
+
+  test('none changes nothing', async () => {
+    expect(await fetched({})).not.toHaveProperty('maxAgeMs');
+  });
+
+  test('a "not modified" answer carries it too', async () => {
+    expect(await fetched({ 'cache-control': 'max-age=3600' }, { etag: '"v1"' }, 304)).toEqual({ _tag: 'NotModified', maxAgeMs: 3_600_000 });
   });
 });

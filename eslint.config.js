@@ -20,6 +20,14 @@ const NO_BARE_SYMBOL = {
   importNames: ['SymbolView'],
   message: 'Use AppSymbol from @/components/app-symbol: a bare SymbolView clips at a large Android font size (D31).',
 };
+/** App code takes the router from useRouter(): the module-level one throws before the first render (T72, FEED-192). */
+const NO_GLOBAL_ROUTER = {
+  name: 'expo-router',
+  importNames: ['router'],
+  message: 'Use const router = useRouter() (T72): the module-level router throws if called before the first render.',
+};
+/** Tests may import the module-level router to drive navigation themselves (T72). */
+const SRC_TESTS = ['src/**/__tests__/**', 'src/**/*.test.{ts,tsx}'];
 
 module.exports = defineConfig([
   expoConfig,
@@ -60,11 +68,20 @@ module.exports = defineConfig([
   },
   {
     files: ['src/**/*.{ts,tsx}'],
-    rules: { 'no-restricted-imports': ['error', { paths: [NO_EFFECT_PATH], patterns: [NO_REPOS, NO_EFFECT_PATTERN] }] },
+    rules: { 'no-restricted-imports': ['error', { paths: [NO_EFFECT_PATH, NO_GLOBAL_ROUTER], patterns: [NO_REPOS, NO_EFFECT_PATTERN] }] },
   },
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/components/app-symbol.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { paths: [NO_EFFECT_PATH, NO_BARE_SYMBOL, NO_GLOBAL_ROUTER], patterns: [NO_REPOS, NO_EFFECT_PATTERN] },
+      ],
+    },
+  },
+  {
+    files: SRC_TESTS,
     rules: {
       'no-restricted-imports': ['error', { paths: [NO_EFFECT_PATH, NO_BARE_SYMBOL], patterns: [NO_REPOS, NO_EFFECT_PATTERN] }],
     },

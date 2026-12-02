@@ -1,7 +1,9 @@
 import { Effect, Exit } from 'effect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import appConfig from '../../../app.json';
 import { FeedHttp, MAX_BYTES, MAX_HEADER, MAX_REDIRECTS, MAX_VALIDATOR, type Validators } from './http';
+import { USER_AGENT } from './userAgent';
 
 type Fake = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -102,6 +104,32 @@ test('returns the body as text, asking for feeds', async () => {
   expect(Exit.isSuccess(exit) && exit.value).toEqual({ _tag: 'Fetched', body: '<rss version="2.0"/>', url: 'https://example.com/feed' });
   const [, init] = fetch.mock.calls[0];
   expect(new Headers(init.headers).get('accept')).toContain('application/rss+xml');
+});
+
+describe('feedPad introduces itself to every site (FEED-170)', () => {
+  test("the User-Agent names feedPad, the app's version and the page about it", () => {
+    expect(USER_AGENT).toBe(`feedPad/${appConfig.expo.version} (+https://feedpad.app/bot)`);
+  });
+
+  const sent = (fetch: { mock: { calls: [string, RequestInit][] } }) => new Headers(fetch.mock.calls[0][1].headers).get('user-agent');
+
+  test('on a feed', async () => {
+    expect(sent((await get('https://example.com/feed', ok())).fetch)).toBe(USER_AGENT);
+  });
+
+  test('on every hop of a redirect', async () => {
+    const fetch = vi.fn<Fake>(async (url) => (url.endsWith('/old') ? redirect('https://example.com/new') : new Response('<rss/>')));
+    await Effect.runPromise(FeedHttp.make(fetch as unknown as typeof globalThis.fetch).get('https://example.com/old'));
+    expect(fetch.mock.calls.map(([, init]) => new Headers(init.headers).get('user-agent'))).toEqual([USER_AGENT, USER_AGENT]);
+  });
+
+  test("on an image and an image's header", async () => {
+    const fetch = vi.fn<Fake>(async () => new Response(new Uint8Array([1])));
+    const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch);
+    await Effect.runPromise(http.image('https://img.example.com/a.png'));
+    await Effect.runPromise(http.head('https://img.example.com/a.png'));
+    expect(fetch.mock.calls.map(([, init]) => new Headers(init.headers).get('user-agent'))).toEqual([USER_AGENT, USER_AGENT]);
+  });
 });
 
 test('a body that happens to read "too-large" is just a body', async () => {

@@ -29,7 +29,8 @@ const SECTION_SEPARATORS = ['|', '–', '—', '-', '·'];
 /**
  * A Feed's name (FEED-187): its site's, unless its feed names a part of that site the way pages do, "<section> |
  * <site>" ("Quick Posts | The Verge"), when the feed's own title names it whole, so two Feeds from one site differ.
- * A feed title that only adds to the site's name after it ("Margelo Blog", "Site – a tagline") says nothing more.
+ * A feed title that only adds to the site's name after it ("Margelo Blog", "Site – a tagline"), or that starts with
+ * it ("The Verge - Full RSS for subscribers | The Verge"), says nothing more.
  * With no site name, the feed's own title names it (T21).
  */
 export function feedName(siteName: string | undefined, feedTitle: string): string {
@@ -38,7 +39,10 @@ export function feedName(siteName: string | undefined, feedTitle: string): strin
   const site = siteName.toLowerCase();
   const names = SECTION_SEPARATORS.some((separator) => {
     const ending = ` ${separator} ${site}`;
-    return title.endsWith(ending) && title.slice(0, -ending.length).trim() !== '';
+    if (!title.endsWith(ending)) return false;
+    const section = title.slice(0, -ending.length).trim();
+    // A "section" that starts with the site's name is the site's own feed, described (FEED-188).
+    return section !== '' && !section.startsWith(site);
   });
   return names ? feedTitle : siteName;
 }

@@ -235,3 +235,74 @@ describe('what passes through (T17)', () => {
     expect(htmlToBlocks('<p> </p><p><br></p>', BASE).blocks).toEqual([]);
   });
 });
+
+describe('an address written as plain text becomes a link (FEED-188)', () => {
+  // A link post on The Verge's Quick Posts, as its feed sends it: the link is text after the paragraph.
+  const QUICK_POST = `<p class="wp-block-paragraph">Anthropic mathematician Levent Alpöge claims he <a href="https://www.theverge.com/ai-artificial-intelligence/1010051/anthropic-riemann-hypothesis-millennium-prize-problem">solved one of mathematics’ hardest puzzles</a>.</p>
+[Link: Institute unsure AI-assisted mathematician can claim $1m prize | https://www.bbc.co.uk/news/articles/c6wy0pe2g1jdo | BBC News]`;
+
+  test("a Quick Post's link line links its address", () => {
+    const { blocks } = htmlToBlocks(QUICK_POST, BASE);
+    expect(blocks[1]).toEqual({
+      type: 'paragraph',
+      spans: [
+        { text: '[Link: Institute unsure AI-assisted mathematician can claim $1m prize | ' },
+        { text: 'https://www.bbc.co.uk/news/articles/c6wy0pe2g1jdo', href: 'https://www.bbc.co.uk/news/articles/c6wy0pe2g1jdo' },
+        { text: ' | BBC News]' },
+      ],
+    });
+  });
+
+  test('punctuation after an address ends it, and a bold address stays bold', () => {
+    const { blocks } = htmlToBlocks('<p>See <strong>https://example.com/a.</strong> or (https://example.com/b), then stop.</p>', BASE);
+    expect(blocks).toEqual([
+      {
+        type: 'paragraph',
+        spans: [
+          { text: 'See ' },
+          { text: 'https://example.com/a', bold: true, href: 'https://example.com/a' },
+          { text: '.', bold: true },
+          { text: ' or (' },
+          { text: 'https://example.com/b', href: 'https://example.com/b' },
+          { text: '), then stop.' },
+        ],
+      },
+    ]);
+  });
+
+  test("an address inside a link keeps that link's address", () => {
+    const { blocks } = htmlToBlocks('<p><a href="https://example.com/real">https://example.com/shown</a></p>', BASE);
+    expect(blocks).toEqual([{ type: 'paragraph', spans: [{ text: 'https://example.com/shown', href: 'https://example.com/real' }] }]);
+  });
+
+  test.each(['http://example.com/a', 'javascript:alert(1)', 'data:text/html,x', 'ftp://example.com/a'])('%s written as text stays text', (address) => {
+    const { blocks } = htmlToBlocks(`<p>Go ${address} now</p>`, BASE);
+    expect(blocks).toEqual([{ type: 'paragraph', spans: [{ text: `Go ${address} now` }] }]);
+  });
+
+  test(`an address past ${MAX_URL} characters stays text`, () => {
+    const long = `https://example.com/${'a'.repeat(MAX_URL)}`;
+    const { blocks } = htmlToBlocks(`<p>${long}</p>`, BASE);
+    expect(blocks).toEqual([{ type: 'paragraph', spans: [{ text: long }] }]);
+  });
+});
+
+test(`a page at the ${MAX_BYTES} byte fetch cap, all addresses, costs a few parses, not a second (FEED-188)`, () => {
+  const unit = 'https://a.example/x ';
+  const html = `<p>${unit.repeat(Math.floor(MAX_BYTES / unit.length) - 1)}</p>`;
+  parseDocument(html, { decodeEntities: true });
+  htmlToBlocks(unit.repeat(1000), BASE);
+  const parse = cpuMs(() => parseDocument(html, { decodeEntities: true }));
+  let blocks: Block[] = [];
+  const clean = cpuMs(() => ({ blocks } = htmlToBlocks(html, BASE)));
+  expect(clean).toBeLessThan(parse * 5);
+  // However many addresses, what's stored stays within the cap.
+  expect(JSON.stringify(blocks).length).toBeLessThanOrEqual(MAX_SIZE);
+});
+
+test(`a paragraph of addresses links at most ${MAX_SPANS} of them (FEED-188)`, () => {
+  const { blocks } = htmlToBlocks(`<p>${'https://a.example/x '.repeat(MAX_SPANS * 2)}</p>`, BASE);
+  if (blocks[0].type !== 'paragraph') throw new Error('expected a paragraph');
+  expect(blocks[0].spans.length).toBeLessThanOrEqual(MAX_SPANS);
+  expect(blocks[0].spans[0]).toEqual({ text: 'https://a.example/x', href: 'https://a.example/x' });
+});

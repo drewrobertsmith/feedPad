@@ -753,7 +753,12 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
   /** Watches where the list is scrolled to by the app (not a finger): `ys` lists each offset in order. */
   const watchScrolls = () => {
     const spy = jest.spyOn(ScrollView.prototype, 'scrollTo');
-    const calls = () => spy.mock.calls.map(([to]) => to as { y: number; animated: boolean });
+    // Only the list on screen, the one scrolled last: an earlier world's list can still be finishing a scroll it was
+    // asked for, since Jest never reports a scroll back to it.
+    const calls = () => {
+      const current = spy.mock.contexts.at(-1);
+      return spy.mock.calls.filter((_, i) => spy.mock.contexts[i] === current).map(([to]) => to as { y: number; animated: boolean });
+    };
     return { ys: () => calls().map((to) => to.y), calls, restore: () => spy.mockRestore() };
   };
   /** Lets the way back to the top play out. */
@@ -1119,6 +1124,44 @@ describe('your place comes back after Android closes the app (FEE-130, Q4)', () 
     expect(world!.place.writes).toBe(0);
     await act(async () => emitAppState('background'));
     expect(JSON.parse(world!.place.read()!)).toEqual({ feed: 'f1', listOffset: 400, articleOffset: 0 });
+  });
+});
+
+// FEED-190: the list kept its place across a chip switch, so All opened scrolled to wherever the old chip's top row
+// sits in All, often weeks down. A newly chosen chip's rows start at their top.
+describe('choosing another chip starts its rows at the top (FEED-190)', () => {
+  const list = () => screen.getByTestId('all-list');
+  const scrollTo = (y: number) =>
+    act(async () =>
+      fireEvent.scroll(list(), {
+        nativeEvent: { contentOffset: { x: 0, y }, contentSize: { width: 412, height: 2000 }, layoutMeasurement: { width: 412, height: 915 } },
+      }),
+    );
+
+  test.each([
+    ['with the shared axis', false],
+    ['with Remove animations on (Q17)', true],
+  ])('a Feed scrolled down, then All: All is at its top, %s', async (_, reduceMotion) => {
+    await open({ colorScheme: 'dark', feeds: 'some', reduceMotion, place: { feed: 'f1', listOffset: 0, articleOffset: 0 } });
+    await screen.findByRole('tab', { name: 'The Verge', selected: true });
+    await scrollTo(300);
+    const spy = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await userEvent.press(screen.getByRole('tab', { name: 'All' }));
+    await act(async () => jest.advanceTimersByTime(1000));
+    expect(screen.getByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
+    expect(spy.mock.calls.map(([to]) => (to as { y: number }).y).at(-1)).toBe(0);
+    spy.mockRestore();
+  });
+
+  test('the same chip, with new rows, keeps your place (D46)', async () => {
+    await open({ colorScheme: 'dark', feeds: 'some', place: { feed: 'f1', listOffset: 0, articleOffset: 0 } });
+    await screen.findByRole('tab', { name: 'The Verge', selected: true });
+    await scrollTo(300);
+    const spy = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    await userEvent.press(screen.getByRole('tab', { name: 'The Verge' }));
+    await act(async () => jest.advanceTimersByTime(1000));
+    expect(spy.mock.calls.map(([to]) => (to as { y: number }).y)).not.toContain(0);
+    spy.mockRestore();
   });
 });
 

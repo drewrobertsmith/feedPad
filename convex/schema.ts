@@ -84,6 +84,11 @@ export default defineSchema({
     authors: v.optional(v.array(v.string())),
     /** When the User first opened it (P7). */
     readAt: v.optional(v.number()),
+    /**
+     * Its feed gave no date that could be read when the Feed was added (FEED-173): it's timed just past retention, in
+     * feed order, so it stays out of All, and those times don't count towards the usual gap.
+     */
+    undated: v.optional(v.literal(true)),
   })
     .index('by_user_published', ['userId', 'publishedAt'])
     .index('by_feed_guid', ['feedId', 'guid'])

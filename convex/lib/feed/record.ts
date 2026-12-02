@@ -6,6 +6,8 @@ import { backoff, nextCheckIn, PACE_WINDOW } from './pace';
 import { bringFetchForward } from './timer';
 import type { FetchFailure, StoredArticle } from './validators';
 
+const MINUTE = 60_000;
+
 /** Articles that aren't Saved are kept this long after publication (P14)... */
 export const RETENTION = 30 * 24 * 60 * 60_000;
 /** ...except each Feed's newest few, whatever their age, so a rare writer's page is never empty (FEE-93). */
@@ -34,8 +36,23 @@ export async function updateUsualGap(ctx: MutationCtx, feed: Doc<'feeds'>) {
     .withIndex('by_feed_published', (q) => q.eq('feedId', feed._id))
     .order('desc')
     .take(GAP_SAMPLE);
-  const usualGap = usualGapOf(newest.map((article) => article.publishedAt));
+  const usualGap = usualGapOf(newest.filter((article) => !article.undated).map((article) => article.publishedAt));
   if (usualGap !== feed.usualGap) await ctx.db.patch(feed._id, { usualGap });
+}
+
+/**
+ * When each Article counts from (FEED-173). One the feed didn't date takes the time feedPad first saw it, except
+ * when its Feed is being added: then it's timed just past retention, in feed order, so a back catalogue never shows
+ * in All as new, and marked undated.
+ */
+function dated(articles: StoredArticle[], now: number, added: boolean) {
+  let undated = 0;
+  return articles.map(({ publishedAt, ...fields }) => {
+    if (publishedAt !== undefined) return { ...fields, publishedAt };
+    if (!added) return { ...fields, publishedAt: now };
+    undated += 1;
+    return { ...fields, publishedAt: now - RETENTION - undated * MINUTE, undated: true as const };
+  });
 }
 
 /**
@@ -43,15 +60,17 @@ export async function updateUsualGap(ctx: MutationCtx, feed: Doc<'feeds'>) {
  * among this fetch's `KEEP_NEWEST` newest, so a Feed that rarely posts still shows its last posts (FEE-93).
  * Expects each guid once in `articles` (`articlesToStore` guarantees it): the check is against
  * what's already stored, not within the batch. When any new one is summary only, its Feed's
- * pages are read next (T8).
+ * pages are read next (T8). `added`: this is the fetch that adds the Feed, which dates undated Articles apart.
  */
 export async function storeNewArticles(
   ctx: MutationCtx,
   userId: Id<'users'>,
   feedId: Id<'feeds'>,
-  articles: StoredArticle[],
+  fetched: StoredArticle[],
   now: number,
+  { added }: { added: boolean },
 ) {
+  const articles = dated(fetched, now, added);
   // One run reads a Feed's pages at a time: one already going picks up what's stored now (T24).
   // Checked before storing, on purpose: the Articles about to be stored would otherwise count themselves.
   const reading = await Promise.all(

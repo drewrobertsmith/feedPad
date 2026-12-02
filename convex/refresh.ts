@@ -155,7 +155,7 @@ export const recordFetch = internalMutation({
     // Gone, or a newer fetch already finished: an older result never overwrites it.
     if (!feed || ((await scheduleOf(ctx, feedId))?.lastFetchedAt ?? 0) > now) return null;
     if (siteUrl && siteUrl !== feed.siteUrl) await ctx.db.patch(feedId, { siteUrl });
-    await storeNewArticles(ctx, feed.userId, feedId, articles, now);
+    await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
     await markWorking(ctx, feedId, now, { etag, lastModified });
     // A name that would cut at a tagline may have come whole from a page title before FEE-89: check it, once.
     const site = siteUrl ?? feed.siteUrl;

@@ -737,21 +737,6 @@ describe('cleaning up old Articles (P14)', () => {
     expect((await s.a.query(api.articles.all, { feedId: feed._id })).map((r) => r.title)).not.toContain('stale');
   });
 
-  // D41, FEED-100: Saved is gone, so an Article Saved before it went is cleaned up like any other.
-  test('an old Article Saved before Saved went is deleted like any other', async () => {
-    const s = await setup();
-    const feed = await follow(
-      s,
-      [1, 2, 3, 4, 5].map((hours) => ({ guid: `n${hours}`, ago: hours * HOUR })),
-    );
-    await s.t.run(async (ctx) => {
-      await ctx.db.insert('articles', { userId: s.userA, feedId: feed._id, guid: 'kept', title: 'kept', publishedAt: START - 40 * DAY, savedAt: START - 40 * DAY });
-    });
-    await s.t.mutation(internal.refresh.cleanup, {});
-    await runScheduledNow(s.t);
-    expect((await s.a.query(api.articles.all, { feedId: feed._id })).map((r) => r.title)).not.toContain('kept');
-  });
-
   test('a large backlog is deleted over several runs, in batches', async () => {
     const s = await setup();
     const feed = await follow(s, [{ guid: 'g0', ago: HOUR }]);

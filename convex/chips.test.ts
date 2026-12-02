@@ -133,15 +133,6 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
     expect(await titles(s)).toEqual(['Rare', 'Busy']);
   });
 
-  test('a Feed with a leftover Pin value doesn’t sort first (D40, FEE-153)', async () => {
-    const s = await setup(['Rare', 'Busy'].map((title) => ({ title, ago: HOUR })));
-    await fetched(s, 0, 40 * DAY, 4);
-    await fetched(s, 1, HOUR, 4);
-    await s.t.run((ctx) => ctx.db.patch(s.feedIds[1], { pinOrder: 1 }));
-    await readAll(s);
-    expect(await titles(s)).toEqual(['Rare', 'Busy']);
-  });
-
   test("the backfill gives every existing Feed its usual gap, every User's, across batches", async () => {
     vi.useFakeTimers();
     const s = await setup([]);
@@ -300,7 +291,6 @@ describe("each User's own Feeds (Q10)", () => {
 
   test('a malformed Feed id is nothing, and so is `pinned`, now that Pinned is gone (FEE-98)', async () => {
     const s = await setup([{ title: 'A', ago: HOUR }]);
-    await s.t.run((ctx) => ctx.db.patch(s.feedIds[0], { pinOrder: 1 }));
     expect(await s.a.query(api.articles.all, { feedId: 'x'.repeat(5000) })).toEqual([]);
     expect(await s.a.query(api.articles.all, { feedId: 'pinned' })).toEqual([]);
   });

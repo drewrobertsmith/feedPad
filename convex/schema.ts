@@ -27,8 +27,6 @@ export default defineSchema({
      * a fetch stores new posts; none with fewer than two posts, which sorts as rarest.
      */
     usualGap: v.optional(v.number()),
-    /** Set when Pinned (P9): Pinned chips follow All in this order, at most three. */
-    pinOrder: v.optional(v.number()),
     /**
      * Whether its last fetch worked (P15), for Manage Feeds. Written only when it changes, so a
      * routine check never touches the Feed (FEE-54). Optional only for Feeds stored before FEE-24.
@@ -40,9 +38,7 @@ export default defineSchema({
      */
     failingSince: v.optional(v.number()),
     failure: v.optional(vFetchFailure),
-  })
-    .index('by_user_url', ['userId', 'url'])
-    .index('by_user_pin', ['userId', 'pinOrder']),
+  }).index('by_user_url', ['userId', 'url']),
   /**
    * When each Feed is next fetched, and what its last fetch learned (T19, FEE-54). Kept apart from
    * the Feed so a check, every few minutes, re-runs nothing the screens read.
@@ -69,31 +65,6 @@ export default defineSchema({
   fetchTimer: defineTable({
     scheduledId: v.id('_scheduled_functions'),
   }),
-  /**
-   * The catalog of known Feeds (FEE-80, T35): public Feeds feedPad has found before, shared by
-   * every User's search by name. Only a Feed a site's homepage declares, or one proven at a common
-   * address on a guessed site, ever enters it: never a URL someone typed, and never a User id, so
-   * nobody's list shows and deleting an Account leaves nothing of it here (Q28).
-   */
-  feedCatalog: defineTable({
-    url: v.string(),
-    /** What the site calls itself (T21), else the feed's own title. */
-    name: v.string(),
-    host: v.string(),
-    siteUrl: v.string(),
-    iconUrl: v.optional(v.string()),
-    /** The name's words and the site's own label ("the verge theverge"), for the search index. */
-    searchText: v.string(),
-    /** Declared by the site's homepage, or proven at a common address. */
-    source: v.union(v.literal('declared'), v.literal('common-path')),
-    /** How many times it's been found; known Feeds rank above newly found ones. */
-    finds: v.number(),
-    /** When it was last found or fetched; entries unseen for a year are dropped. */
-    seenAt: v.number(),
-  })
-    .index('by_url', ['url'])
-    .index('by_seen', ['seenAt'])
-    .searchIndex('search_text', { searchField: 'searchText' }),
   /** A User's Articles: what All lists. Their content lives in `articleBodies`. */
   articles: defineTable({
     userId: v.id('users'),
@@ -113,19 +84,10 @@ export default defineSchema({
     authors: v.optional(v.array(v.string())),
     /** When the User first opened it (P7). */
     readAt: v.optional(v.number()),
-    /** When the User Saved it (Q3); absent once Done (P8). Saved Articles outlive the cleanup (P14). */
-    savedAt: v.optional(v.number()),
-    /** Its Feed's name, kept when the Feed is removed while it's Saved, so Saved still names it (T23). */
-    feedTitle: v.optional(v.string()),
   })
     .index('by_user_published', ['userId', 'publishedAt'])
     .index('by_feed_guid', ['feedId', 'guid'])
-    .index('by_feed_published', ['feedId', 'publishedAt'])
-    .index('by_user_saved', ['userId', 'savedAt'])
-    // Unsaved Articles (`savedAt` undefined sorts first) by age: what the cleanup may delete (P14).
-    .index('by_saved_published', ['savedAt', 'publishedAt'])
-    // A removed Feed's unsaved Articles, which go with it, and its Saved ones, which stay (T23).
-    .index('by_feed_saved', ['feedId', 'savedAt']),
+    .index('by_feed_published', ['feedId', 'publishedAt']),
   /**
    * Reading a summary-only Article in full from its page (T8, T24): `pending`, `reading` while
    * one run has it, or `failed`. No row once its text is whole, or when its Feed carried full

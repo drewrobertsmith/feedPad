@@ -471,59 +471,6 @@ describe('finding a Feed from a website (T21)', () => {
   );
 });
 
-describe('adding a Feed leaves the catalog alone (FEE-96)', () => {
-  const home = (head: string) => new Response(`<!doctype html><html><head>${head}</head><body><p>Home of the site, with news every day.</p></body></html>`);
-  const DECLARES =
-    '<meta property="og:site_name" content="Site Example"><link rel="icon" href="/icon.png"><link rel="alternate" type="application/rss+xml" href="/rss.xml">';
-  const route = (pages: Record<string, () => Response>) =>
-    network.mockImplementation(async (url) => (pages[url] ?? (() => new Response('nope', { status: 404 })))());
-  const catalog = (t: Awaited<ReturnType<typeof setup>>['t']) =>
-    t.run((ctx) => ctx.db.query('feedCatalog').take(10));
-
-  test("a site's homepage declaring one feed is added, and the catalog stays empty", async () => {
-    const { t, a } = await setup();
-    route({ 'https://site.example.com/': () => home(DECLARES), 'https://site.example.com/rss.xml': () => new Response(verge) });
-    expect(await a.action(api.feeds.add, { url: 'site.example.com' })).toMatchObject({ ok: true });
-    expect(await catalog(t)).toEqual([]);
-  });
-
-  test('a homepage declaring several feeds offers the choice, and nothing joins the catalog', async () => {
-    vi.useFakeTimers();
-    try {
-      const { t, a } = await setup();
-      route({
-        'https://site.example.com/': () =>
-          home(`${DECLARES}<link rel="alternate" type="application/atom+xml" title="Reviews" href="/reviews.atom">`),
-        'https://site.example.com/rss.xml': () => new Response(verge),
-      });
-      expect(await a.action(api.feeds.add, { url: 'site.example.com' })).toMatchObject({ reason: 'choose' });
-      await t.finishAllScheduledFunctions(vi.runAllTimers);
-      expect(await catalog(t)).toEqual([]);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test('adding a Feed already in the catalog leaves its entry as it was', async () => {
-    const { t, a } = await setup();
-    await t.run((ctx) =>
-      ctx.db.insert('feedCatalog', {
-        url: 'https://site.example.com/rss.xml',
-        name: 'Old Name',
-        host: 'site.example.com',
-        siteUrl: 'https://site.example.com',
-        searchText: 'old name site',
-        source: 'declared',
-        finds: 1,
-        seenAt: 1,
-      }),
-    );
-    route({ 'https://site.example.com/': () => home(DECLARES), 'https://site.example.com/rss.xml': () => new Response(verge) });
-    expect(await a.action(api.feeds.add, { url: 'https://site.example.com/rss.xml' })).toMatchObject({ ok: true });
-    expect(await catalog(t)).toEqual([expect.objectContaining({ name: 'Old Name', seenAt: 1 })]);
-  });
-});
-
 describe("a site's feed in two formats is one feed, not a choice (FEE-133)", () => {
   const PAGE = 'https://reactnative.dev/blog';
   const ATOM = 'https://reactnative.dev/blog/atom.xml';

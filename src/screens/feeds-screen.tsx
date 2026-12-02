@@ -10,6 +10,8 @@ import { AppText } from '@/components/app-text';
 import { ChipSwitch, SlideRow, useChipSwitch } from '@/components/chip-switch';
 import { ArticleRow } from '@/components/article-row';
 import { ArrivalProvider, ArrivingRow, useArrival } from '@/components/arriving-row';
+import { useScrollLine } from '@/components/scroll-line';
+import { StatusBarBacking } from '@/components/status-bar-backing';
 import { TopBar } from '@/components/top-bar';
 import { useEnvironment } from '@/environment';
 import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, type FeedChip } from '@/feeds/feeds-data';
@@ -141,22 +143,6 @@ const AT_TOP = spacing.related;
 const FAR_DOWN_SCREENS = 2;
 
 /**
- * Whether the list's scroll offset is past a line (`isPast`), starting at `initial`: set only when the offset crosses
- * it, never on every scroll frame (FEE-102). `track` takes each offset the list reports.
- */
-function useScrollLine(initial: boolean, isPast: (offset: number) => boolean) {
-  const [past, setPast] = useState(initial);
-  const pastRef = useRef(past);
-  const track = (offset: number) => {
-    const now = isPast(offset);
-    if (now === pastRef.current) return;
-    pastRef.current = now;
-    setPast(now);
-  };
-  return [past, track] as const;
-}
-
-/**
  * The Feeds section: All, or one Feed's Articles, newest first (Q1, P5, P12), under the chip
  * row (P9). The chosen chip lives in the route (`?feed=`), so it can be linked to (until you choose, the one you
  * left stands in for an empty one: FEE-130, FEE-146); a link's value is untrusted, so anything but one of the User's chips means All (Q25).
@@ -270,6 +256,7 @@ export function FeedsScreen({
           </AppText>
           <AppButton label="Add a Feed" onPress={addFeed} />
         </View>
+        <StatusBarBacking raised={false} />
         {addSheet}
       </View>
     );
@@ -326,6 +313,8 @@ export function FeedsScreen({
         />
         </ArrivalProvider>
       </ChipSwitch>
+      {/* Edge-to-edge (Q18): the rows scroll behind the status bar, under this strip (FEED-193). */}
+      <StatusBarBacking raised={!atTop} />
       {floating ? (
         <FloatingButton mode={floatingButtonMode(newArticles.waiting, farDown)} sunk={adding} onAdd={addFeed} onTop={goToTop} />
       ) : null}

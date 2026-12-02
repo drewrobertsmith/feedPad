@@ -186,6 +186,8 @@ describe('All', () => {
       expect(placeholderContentFit).toBe('cover');
       expect(transition ?? null).toEqual(shows.imageSwap === 'fade' ? motion.thumbnailArrive : null);
     }
+    // At the top the strip behind the status bar is the page's own colour, so it can't be seen (FEED-193).
+    expect(screen.getByTestId('status-bar-backing')).toHaveStyle({ backgroundColor: themes[shows.theme].background });
     expect(Uniwind.currentTheme).toBe(shows.theme);
   });
 
@@ -776,15 +778,16 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     expect(FAR_DOWN_OFFSET).toBeGreaterThan(FAR);
   });
 
-  type Shows = { button: typeof ADD | typeof NEW; theme: 'dark' | 'light'; labelSize: number };
+  // `backing`: the strip behind the status bar, the page's colour at the top and a tone off it scrolled (FEED-193).
+  type Shows = { button: typeof ADD | typeof NEW; theme: 'dark' | 'light'; labelSize: number; backing: 'background' | 'surface' };
   const SHOWS: Record<NewArticlesWorldId, Shows> = {
-    'arrive-scrolled': { button: NEW, theme: 'dark', labelSize: 13 },
-    'arrive-scrolled-light': { button: NEW, theme: 'light', labelSize: 13 },
-    'arrive-scrolled-largest-font': { button: NEW, theme: 'dark', labelSize: 26 },
-    'arrive-scrolled-remove-animations': { button: NEW, theme: 'dark', labelSize: 13 },
-    'arrive-top': { button: ADD, theme: 'dark', labelSize: 13 },
-    'arrive-top-remove-animations': { button: ADD, theme: 'dark', labelSize: 13 },
-    'arrive-feed-scrolled': { button: NEW, theme: 'dark', labelSize: 13 },
+    'arrive-scrolled': { button: NEW, theme: 'dark', labelSize: 13, backing: 'surface' },
+    'arrive-scrolled-light': { button: NEW, theme: 'light', labelSize: 13, backing: 'surface' },
+    'arrive-scrolled-largest-font': { button: NEW, theme: 'dark', labelSize: 26, backing: 'surface' },
+    'arrive-scrolled-remove-animations': { button: NEW, theme: 'dark', labelSize: 13, backing: 'surface' },
+    'arrive-top': { button: ADD, theme: 'dark', labelSize: 13, backing: 'background' },
+    'arrive-top-remove-animations': { button: ADD, theme: 'dark', labelSize: 13, backing: 'background' },
+    'arrive-feed-scrolled': { button: NEW, theme: 'dark', labelSize: 13, backing: 'surface' },
   };
 
   test.each(NEW_ARTICLES_WORLDS)('$label', async ({ id, spec }) => {
@@ -795,6 +798,7 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
       for (const row of FIXTURE_ARRIVED_ROWS) expect(screen.getByText(row.title)).toBeOnTheScreen();
     }
     expect(shown()).toBe(shows.button);
+    expect(screen.getByTestId('status-bar-backing')).toHaveStyle({ backgroundColor: themes[shows.theme][shows.backing] });
     // There's no other note: the button is the one place that says New Articles (D46, FEED-178).
     expect(screen.getAllByText(/New Articles/, { includeHiddenElements: true })).toHaveLength(1);
     const face = button(shows.button)!;
@@ -818,12 +822,29 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
   };
 
   // A world opened far down is where the app opens after a restart, far down a long list (Q4).
-  test.each(FAR_DOWN_WORLDS)('$label: the button is Back to top', async ({ id, spec }) => {
+  test.each(FAR_DOWN_WORLDS)('$label: the button is Back to top, and the status bar sits on a raised strip', async ({ id, spec }) => {
     await open(spec);
     await screen.findAllByRole('link');
     expect(shown()).toBe(TOP);
     expect(faceOf(button(TOP)!)).toMatchObject(depthStyle(FAR_SHOWS[id].theme, 'raised'));
+    // Rows pass under an opaque strip, a tone off the page, never under the status bar's icons (Q18, FEED-193).
+    expect(screen.getByTestId('status-bar-backing')).toHaveStyle({ backgroundColor: themes[FAR_SHOWS[id].theme].surface });
   });
+
+  test.each([false, true])(
+    'with Remove animations %s, the status bar strip takes a tone once rows pass under it, and loses it at the top',
+    async (reduceMotion) => {
+      await open({ colorScheme: 'light', feeds: 'long', reduceMotion });
+      await screen.findAllByRole('link');
+      const backing = () => screen.getByTestId('status-bar-backing');
+      expect(backing()).toHaveProp('pointerEvents', 'none');
+      expect(backing()).toHaveStyle({ backgroundColor: themes.light.background });
+      await scrollList(400);
+      expect(backing()).toHaveStyle({ backgroundColor: themes.light.surface });
+      await scrollList(0);
+      expect(backing()).toHaveStyle({ backgroundColor: themes.light.background });
+    },
+  );
 
   test('scrolling past two screens turns + into Back to top; tapping it goes to the top and turns it back', async () => {
     await open({ colorScheme: 'dark', feeds: 'long' });
@@ -1945,13 +1966,21 @@ describe('the Reading view', () => {
     expect(screen.getByText(publishedDate(FIXTURE_ARTICLE.publishedAt))).not.toHaveProp('numberOfLines');
   });
 
-  test("scrolled text passes under a still, page-coloured backing, never under the status bar's icons (Q18)", async () => {
-    await open({ colorScheme: 'dark', section: 'article' });
-    await screen.findByRole('heading', { name: ARTICLE });
-    const backing = screen.getByTestId('status-bar-backing');
-    expect(backing).toHaveProp('pointerEvents', 'none');
-    expect(backing).toHaveProp('className', expect.stringContaining('bg-background'));
-  });
+  test.each(['dark', 'light'] as const)(
+    "in %s, scrolled text passes under a strip that takes a tone off the page, never under the status bar's icons (Q18, FEED-193)",
+    async (colorScheme) => {
+      await open({ colorScheme, section: 'article' });
+      await screen.findByRole('heading', { name: ARTICLE });
+      const backing = () => screen.getByTestId('status-bar-backing');
+      expect(backing()).toHaveProp('pointerEvents', 'none');
+      expect(backing()).toHaveStyle({ backgroundColor: themes[colorScheme].background });
+      const scroll = (y: number) => fireEvent.scroll(screen.getByTestId('reading-scroll'), { nativeEvent: { contentOffset: { x: 0, y } } });
+      await act(async () => scroll(300));
+      expect(backing()).toHaveStyle({ backgroundColor: themes[colorScheme].surface });
+      await act(async () => scroll(0));
+      expect(backing()).toHaveStyle({ backgroundColor: themes[colorScheme].background });
+    },
+  );
 
   test('the Article ends plainly: a rule, then Open original, as a button (Q8)', async () => {
     const user = userEvent.setup();

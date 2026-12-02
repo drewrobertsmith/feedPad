@@ -90,6 +90,12 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
     }
   });
 
+  // FEED-176: the floating button is icon-only, so its + identifies it: 3:1 on its raised face, and its face
+  // pressed under the finger (Q14).
+  test.each(['raised', 'pressed'] as const)("the floating button's + reads at 3:1 on its %s face", (level) => {
+    expect(contrastRatio(theme.text, depth[scheme][level].face)).toBeGreaterThanOrEqual(3);
+  });
+
   test('the chosen chip stands one level above the others: a deeper, longer shadow', () => {
     const { soft, raised } = depth[scheme];
     expect(raised.shadow.blur).toBeGreaterThan(soft.shadow.blur);

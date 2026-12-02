@@ -147,7 +147,7 @@ type Menu = { id: string; open: boolean; box?: Box };
 
 /**
  * The chip row under the Feeds top bar (P5, P9, D12): All, then the Feeds in the server's order. For
- * choosing what to read: adding a Feed is the top bar's + (FEE-44), and a Feed's only other action,
+ * choosing what to read: adding a Feed is the floating button (FEED-176), and a Feed's only other action,
  * Remove, waits behind a long-press (FEE-97). Where the row runs off-screen it fades, and a chip chosen
  * from elsewhere (a link) scrolls into view. A world may start with a chip's menu open (FEE-105).
  */

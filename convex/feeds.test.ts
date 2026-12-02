@@ -378,6 +378,16 @@ describe('finding a Feed from a website (T21)', () => {
     expect((await a.query(api.articles.all, {}))[0].feedTitle).toBe('Site Example');
   });
 
+  test("one of a site's feeds, titled \"<section> | <site>\", is named by that title (FEED-187)", async () => {
+    const { a } = await setup();
+    route({
+      'https://www.site.example.com/quick.xml': () => rssOf('Quick Posts | Site Example'),
+      'https://www.site.example.com/': () => html(SITE_HEAD),
+    });
+    expect(await a.action(api.feeds.add, { url: 'https://www.site.example.com/quick.xml' })).toMatchObject({ ok: true });
+    expect((await a.query(api.articles.all, {}))[0].feedTitle).toBe('Quick Posts | Site Example');
+  });
+
   // FEE-89: a site named only by its page title gets the part before the tagline.
   const LONG_TITLE = 'Pluralistic: Daily links from Cory Doctorow – No trackers, no ads. Black type, white background.';
 

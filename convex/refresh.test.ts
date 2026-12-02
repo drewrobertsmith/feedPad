@@ -858,3 +858,33 @@ describe('images are sized when their Articles are first stored (FEE-166)', () =
     expect(imageReads()).toEqual(['https://a.example.com/img/g1.png', 'https://a.example.com/img/g2.png']);
   });
 });
+
+describe("a Feed that names a part of its site takes its feed's title, on its next fetch (FEED-187)", () => {
+  /** A Feed added before FEED-187, named by its site; its feed now answers with `channel` as its title. */
+  async function named(siteName: string, channel: string) {
+    const s = await setup();
+    const feedId = await s.t.run(async (ctx) => {
+      const id = await ctx.db.insert('feeds', { userId: s.userA, url: URL_A, title: siteName, siteUrl: 'https://a.example.com/' });
+      await ctx.db.insert('feedSchedules', { feedId: id, userId: s.userA, nextFetchAt: 0, failures: 0 });
+      return id;
+    });
+    network.mockImplementation(async () => new Response(rss([{ guid: 'g1', ago: HOUR }]).replace('<title>Example</title>', `<title>${channel}</title>`)));
+    const name = async () => (await feedOf(s, feedId))!.title;
+    return { s, feedId, name };
+  }
+
+  test('"Quick Posts | A Site" names the Feed whole, and stays its name', async () => {
+    const { s, feedId, name } = await named('A Site', 'Quick Posts | A Site');
+    await refresh(s, feedId);
+    expect(await name()).toBe('Quick Posts | A Site');
+    vi.advanceTimersByTime(DAY);
+    await refresh(s, feedId);
+    expect(await name()).toBe('Quick Posts | A Site');
+  });
+
+  test.each([['A Site'], ['A Site Blog'], ['A Site – a tagline']])("a feed titled %j leaves the site's name", async (channel) => {
+    const { s, feedId, name } = await named('A Site', channel);
+    await refresh(s, feedId);
+    expect(await name()).toBe('A Site');
+  });
+});

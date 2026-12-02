@@ -13,7 +13,7 @@ import { ServerLayer } from './lib/feed/server';
 import { KEEP_NEWEST, markFailing, markWorking, RETENTION, scheduleOf, storeNewArticles } from './lib/feed/record';
 import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
 import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
-import { nameFromTitle } from './lib/feed/name';
+import { feedName, nameFromTitle } from './lib/feed/name';
 
 /** How long a Feed handed to a fetch stays out of the next tick, so a slow fetch isn't doubled. */
 const LEASE = 10 * 60_000;
@@ -57,7 +57,14 @@ const fetchAndRecord = Effect.fnUntraced(function* (
   if (outcome._tag === 'Fetched') {
     const articles = yield* withNewSizes(ctx, feedId, outcome.articles);
     const now = Date.now();
-    yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordFetch, { feedId, now, siteUrl: outcome.siteUrl, articles, ...outcome.validators }));
+    yield* Effect.promise(() => ctx.runMutation(internal.refresh.recordFetch, {
+        feedId,
+        now,
+        siteUrl: outcome.siteUrl,
+        feedTitle: outcome.title,
+        articles,
+        ...outcome.validators,
+      }));
     yield* Effect.logInfo('fetch').pipe(Effect.annotateLogs(described(outcome)));
     return { at: now, failed: false };
   }
@@ -146,17 +153,22 @@ export const recordFetch = internalMutation({
     feedId: v.id('feeds'),
     now: v.number(),
     siteUrl: v.optional(v.string()),
+    /** The feed's own title, as fetched: it may name the Feed (FEED-187). */
+    feedTitle: v.optional(v.string()),
     articles: v.array(vStoredArticle),
     ...vValidators,
   },
   returns: v.null(),
-  handler: async (ctx, { feedId, now, siteUrl, articles, etag, lastModified }) => {
+  handler: async (ctx, { feedId, now, siteUrl, feedTitle, articles, etag, lastModified }) => {
     const feed = await ctx.db.get(feedId);
     // Gone, or a newer fetch already finished: an older result never overwrites it.
     if (!feed || ((await scheduleOf(ctx, feedId))?.lastFetchedAt ?? 0) > now) return null;
     if (siteUrl && siteUrl !== feed.siteUrl) await ctx.db.patch(feedId, { siteUrl });
     await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
     await markWorking(ctx, feedId, now, { etag, lastModified });
+    // A Feed named by its site may be one of its feeds, named the way pages are ("Quick Posts | The Verge", FEED-187).
+    const name = feedTitle ? feedName(feed.title, feedTitle) : feed.title;
+    if (name !== feed.title) await ctx.db.patch(feedId, { title: name });
     // A name that would cut at a tagline may have come whole from a page title before FEE-89: check it, once.
     const site = siteUrl ?? feed.siteUrl;
     if (!feed.nameChecked && site && nameFromTitle(feed.title) !== feed.title) {

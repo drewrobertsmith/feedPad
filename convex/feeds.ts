@@ -9,6 +9,7 @@ import { action, internalAction, internalMutation, internalQuery, mutation, quer
 import { requireUserId } from './lib/currentUser';
 import { findFeed, findFeedToAdd, homepageMeta, type AddAnswer, type Book, type Found, type Miss } from './lib/feed/add';
 import { faviconOf } from './lib/feed/face';
+import { feedName } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
@@ -95,7 +96,7 @@ export const add = action({
     const stored = await ctx.runMutation(internal.feeds.store, {
       userId,
       url: feedUrl,
-      title: meta.name ?? outcome.title,
+      title: feedName(meta.name, outcome.title),
       siteUrl: outcome.siteUrl,
       iconUrl: meta.iconUrl,
       articles: outcome.articles,

@@ -859,6 +859,88 @@ describe('images are sized when their Articles are first stored (FEE-166)', () =
   });
 });
 
+describe('a feed that changes its post ids shows each post once (FEED-174)', () => {
+  /** Posts under these guids; each links to `link` (none when null) and carries `img/<post>.png`. */
+  type Post = { guid: string; post: string; link?: string | null };
+  const feedOf = (posts: Post[]) =>
+    `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Example</title><link>https://a.example.com/</link>${posts
+      .map(({ guid, post, link }, i) => {
+        const href = link === null ? '' : `<link>${link ?? `https://a.example.com/${post}`}</link>`;
+        return (
+          `<item><title>${post}</title><guid isPermaLink="false">${guid}</guid>${href}<pubDate>${new Date(Date.now() - (i + 1) * HOUR).toUTCString()}</pubDate>` +
+          `<content:encoded><![CDATA[<p>Text.</p><img src="https://a.example.com/img/${post}.png">]]></content:encoded></item>`
+        );
+      })
+      .join('')}</channel></rss>`;
+  const serve = (posts: Post[]) =>
+    network.mockImplementation(async (url) =>
+      url.startsWith('https://a.example.com/img/') ? new Response(pngHeader(800, 1200), { status: 200 }) : new Response(feedOf(posts)),
+    );
+  const imageReads = () => network.mock.calls.filter(([url]) => url.startsWith('https://a.example.com/img/')).length;
+  async function added(posts: Post[]) {
+    const s = await setup();
+    serve(posts);
+    expect(await s.a.action(api.feeds.add, { url: URL_A })).toMatchObject({ ok: true });
+    const feedId = (await s.t.run(async (ctx) => (await ctx.db.query('feeds').first())!))._id;
+    return { s, feedId };
+  }
+  const titles = async (s: Awaited<ReturnType<typeof setup>>) => (await s.a.query(api.articles.all, {})).map((r) => r.title);
+
+  test('the same posts fetched under new guids add nothing, and All lists each once', async () => {
+    const { s, feedId } = await added([{ guid: 'a1', post: 'one' }, { guid: 'a2', post: 'two' }]);
+    serve([{ guid: 'b1', post: 'one' }, { guid: 'b2', post: 'two' }]);
+    await refresh(s, feedId);
+    serve([{ guid: 'c0', post: 'zero' }, { guid: 'c1', post: 'one' }, { guid: 'c2', post: 'two' }]);
+    await refresh(s, feedId);
+    expect(await titles(s)).toEqual(['zero', 'one', 'two']);
+  });
+
+  test("a post read before its guid changed stays read", async () => {
+    const { s, feedId } = await added([{ guid: 'a1', post: 'one' }]);
+    const [row] = await s.a.query(api.articles.all, {});
+    await s.a.mutation(api.articles.markRead, { id: row.id });
+    serve([{ guid: 'b1', post: 'one' }]);
+    await refresh(s, feedId);
+    expect((await s.a.query(api.articles.all, {})).map((r) => [r.title, r.read])).toEqual([['one', true]]);
+  });
+
+  test("a post whose guid changed doesn't have its image read again", async () => {
+    const { s, feedId } = await added([{ guid: 'a1', post: 'one' }]);
+    serve([{ guid: 'b1', post: 'one' }]);
+    await refresh(s, feedId);
+    expect(imageReads()).toBe(1);
+  });
+
+  test('two posts with different guids and no link are both kept', async () => {
+    const { s, feedId } = await added([{ guid: 'a1', post: 'one', link: null }]);
+    serve([{ guid: 'a2', post: 'two', link: null }, { guid: 'a1', post: 'one', link: null }]);
+    await refresh(s, feedId);
+    expect(await titles(s)).toEqual(['two', 'one']);
+  });
+
+  // A feed that links every post to its home page: the link says nothing about which post it is.
+  test('posts that share one link are each kept', async () => {
+    const home = 'https://a.example.com/';
+    const { s, feedId } = await added([{ guid: 'a1', post: 'one', link: home }, { guid: 'a2', post: 'two', link: home }]);
+    serve([{ guid: 'a3', post: 'three', link: home }, { guid: 'a1', post: 'one', link: home }, { guid: 'a2', post: 'two', link: home }]);
+    await refresh(s, feedId);
+    expect(await titles(s)).toEqual(['three', 'one', 'two']);
+  });
+
+  test("another Feed's post at the same link is its own", async () => {
+    const { s, feedId } = await added([{ guid: 'a1', post: 'one' }]);
+    const other = await s.t.run(async (ctx) => {
+      const id = await ctx.db.insert('feeds', { userId: s.userA, url: 'https://b.example.com/feed', title: 'B', siteUrl: 'https://b.example.com/' });
+      await ctx.db.insert('feedSchedules', { feedId: id, userId: s.userA, nextFetchAt: 0, failures: 0 });
+      return id;
+    });
+    serve([{ guid: 'b1', post: 'one' }]);
+    await refresh(s, other);
+    expect((await s.a.query(api.articles.all, { feedId: other })).map((r) => r.title)).toEqual(['one']);
+    expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title)).toEqual(['one']);
+  });
+});
+
 describe("a Feed that names a part of its site takes its feed's title, on its next fetch (FEED-187)", () => {
   /** A Feed added before FEED-187, named by its site; its feed now answers with `channel` as its title. */
   async function named(siteName: string, channel: string) {

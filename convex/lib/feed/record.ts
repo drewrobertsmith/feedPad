@@ -55,8 +55,42 @@ function dated(articles: StoredArticle[], now: number, added: boolean) {
   });
 }
 
+/** Links that more than one of a fetch's Articles give: a feed that links every post to its home page (FEED-174). */
+export function sharedLinks(articles: { link?: string }[]): Set<string> {
+  const seen = new Set<string>();
+  const shared = new Set<string>();
+  for (const { link } of articles) {
+    if (link === undefined) continue;
+    if (seen.has(link)) shared.add(link);
+    seen.add(link);
+  }
+  return shared;
+}
+
 /**
- * Stores the Articles the Feed doesn't have yet, by guid. One past retention is stored only when it's
+ * The Article the Feed already holds for this fetched one: by guid, else by link, since some feeds give their posts
+ * new guids on every fetch (FEED-174). A link in `shared` names no one post, so it's never matched on. The stored
+ * guid is left as it is: rewriting it would touch every such Article on every fetch and re-send All for nothing.
+ */
+export async function heldArticle(
+  ctx: QueryCtx,
+  feedId: Id<'feeds'>,
+  { guid, link }: { guid: string; link?: string },
+  shared: Set<string>,
+) {
+  const byGuid = await ctx.db
+    .query('articles')
+    .withIndex('by_feed_guid', (q) => q.eq('feedId', feedId).eq('guid', guid))
+    .first();
+  if (byGuid || link === undefined || shared.has(link)) return byGuid;
+  return ctx.db
+    .query('articles')
+    .withIndex('by_feed_link', (q) => q.eq('feedId', feedId).eq('link', link))
+    .first();
+}
+
+/**
+ * Stores the Articles the Feed doesn't have yet, by guid or else by link (`heldArticle`). One past retention is stored only when it's
  * among this fetch's `KEEP_NEWEST` newest, so a Feed that rarely posts still shows its last posts (FEE-93).
  * Expects each guid once in `articles` (`articlesToStore` guarantees it): the check is against
  * what's already stored, not within the batch. When any new one is summary only, its Feed's
@@ -87,15 +121,13 @@ export async function storeNewArticles(
       .slice(0, KEEP_NEWEST)
       .map((article) => article.guid),
   );
+  const shared = sharedLinks(articles);
   /** Articles that now have a lead image to hash (FEE-167). */
   const toHash: Id<'articles'>[] = [];
   const stored = await Promise.all(
     articles.map(async ({ blocks, omitted, extraction, ...fields }) => {
       if (fields.publishedAt < now - RETENTION && !newest.has(fields.guid)) return 'skipped';
-      const existing = await ctx.db
-        .query('articles')
-        .withIndex('by_feed_guid', (q) => q.eq('feedId', feedId).eq('guid', fields.guid))
-        .first();
+      const existing = await heldArticle(ctx, feedId, fields, shared);
       if (existing) {
         // Stored before lead images or authors were kept: fill them in, and nothing else changes.
         const backfill = {

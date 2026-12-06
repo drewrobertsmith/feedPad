@@ -464,3 +464,115 @@ describe('code left out before it was kept is brought back once, from its page (
     expect((await bodyOf('late'))!.blocks).toEqual(STORED);
   });
 });
+
+describe('Articles stored with a table left out are converted again (FEED-205 migration)', () => {
+  const PROSE = 'Prose that reads like an Article for the scorer. '.repeat(12);
+  /** An email laid out with tables, as Kill the Newsletter serves it, its preview line hidden. */
+  const EMAIL = `<table role="presentation" width="100%"><tr><td><div style="display:none">Preview line</div><table><tr><td><h2>Rates</h2><p>The newsletter's text.</p></td></tr></table></td></tr></table>`;
+  const DATA_TABLE = `<p>Before.</p><table><tr><th>Year</th><th>Rate</th></tr><tr><td>2025</td><td>3%</td></tr></table>`;
+  const STORED = [{ type: 'omitted' as const, kind: 'table' as const }];
+
+  type Entry = { guid: string; html?: string; page?: string | number };
+
+  /** An Atom feed of `entries` (content when `html` is given, else a summary only), its Articles stored with a table left out. */
+  async function seed(entries: Entry[], { stored = entries.map(({ guid }) => guid), omitted = ['table' as const] }: { stored?: string[]; omitted?: 'table'[] } = {}) {
+    const t = convexTest(schema, modules);
+    rateLimiterTest.register(t);
+    const xml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    pages[FEED] =
+      `<feed xmlns="http://www.w3.org/2005/Atom"><title>Calm Notes</title>` +
+      entries
+        .map(({ guid, html }) =>
+          `<entry><id>${guid}</id><title>${guid}</title><link href="https://calmnotes.example/${guid}"/><updated>${new Date(NOW).toISOString()}</updated>` +
+          (html ? `<content type="html">${xml(html)}</content>` : `<summary>${SUBTITLE}</summary>`) +
+          `</entry>`,
+        )
+        .join('') +
+      `</feed>`;
+    for (const { guid, page } of entries) if (page !== undefined) pages[`https://calmnotes.example/${guid}`] = page;
+    const ids = await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', { email: 'a@example.com' });
+      const feedId = await ctx.db.insert('feeds', { userId, url: FEED, title: 'Calm Notes' });
+      const out: Record<string, Id<'articles'>> = {};
+      for (const guid of stored) {
+        out[guid] = await ctx.db.insert('articles', { userId, feedId, guid, title: guid, link: `https://calmnotes.example/${guid}`, publishedAt: NOW });
+        await ctx.db.insert('articleBodies', { userId, articleId: out[guid], blocks: omitted.length ? STORED : [{ type: 'paragraph', spans: [{ text: 'Whole.' }] }], omitted });
+      }
+      return out;
+    });
+    const bodyOf = (guid: string) =>
+      t.run((ctx) => ctx.db.query('articleBodies').withIndex('by_article', (q) => q.eq('articleId', ids[guid]!)).unique());
+    const migrate = async () => {
+      await t.mutation(internal.migrations.reconvertTables, {});
+      await runScheduledNow(t);
+    };
+    return { t, bodyOf, migrate };
+  }
+
+  const fetched = () => network.mock.calls.map(([url]) => url);
+
+  test("a newsletter's text comes back from the Feed's own content, its preview line left out", async () => {
+    const { bodyOf, migrate } = await seed([{ guid: 'issue', html: EMAIL }]);
+    await migrate();
+    expect(await bodyOf('issue')).toMatchObject({
+      blocks: [
+        { type: 'heading', spans: [{ text: 'Rates' }] },
+        { type: 'paragraph', spans: [{ text: "The newsletter's text." }] },
+      ],
+      omitted: [],
+    });
+    expect(fetched()).not.toContain('https://calmnotes.example/issue');
+  });
+
+  test('a summary-only Article gets its text back from its page, within the page budget', async () => {
+    const page = `<html><body><article><h1>Post</h1><table role="presentation"><tr><td><p>${PROSE}</p><p>${PROSE}</p></td></tr></table></article></body></html>`;
+    const { bodyOf, migrate } = await seed([{ guid: 'summary', page }]);
+    await migrate();
+    const body = await bodyOf('summary');
+    expect(JSON.stringify(body!.blocks)).toContain('Prose that reads like an Article');
+    expect(body!.omitted).toEqual([]);
+  });
+
+  test("a Feed's daily page budget still applies: past it, a page isn't fetched", async () => {
+    const { t, bodyOf, migrate } = await seed([{ guid: 'late', page: `<html><body><article><p>${PROSE}</p></article></body></html>` }]);
+    await t.run(async (ctx) => {
+      const feed = (await ctx.db.query('feeds').first())!;
+      await rateLimiter.limit(ctx, 'pageRead', { key: feed._id, count: PAGE_BURST });
+    });
+    await migrate();
+    expect(fetched()).not.toContain('https://calmnotes.example/late');
+    expect((await bodyOf('late'))!.blocks).toEqual(STORED);
+  });
+
+  test("a real data table stays left out, and the body isn't rewritten", async () => {
+    const { bodyOf, migrate } = await seed([{ guid: 'data', html: DATA_TABLE }]);
+    await migrate();
+    expect(await bodyOf('data')).toMatchObject({ blocks: STORED, omitted: ['table'] });
+  });
+
+  test("an Article the Feed no longer lists, or whose Feed can't be fetched, is left as it was", async () => {
+    const gone = await seed([{ guid: 'kept', html: EMAIL }], { stored: ['kept', 'old'] });
+    await gone.migrate();
+    expect((await gone.bodyOf('old'))!.blocks).toEqual(STORED);
+    expect(fetched()).not.toContain('https://calmnotes.example/old');
+
+    const broken = await seed([{ guid: 'issue', html: EMAIL }]);
+    pages[FEED] = 500;
+    await broken.migrate();
+    expect((await broken.bodyOf('issue'))!.blocks).toEqual(STORED);
+    // Only the bodies change: the Feed isn't marked as failing, nor its schedule moved.
+    expect(await broken.t.run(async (ctx) => [(await ctx.db.query('feeds').first())!.status ?? null, await ctx.db.query('feedSchedules').collect()])).toEqual([null, []]);
+  });
+
+  test("a Feed with nothing left out isn't fetched, and running it twice changes nothing more", async () => {
+    const whole = await seed([{ guid: 'whole', html: EMAIL }], { omitted: [] });
+    await whole.migrate();
+    expect(fetched()).toEqual([]);
+
+    const { bodyOf, migrate } = await seed([{ guid: 'issue', html: EMAIL }]);
+    await migrate();
+    const once = await bodyOf('issue');
+    await migrate();
+    expect(await bodyOf('issue')).toEqual(once);
+  });
+});

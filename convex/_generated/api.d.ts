@@ -51,6 +51,7 @@ import type * as lib_feed_thumbhash from "../lib/feed/thumbhash.js";
 import type * as lib_feed_thumbnails from "../lib/feed/thumbnails.js";
 import type * as lib_feed_timer from "../lib/feed/timer.js";
 import type * as lib_feed_typed from "../lib/feed/typed.js";
+import type * as lib_feed_userAgent from "../lib/feed/userAgent.js";
 import type * as lib_feed_validators from "../lib/feed/validators.js";
 import type * as lib_feed_video from "../lib/feed/video.js";
 import type * as lib_log from "../lib/log.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feed/thumbnails": typeof lib_feed_thumbnails;
   "lib/feed/timer": typeof lib_feed_timer;
   "lib/feed/typed": typeof lib_feed_typed;
+  "lib/feed/userAgent": typeof lib_feed_userAgent;
   "lib/feed/validators": typeof lib_feed_validators;
   "lib/feed/video": typeof lib_feed_video;
   "lib/log": typeof lib_log;

@@ -3,7 +3,7 @@ import { v } from 'convex/values';
 import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation, internalQuery, type QueryCtx } from './_generated/server';
-import { vExtractOutcome } from './lib/feed/validators';
+import { vBlock, vExtractOutcome, vOmittedKind } from './lib/feed/validators';
 import { rateLimiter } from './rateLimits';
 
 /** Pages read per run, one after another, so a site is never hit all at once; a backlog continues in the next run. */
@@ -125,6 +125,51 @@ export const recordCode = internalMutation({
       .withIndex('by_article', (q) => q.eq('articleId', articleId))
       .unique();
     if (body?.omitted.includes('code')) await ctx.db.patch(body._id, { blocks: outcome.blocks, omitted: outcome.omitted });
+    return null;
+  },
+});
+
+/**
+ * What FEED-205's migration converts again for a Feed: its address, and each of `articleIds` still held, by guid and
+ * link so the fetched Feed's entry can be matched (FEED-174). Null once the Feed is gone.
+ */
+export const reconvertTargets = internalQuery({
+  args: { feedId: v.id('feeds'), articleIds: v.array(v.id('articles')) },
+  returns: v.union(
+    v.null(),
+    v.object({
+      url: v.string(),
+      articles: v.array(v.object({ articleId: v.id('articles'), guid: v.string(), link: v.optional(v.string()) })),
+    }),
+  ),
+  handler: async (ctx, { feedId, articleIds }) => {
+    const feed = await ctx.db.get(feedId);
+    if (!feed) return null;
+    const articles = await Promise.all(articleIds.map((id) => ctx.db.get(id)));
+    return {
+      url: feed.url,
+      articles: articles.flatMap((article) =>
+        article?.feedId === feedId ? [{ articleId: article._id, guid: article.guid, ...(article.link ? { link: article.link } : {}) }] : [],
+      ),
+    };
+  },
+});
+
+const tablesIn = (omitted: string[]) => omitted.filter((kind) => kind === 'table').length;
+
+/**
+ * Stores an Article's content converted again (FEED-205): the body is replaced only when it leaves out fewer tables
+ * than the one stored, so a real data table, a page that's changed for the worse or a second run changes nothing.
+ */
+export const recordReconverted = internalMutation({
+  args: { articleId: v.id('articles'), blocks: v.array(vBlock), omitted: v.array(vOmittedKind) },
+  returns: v.null(),
+  handler: async (ctx, { articleId, blocks, omitted }) => {
+    const body = await ctx.db
+      .query('articleBodies')
+      .withIndex('by_article', (q) => q.eq('articleId', articleId))
+      .unique();
+    if (body && tablesIn(omitted) < tablesIn(body.omitted)) await ctx.db.patch(body._id, { blocks, omitted });
     return null;
   },
 });

@@ -58,6 +58,19 @@ const DROPPED = new Set([
   'form', 'input', 'button', 'select', 'textarea', 'option', 'label', 'svg', 'math', 'map', 'area',
 ]);
 
+/** An inline style that hides its element: `display: none` or `visibility: hidden`, `!important` or not. */
+const HIDING_STYLE = /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\s*(?:!\s*important\s*)?(?:;|$)/i;
+
+/**
+ * Dropped with everything inside it: outside the allowlist, or hidden by the page, as an email hides the preview line
+ * at its top (FEED-205).
+ */
+function isDropped(el: Element): boolean {
+  if (DROPPED.has(tagName(el))) return true;
+  const { hidden, style } = el.attribs;
+  return hidden !== undefined || el.attribs['aria-hidden']?.trim().toLowerCase() === 'true' || (style !== undefined && HIDING_STYLE.test(style));
+}
+
 /** Replaced by an omitted block of their kind (T17). A Map: tag names can be `constructor`. */
 const OMITTED = new Map<string, OmittedKind>([
   ['video', 'video'], ['audio', 'embed'], ['iframe', 'embed'], ['object', 'embed'], ['embed', 'embed'],
@@ -66,11 +79,60 @@ const OMITTED = new Map<string, OmittedKind>([
 
 const tagName = (node: Element) => node.name.toLowerCase();
 
+const CELLS = new Set(['td', 'th']);
+/** Parts only a table of data has: headers, a caption, column groups (FEED-205). */
+const DATA_PARTS = new Set(['th', 'thead', 'tfoot', 'caption', 'col', 'colgroup']);
+
+/** The elements of `table` itself, depth-limited, not those of a table inside it, and whether it holds one. */
+function partsOf(table: Element): { parts: Element[]; nested: boolean } {
+  const parts: Element[] = [];
+  let nested = false;
+  const walk = (nodes: Node[], depth: number) => {
+    if (depth > MAX_DEPTH) return;
+    for (const node of nodes) {
+      if (!isTag(node)) continue;
+      if (tagName(node) === 'table') {
+        nested = true;
+        continue;
+      }
+      parts.push(node);
+      walk(node.children, depth + 1);
+    }
+  };
+  walk(table.children, 0);
+  return { parts, nested };
+}
+
+/**
+ * A table that holds data, not one that lays out a page, as emails do (FEED-205): Readability's test (Firefox's
+ * Reader View), from the HTML and ARIA standards. Only data tables are omitted (T17); a layout table is read like a div.
+ */
+function isDataTable(table: Element): boolean {
+  const role = table.attribs.role?.trim().toLowerCase();
+  if (role === 'presentation' || role === 'none') return false;
+  if (table.attribs.summary?.trim()) return true;
+  const { parts, nested } = partsOf(table);
+  if (parts.some((part) => DATA_PARTS.has(tagName(part)))) return true;
+  if (nested) return false;
+  const rows = parts.filter((part) => tagName(part) === 'tr');
+  // A loop, not Math.max(...): a hostile table's rows would overflow the stack as arguments.
+  let columns = 0;
+  for (const row of rows) columns = Math.max(columns, row.children.filter((cell) => isTag(cell) && CELLS.has(tagName(cell))).length);
+  if (rows.length <= 1 || columns <= 1) return false;
+  return rows.length * columns >= 10;
+}
+
+/** The kind an element is omitted as, or undefined when it isn't: a layout table is read, not omitted (FEED-205). */
+function omittedKindOf(el: Element): OmittedKind | undefined {
+  const kind = OMITTED.get(tagName(el));
+  return kind === 'table' && !isDataTable(el) ? undefined : kind;
+}
+
 /** The first element under `nodes` (depth-limited) that `test` accepts. */
 function findFirst(nodes: Node[], test: (el: Element) => boolean, depth = 0): Element | undefined {
   if (depth > MAX_DEPTH) return undefined;
   for (const node of nodes) {
-    if (!isTag(node)) continue;
+    if (!isTag(node) || isDropped(node)) continue;
     if (test(node)) return node;
     const found = findFirst(node.children, test, depth + 1);
     if (found) return found;
@@ -82,7 +144,7 @@ function findFirst(nodes: Node[], test: (el: Element) => boolean, depth = 0): El
 function findAll(nodes: Node[], test: (el: Element) => boolean, depth = 0, out: Element[] = []): Element[] {
   if (depth > MAX_DEPTH) return out;
   for (const node of nodes) {
-    if (!isTag(node)) continue;
+    if (!isTag(node) || isDropped(node)) continue;
     if (test(node)) out.push(node);
     findAll(node.children, test, depth + 1, out);
   }
@@ -92,7 +154,7 @@ function findAll(nodes: Node[], test: (el: Element) => boolean, depth = 0, out: 
 /** The plain text under `nodes`, depth-limited. */
 function textOf(nodes: Node[], depth = 0): string {
   if (depth > MAX_DEPTH) return '';
-  return nodes.map((node) => (isText(node) ? node.data : isTag(node) ? textOf(node.children, depth + 1) : '')).join('');
+  return nodes.map((node) => (isText(node) ? node.data : isTag(node) && !isDropped(node) ? textOf(node.children, depth + 1) : '')).join('');
 }
 
 const HEADINGS = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
@@ -173,7 +235,7 @@ export function htmlToBlocks(html: string, base: string): Content {
             }
         } else if (isTag(node)) {
           const name = tagName(node);
-          if (DROPPED.has(name) || OMITTED.has(name) || name === 'img') continue;
+          if (isDropped(node) || omittedKindOf(node) || name === 'img') continue;
           if (name === 'br') {
             out.push({ text: ' ', ...current });
             continue;
@@ -244,8 +306,8 @@ export function htmlToBlocks(html: string, base: string): Content {
       }
       const name = tagName(node);
       const children = node.children;
-      const omittedKind = OMITTED.get(name);
-      if (DROPPED.has(name)) continue;
+      const omittedKind = omittedKindOf(node);
+      if (isDropped(node)) continue;
       if (omittedKind) {
         flush();
         push(videoOf(node, base, MAX_URL) ?? { type: 'omitted', kind: omittedKind });
@@ -260,8 +322,8 @@ export function htmlToBlocks(html: string, base: string): Content {
         if (spans.length) push({ type: 'paragraph', spans });
         // Images inside a paragraph still count, and so do its videos and embeds (FEE-150).
         for (const img of findAll(children, (el) => tagName(el) === 'img')) imageOf(img);
-        for (const media of findAll(children, (el) => OMITTED.has(tagName(el)))) {
-          push(videoOf(media, base, MAX_URL) ?? { type: 'omitted', kind: OMITTED.get(tagName(media))! });
+        for (const media of findAll(children, (el) => omittedKindOf(el) !== undefined)) {
+          push(videoOf(media, base, MAX_URL) ?? { type: 'omitted', kind: omittedKindOf(media)! });
         }
       } else if (HEADINGS.has(name)) {
         flush();
@@ -295,12 +357,12 @@ export function htmlToBlocks(html: string, base: string): Content {
         const figcaption = findFirst(children, (el) => tagName(el) === 'figcaption');
         const caption = figcaption ? collapse(textOf(figcaption.children)).trim() : undefined;
         const img = findFirst(children, (el) => tagName(el) === 'img');
-        const media = findFirst(children, (el) => OMITTED.has(tagName(el)));
+        const media = findFirst(children, (el) => omittedKindOf(el) !== undefined);
         // A video card (Ghost's `kg-video-card`, `kg-embed-card`) plays its video, even beside a poster image (FEE-150).
         const video = media ? videoOf(media, base, MAX_URL) : undefined;
         if (video) push(video);
         else if (img) imageOf(img, caption || undefined);
-        else if (media) push({ type: 'omitted', kind: OMITTED.get(tagName(media))! });
+        else if (media) push({ type: 'omitted', kind: omittedKindOf(media)! });
       } else if (name === 'img') {
         flush();
         imageOf(node);

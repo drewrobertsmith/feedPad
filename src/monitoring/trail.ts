@@ -13,6 +13,7 @@ export const TRAIL_ACTIONS = [
   'article.opened',
   'article.read',
   'feed.added',
+  'feed.previewed',
   'feed.new-address',
   'feed.removed',
   'feed.try-again',

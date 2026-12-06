@@ -7,8 +7,10 @@ import { AppText } from '@/components/app-text';
 import { NativeSheet } from '@/components/native-sheet';
 import { NativeTextField } from '@/components/native-text-field';
 import { DepthPressable } from '@/components/depth-pressable';
+import { FeedIcon } from '@/components/feed-icon';
 import { useEnvironment } from '@/environment';
-import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice } from '@/feeds/feeds-data';
+import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice, type FeedPreview, type PreviewArticle } from '@/feeds/feeds-data';
+import { publishedAgo } from '@/feeds/format';
 import { themes } from '@/theme/tokens';
 import { typeScale } from '@/theme/type';
 
@@ -95,6 +97,137 @@ function AddableKinds() {
   );
 }
 
+/** A preview's Feed icon (FEED-208): a step up from a row's favicon, beside the name and site. */
+const PREVIEW_ICON = 32;
+
+/** Where a Feed lives, as a host: its site's, or else its feed's. */
+const hostOf = ({ siteUrl, feedUrl }: FeedPreview) => new URL(siteUrl ?? feedUrl).hostname.replace(/^www\./, '');
+
+/**
+ * One of a previewed Feed's newest Articles (FEED-208): when it was published, then its title in Literata, or an
+ * untitled Article's first words in the author's small voice, as All's rows (Q29, T75). For checking, not reading:
+ * nothing to press. TalkBack hears the words, then when.
+ */
+function PreviewRow({ article, now }: { article: PreviewArticle; now: number }) {
+  const words = article.title ?? article.text ?? '';
+  const ago = article.publishedAt === undefined ? undefined : publishedAgo(article.publishedAt, now);
+  return (
+    <View accessible aria-label={ago ? `${words}, ${ago}` : words} className="gap-inside">
+      {ago ? (
+        <AppText variant="label" className="text-text-muted">
+          {ago}
+        </AppText>
+      ) : null}
+      <AppText variant={article.title === undefined ? 'summary' : 'reading'} numberOfLines={3} className="text-text">
+        {words}
+      </AppText>
+    </View>
+  );
+}
+
+/**
+ * A Feed found but not yet added (FEED-208): its icon, name and site, then its newest Articles, or "No posts yet".
+ * TalkBack reads the name and site, then the Articles in order.
+ */
+function PreviewView({ preview }: { preview: FeedPreview }) {
+  const { now } = useEnvironment();
+  const host = hostOf(preview);
+  const at = now();
+  return (
+    <View testID="feed-preview" className="gap-group">
+      <View accessible aria-label={`${preview.title}, ${host}`} className="flex-row items-center gap-related">
+        {/* No icon at all for a Feed without one: a bare initial reads as noise here (owner's call). */}
+        {preview.iconUrl ? <FeedIcon key={preview.iconUrl} url={preview.iconUrl} title={preview.title} size={PREVIEW_ICON} /> : null}
+        <View className="shrink">
+          <AppText variant="action" className="text-text">
+            {preview.title}
+          </AppText>
+          <AppText variant="label" className="text-text-muted">
+            {host}
+          </AppText>
+        </View>
+      </View>
+      {preview.articles.length === 0 ? (
+        <AppText variant="label" aria-label="No posts yet" className="text-text-muted">
+          No posts yet
+        </AppText>
+      ) : (
+        preview.articles.map((article) => (
+          <PreviewRow key={`${article.publishedAt ?? ''}:${article.title ?? article.text}`} article={article} now={at} />
+        ))
+      )}
+    </View>
+  );
+}
+
+/**
+ * What pressing the sheet's button, or Go, does with what's typed (FEED-208): with a preview showing, adds the feed it
+ * found, never the text typed; a form that previews looks first; any other adds. A Feed already followed, looked up
+ * or added, closes the sheet on its chip with a quiet note (T22); one added empties the field for next time.
+ */
+function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFeed: (feedId: string) => void; onAdded: () => void }) {
+  const { view, add, look } = form;
+  const adding = view.status === 'busy';
+  const looking = view.status === 'looking';
+  // The preview shows only while the field still holds what was looked up: editing it drops the preview.
+  const preview = view.status === 'preview' && view.typed === typed.trim() ? view.preview : null;
+
+  const followed = (title: string, feedId: string) => {
+    ToastAndroid.show(`You already follow ${title}.`, ToastAndroid.SHORT);
+    onFeed(feedId);
+  };
+  const addFrom = async (address: string) => {
+    if (!address.trim() || adding) return;
+    const outcome = await add(address);
+    if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
+    else if (outcome.kind === 'added') {
+      onAdded();
+      // Even if the sheet was swiped shut meanwhile: the Feed was found, so its chip opens.
+      onFeed(outcome.feedId);
+    }
+  };
+  const lookFrom = async (lookUp: NonNullable<AddressForm['look']>) => {
+    if (!typed.trim() || looking || adding) return;
+    const outcome = await lookUp(typed);
+    if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
+  };
+  const submit = () => (preview ? addFrom(preview.feedUrl) : look ? lookFrom(look) : addFrom(typed));
+  // Nothing typed and no answer showing: the sheet's idle content may show (FEED-207).
+  const resting = (view.status === 'idle' || view.status === 'preview') && !typed.trim();
+  return { adding, looking, preview, previews: look !== undefined, resting, submit, choose: addFrom };
+}
+
+/**
+ * The sheet's button: Preview (Looking…) in a form that previews, else the form's own label (FEED-208); Adding… or
+ * the form's busy label while it sends. Under a preview it's Add Feed, heard with the Feed's name.
+ */
+function SheetButton({
+  labels,
+  state,
+  previewed,
+  disabled,
+  onPress,
+}: {
+  labels: { label: string; busyLabel: string };
+  state: { adding: boolean; looking: boolean; previews: boolean };
+  previewed?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const { adding, looking, previews } = state;
+  const resting = previews && previewed === undefined ? 'Preview' : labels.label;
+  const busy = looking ? 'Looking…' : labels.busyLabel;
+  return (
+    <AppButton
+      label={adding || looking ? busy : resting}
+      accessibleName={previewed === undefined || adding ? undefined : `Add ${previewed}`}
+      onPress={onPress}
+      busy={adding || looking}
+      disabled={disabled}
+    />
+  );
+}
+
 /** At most this much of the screen's height: a long list of feeds scrolls inside the sheet (Q16). */
 const SHEET_MAX = 0.85;
 
@@ -121,73 +254,73 @@ type AddressSheetProps = {
  * on that Feed's chip (`onFeed`), a followed one with a quiet note naming it (T22).
  */
 function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder, idle, submit: labels, testID }: AddressSheetProps) {
-  const { view, add } = form;
-  const [typed, setTyped] = useState('');
+  const { view } = form;
+  // A preview kept from before the sheet last closed brings back what was typed for it (D33).
+  const [typed, setTyped] = useState(view.status === 'preview' ? view.typed : '');
   // The field keeps its own text natively; after a Feed is found it starts afresh, empty.
   const [adds, setAdds] = useState(0);
   const { height } = useWindowDimensions();
-  const adding = view.status === 'busy';
-  const error = view.status === 'error' ? ERRORS[view.reason] : null;
-
-  const followed = (title: string, feedId: string) => {
-    ToastAndroid.show(`You already follow ${title}.`, ToastAndroid.SHORT);
-    onFeed(feedId);
-  };
-  const addFrom = async (address: string) => {
-    if (!address.trim() || adding) return;
-    const outcome = await add(address);
-    if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
-    else if (outcome.kind === 'added') {
+  const flow = useSubmit(form, typed, {
+    onFeed,
+    onAdded: () => {
       setTyped('');
       setAdds((count) => count + 1);
-      // Even if the sheet was swiped shut meanwhile: the Feed was found, so its chip opens.
-      onFeed(outcome.feedId);
-    }
-  };
-  const submit = () => addFrom(typed);
+    },
+  });
+  const { adding, looking, preview, resting, submit, choose } = flow;
+  const error = view.status === 'error' ? ERRORS[view.reason] : null;
 
   return (
     <NativeSheet open={open} onClose={onClose}>
-      {/* Scrolls past most of the screen: a site can offer up to ten feeds, and the largest font needs room (Q16). */}
-      <ScrollView testID={testID} style={{ maxHeight: height * SHEET_MAX }} keyboardShouldPersistTaps="handled">
-        <View className="gap-group px-edge pb-section">
-          <AppText variant="title" className="text-text">
-            {heading}
-          </AppText>
-          {hint ? (
-            <AppText variant="label" className="text-text-muted">
-              {hint}
+      {/* Most of the screen at most: a site can offer up to ten feeds, and the largest font needs room (Q16). */}
+      <View style={{ maxHeight: height * SHEET_MAX }}>
+        <ScrollView testID={testID} style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
+          <View className="gap-group px-edge pb-section">
+            <AppText variant="title" className="text-text">
+              {heading}
             </AppText>
-          ) : null}
-          {/* Material's filled field, its label floating inside it (FEE-81). */}
-          <NativeTextField
-            key={adds}
-            label="Address or Handle"
-            placeholder={placeholder}
-            defaultValue={typed}
-            onChangeText={setTyped}
-            onSubmitEditing={() => void submit()}
-            editable={!adding}
-          />
-          {error ? (
-            <AppText variant="label" role="alert" className="text-text">
-              {error}
-            </AppText>
-          ) : null}
-          {view.status === 'choose' ? (
-            <View className="gap-related">
+            {hint ? (
               <AppText variant="label" className="text-text-muted">
-                This site has more than one feed. Choose one.
+                {hint}
               </AppText>
-              {view.choices.map((choice) => (
-                <Choice key={choice.url} choice={choice} onChoose={addFrom} />
-              ))}
-            </View>
-          ) : null}
-          <AppButton label={adding ? labels.busyLabel : labels.label} onPress={() => void submit()} busy={adding} disabled={!typed.trim()} />
-          {view.status === 'idle' && !typed.trim() ? idle : null}
-        </View>
-      </ScrollView>
+            ) : null}
+            {/* Material's filled field, its label floating inside it (FEE-81). */}
+            <NativeTextField
+              key={adds}
+              label="Address or Handle"
+              placeholder={placeholder}
+              defaultValue={typed}
+              onChangeText={setTyped}
+              onSubmitEditing={() => void submit()}
+              editable={!adding && !looking}
+            />
+            {error ? (
+              <AppText variant="label" role="alert" className="text-text">
+                {error}
+              </AppText>
+            ) : null}
+            {view.status === 'choose' ? (
+              <View className="gap-related">
+                <AppText variant="label" className="text-text-muted">
+                  This site has more than one feed. Choose one.
+                </AppText>
+                {view.choices.map((choice) => (
+                  <Choice key={choice.url} choice={choice} onChoose={(url) => void choose(url)} />
+                ))}
+              </View>
+            ) : null}
+            {preview ? <PreviewView preview={preview} /> : null}
+            {preview ? null : <SheetButton labels={labels} state={flow} disabled={!typed.trim()} onPress={() => void submit()} />}
+            {resting ? idle : null}
+          </View>
+        </ScrollView>
+        {/* Under a preview, Add Feed stays out of its scrolling, in reach however long it runs (FEED-208, Q16). */}
+        {preview ? (
+          <View className="px-edge pb-section pt-related">
+            <SheetButton labels={labels} state={flow} previewed={preview.title} onPress={() => void submit()} />
+          </View>
+        ) : null}
+      </View>
     </NativeSheet>
   );
 }

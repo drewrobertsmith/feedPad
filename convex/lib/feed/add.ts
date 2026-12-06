@@ -241,12 +241,18 @@ const withSizes = Effect.fnUntraced(function* (found: Found): Effect.fn.Return<F
 });
 
 /**
- * `findFeed` for a new Feed, named and pictured by its site: its homepage is read when a website didn't lead here, and
- * its images are sized.
+ * `findFeed` for a Feed to be named and pictured by its site, as previewing shows it (FEED-208): its homepage is read
+ * when a website didn't lead here. Its images aren't sized: a preview shows none.
  */
-export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+export const findFeedToPreview = Effect.fn('findFeedToPreview')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   const found = yield* findFeed(url, book);
   if (!found.ok) return found;
   const meta = found.meta ?? (yield* homepageMeta(found.outcome.siteUrl, { host: new URL(found.feedUrl).hostname }));
-  return yield* withSizes({ ...found, meta });
+  return { ...found, meta };
+});
+
+/** `findFeedToPreview` for a new Feed: its images are sized too, so they keep their own shape (FEE-166). */
+export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+  const found = yield* findFeedToPreview(url, book);
+  return found.ok ? yield* withSizes(found) : found;
 });

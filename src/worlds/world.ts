@@ -7,7 +7,7 @@ import type { Environment } from '@/environment';
 import type { Connection } from '@/feeds/connection';
 import { memoryPlaceStore, type Place } from '@/navigation/place';
 import { usePull } from '@/feeds/use-pull';
-import { isAddress, type AddFeedReason, type AddFeedView, type AddOutcome, type ArticleRow, type ArticleView, type FeedChip, type FeedsData, type FetchFailure } from '@/feeds/feeds-data';
+import { isAddress, type AddFeedReason, type AddFeedView, type AddOutcome, type AddressForm, type FeedPreview, type ArticleRow, type ArticleView, type FeedChip, type FeedsData, type FetchFailure } from '@/feeds/feeds-data';
 import {
   FIXTURE_ACCOUNT,
   FIXTURE_ARTICLE,
@@ -22,6 +22,9 @@ import {
   FIXTURE_NO_AUTHOR_ARTICLE,
   FIXTURE_NO_LEAD_IMAGE_ARTICLE,
   FIXTURE_NOW,
+  FIXTURE_PREVIEW,
+  FIXTURE_PREVIEW_EMPTY,
+  FIXTURE_PREVIEW_UNTITLED,
   FIXTURE_OMITTED_ARTICLE,
   FIXTURE_CODE_ARTICLE,
   FIXTURE_POSTS_ARTICLE,
@@ -80,10 +83,12 @@ export type WorldSpec = {
   /** The Feeds with a live Return (FEE-157), newest first: their chips lead the row, as the server sends them. */
   returned?: readonly string[];
   /**
-   * Where adding a Feed is up to. Defaults to idle, where adding succeeds. `choose`: a site with
-   * several feeds. `already`: adding finds The Verge, already followed. Any other is that error.
+   * Where adding a Feed is up to. Defaults to idle, where previewing finds Kottke and adding it succeeds. `looking`:
+   * the preview on its way. `preview`, `preview-untitled`, `preview-empty`: a site's, an account's or an empty Feed's
+   * preview showing, as typed (FEED-208). `choose`: a site with several feeds. `already`: previewing finds The Verge,
+   * already followed. Any other is that error.
    */
-  addFeed?: 'idle' | 'busy' | 'choose' | 'already' | AddFeedReason;
+  addFeed?: 'idle' | 'looking' | 'busy' | 'choose' | 'already' | PreviewWorld | AddFeedReason;
   /**
    * A fetch brings new Articles while the screen is open (FEE-102): `later` adds them when the world's
    * `arrive` is called (tests call it; the state gallery calls it a moment after the world opens).
@@ -151,6 +156,8 @@ export type WorldSpec = {
 /** What a world's fake Feeds were asked to do. */
 export type FeedsLog = {
   added: string[];
+  /** Addresses previewed (FEED-208), as typed. */
+  looked: string[];
   refreshes: number;
   read: string[];
   removed: string[];
@@ -164,6 +171,7 @@ export type FeedsLog = {
 
 const emptyLog = (): FeedsLog => ({
   added: [],
+  looked: [],
   refreshes: 0,
   read: [],
   removed: [],
@@ -210,9 +218,20 @@ export type WorldFeeds = FeedsData & {
 
 const HOUR = 3_600_000;
 
+/** The previews a world's Add a Feed can show (FEED-208), and the text each was looked up by. */
+type PreviewWorld = 'preview' | 'preview-untitled' | 'preview-empty';
+const PREVIEWS: Record<PreviewWorld, { typed: string; preview: FeedPreview }> = {
+  preview: { typed: 'kottke.org', preview: FIXTURE_PREVIEW },
+  'preview-untitled': { typed: '@jane@social.example', preview: FIXTURE_PREVIEW_UNTITLED },
+  'preview-empty': { typed: 'kill-the-newsletter.example/feeds/abc123.xml', preview: FIXTURE_PREVIEW_EMPTY },
+};
+const isPreviewWorld = (state: string): state is PreviewWorld => state in PREVIEWS;
+
 /** Where adding a Feed, or giving one a new address, starts in a world. */
 function addressView(state: NonNullable<WorldSpec['addFeed']>): AddFeedView {
   if (state === 'idle' || state === 'already') return { status: 'idle' };
+  if (state === 'looking') return { status: 'looking' };
+  if (isPreviewWorld(state)) return { status: 'preview', ...PREVIEWS[state] };
   if (state === 'busy') return { status: 'busy' };
   if (state === 'choose') return { status: 'choose', choices: FIXTURE_CHOICES };
   return { status: 'error', reason: state };
@@ -222,16 +241,34 @@ function addressView(state: NonNullable<WorldSpec['addFeed']>): AddFeedView {
  * A world's address form (adding, or a new address): as the app's, text that isn't an address is never sent (FEE-96);
  * an error stays on the screen until the next try.
  */
-function useAddress(start: AddFeedView, send: (url: string) => Promise<AddOutcome>) {
+function useAddress(start: AddFeedView, send: (url: string) => Promise<AddOutcome>): AddressForm;
+function useAddress(
+  start: AddFeedView,
+  send: (url: string) => Promise<AddOutcome>,
+  find: (typed: string) => Promise<AddFeedView | AddOutcome>,
+): Required<AddressForm>;
+function useAddress(start: AddFeedView, send: (url: string) => Promise<AddOutcome>, find?: (typed: string) => Promise<AddFeedView | AddOutcome>): AddressForm {
   const [view, setView] = useState(start);
-  const add = (url: string): Promise<AddOutcome> => {
-    if (!isAddress(url)) {
-      setView({ status: 'error', reason: 'invalid-url' });
-      return Promise.resolve({ kind: 'stay' });
-    }
-    return send(url);
+  const refused = (url: string) => {
+    if (isAddress(url)) return false;
+    setView({ status: 'error', reason: 'invalid-url' });
+    return true;
   };
-  return { view, add };
+  const add = (url: string): Promise<AddOutcome> => (refused(url) ? Promise.resolve({ kind: 'stay' }) : send(url));
+  if (!find) return { view, add };
+  /** Previewing (FEED-208): the world's answer is a view to show, or an outcome (a Feed already followed). */
+  const look = async (typed: string): Promise<AddOutcome> => {
+    if (refused(typed.trim())) return { kind: 'stay' };
+    setView({ status: 'looking' });
+    const answer = await find(typed.trim());
+    if ('kind' in answer) {
+      setView({ status: 'idle' });
+      return answer;
+    }
+    setView(answer);
+    return { kind: 'stay' };
+  };
+  return { view, add, look };
 }
 
 /** A world's Feeds and Articles: fixture data, and a log of what it's asked. */
@@ -412,17 +449,28 @@ export function worldFeeds(
       return articleView;
     },
     useAddFeed: () =>
-      useAddress(addView, (url) => {
-        log.added.push(url);
-        // Busy stays busy; an error stays on the screen; idle adds the Feed.
-        if (addFeed === 'busy') return new Promise(() => {});
-        if (addFeed === 'idle') {
-          addChip(FIXTURE_ADDED_CHIP);
-          return Promise.resolve({ kind: 'added', feedId: FIXTURE_ADDED_CHIP.id });
-        }
-        if (addFeed === 'already') return Promise.resolve({ kind: 'already', title: 'The Verge', feedId: 'f1' });
-        return Promise.resolve({ kind: 'stay' });
-      }),
+      useAddress(
+        addView,
+        (url) => {
+          log.added.push(url);
+          // Busy stays busy; an error stays on the screen; idle and a preview add the Feed.
+          if (addFeed === 'busy') return new Promise(() => {});
+          if (addFeed === 'idle' || isPreviewWorld(addFeed)) {
+            addChip(FIXTURE_ADDED_CHIP);
+            return Promise.resolve({ kind: 'added', feedId: FIXTURE_ADDED_CHIP.id });
+          }
+          return Promise.resolve({ kind: 'stay' });
+        },
+        (typed) => {
+          log.looked.push(typed);
+          // Looking stays looking; idle previews Kottke, a preview world its own; the rest answer as they start.
+          if (addFeed === 'looking') return new Promise(() => {});
+          if (addFeed === 'already') return Promise.resolve({ kind: 'already', title: 'The Verge', feedId: 'f1' });
+          if (addFeed === 'idle') return Promise.resolve({ status: 'preview', typed, preview: FIXTURE_PREVIEW });
+          if (isPreviewWorld(addFeed)) return Promise.resolve({ status: 'preview', typed, preview: PREVIEWS[addFeed].preview });
+          return Promise.resolve(addView);
+        },
+      ),
     useNewAddress: (feedId) =>
       useAddress(addressView(newAddress), (url) => {
         log.moved.push({ id: feedId, url });

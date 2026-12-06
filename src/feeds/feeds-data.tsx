@@ -99,14 +99,41 @@ export type AddOutcome =
   | { kind: 'already'; title: string; feedId: string }
   | { kind: 'stay' };
 
-/** A form that takes an address: where it's up to, and `add`, which resolves to what happened. */
-export type AddressForm = { view: AddFeedView; add: (typed: string) => Promise<AddOutcome> };
+/**
+ * A form that takes an address: where it's up to, and `add`, which resolves to what happened. One that previews first
+ * (FEED-208) also has `look`, which finds the Feed as adding would but adds nothing: it resolves to `stay` with the
+ * preview, choices or error in the view, or to `already` for a Feed the User follows.
+ */
+export type AddressForm = {
+  view: AddFeedView;
+  add: (typed: string) => Promise<AddOutcome>;
+  look?: (typed: string) => Promise<AddOutcome>;
+};
+
+/** One of a previewed Feed's newest Articles (FEED-208): its title, or an untitled Article's first words (T75). */
+export type PreviewArticle = { title?: string; text?: string; publishedAt?: number };
+
+/** A Feed found but not added (FEED-208): what Add Feed would add, and enough to tell it's the one meant. */
+export type FeedPreview = {
+  /** The feed found, which Add Feed adds: never the text typed, so the Feed added is the one shown. */
+  feedUrl: string;
+  title: string;
+  siteUrl?: string;
+  iconUrl?: string;
+  /** Newest first, five at most; none for a Feed with no Articles yet. */
+  articles: PreviewArticle[];
+};
 
 /** A feed a site advertises, to choose from (T21). */
 export type FeedChoice = { url: string; title: string };
 
 export type AddFeedView =
   | { status: 'idle' }
+  /** Finding the Feed to preview (FEED-208). */
+  | { status: 'looking' }
+  /** A Feed found for `typed`, the text looked up: editing the field leaves it behind (FEED-208). */
+  | { status: 'preview'; typed: string; preview: FeedPreview }
+  /** Adding a Feed. */
   | { status: 'busy' }
   | { status: 'error'; reason: AddFeedReason }
   | { status: 'choose'; choices: FeedChoice[] };
@@ -132,8 +159,9 @@ export type FeedsData = {
    */
   usePrefetchArticle: () => (id: string) => void;
   /**
-   * Adding a Feed: where it's up to, and `add`, which resolves to what happened. Only an address is
-   * added (T21); any other text is the invalid-address error, with nothing sent (FEE-96).
+   * Adding a Feed: where it's up to, `look`, which previews the Feed at an address (FEED-208), and `add`, which
+   * resolves to what happened. Only an address is sent (T21); any other text is the invalid-address error, with
+   * nothing sent (FEE-96).
    */
   useAddFeed: () => AddressForm;
   /**

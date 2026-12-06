@@ -1,5 +1,5 @@
 import type { Account } from '@/auth/auth-context';
-import type { ArticleRow, FeedChip, ReadingArticle } from '@/feeds/feeds-data';
+import type { ArticleRow, FeedChip, FeedPreview, ReadingArticle } from '@/feeds/feeds-data';
 
 import { FIREBALL_ICON, FRAME_PHOTO, INFOGRAPHIC, PORTRAIT_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
 
@@ -422,6 +422,37 @@ export const FIXTURE_SOCIAL_CHIPS: FeedChip[] = [
 
 /** The Feed a world's Add a Feed adds: it joins the chips once added (FEE-45). */
 export const FIXTURE_ADDED_CHIP: FeedChip = { id: 'f9', title: 'Kottke' };
+
+/** What a world's Add a Feed previews (FEED-208): the Feed it then adds, with its five newest Articles. */
+export const FIXTURE_PREVIEW: FeedPreview = {
+  feedUrl: 'https://feeds.kottke.org/main',
+  title: 'Kottke',
+  siteUrl: 'https://kottke.org',
+  iconUrl: FIREBALL_ICON,
+  articles: [
+    { title: 'The Ocean Is Louder Than It Used to Be', publishedAt: FIXTURE_NOW - 2 * 3_600_000 },
+    { title: 'A Tiny Museum of Lost Umbrellas', publishedAt: FIXTURE_NOW - 6 * 3_600_000 },
+    { title: 'How Typesetters Fit a Newspaper Before Computers', publishedAt: FIXTURE_NOW - 27 * 3_600_000 },
+    { title: 'Ten Minutes of Rain on a Tin Roof', publishedAt: FIXTURE_NOW - 3 * 24 * 3_600_000 },
+    { title: 'The Long Afterlife of a Pay Phone', publishedAt: FIXTURE_NOW - 9 * 24 * 3_600_000 },
+  ],
+};
+
+/** An account's preview (FEED-208, T75): untitled posts, by their first words. Made-up people (Q22). */
+export const FIXTURE_PREVIEW_UNTITLED: FeedPreview = {
+  feedUrl: 'https://social.example/@jane.rss',
+  title: 'Jane Example',
+  siteUrl: 'https://social.example/@jane',
+  articles: FIXTURE_SOCIAL_ROWS.filter((row) => row.feedId === 'fm').map(({ text, publishedAt }) => ({ text, publishedAt })),
+};
+
+/** A new newsletter inbox (FEED-208): no Articles yet, and no icon, but it can still be added. */
+export const FIXTURE_PREVIEW_EMPTY: FeedPreview = {
+  feedUrl: 'https://kill-the-newsletter.example/feeds/abc123.xml',
+  title: 'Money Stuff',
+  siteUrl: 'https://kill-the-newsletter.example',
+  articles: [],
+};
 
 /** Someone following eight Feeds, one with a long name: the chip row runs off-screen (FEE-44). */
 export const FIXTURE_MANY_CHIPS: FeedChip[] = [

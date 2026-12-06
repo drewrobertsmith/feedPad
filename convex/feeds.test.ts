@@ -930,3 +930,142 @@ describe('an account is named after its person, and a fediverse handle adds it (
     });
   });
 });
+
+describe('previewing a Feed before adding it (FEED-208)', () => {
+  /** The fake network as a map of addresses; anything else is a 404. */
+  const route = (pages: Record<string, () => Response | Promise<Response>>) =>
+    network.mockImplementation(async (url) => (pages[url] ?? (() => new Response('nope', { status: 404 })))());
+  const stored = (t: Awaited<ReturnType<typeof setup>>['t']) =>
+    t.run(async (ctx) => ({ feeds: await ctx.db.query('feeds').collect(), articles: await ctx.db.query('articles').collect() }));
+  const failures = (t: Awaited<ReturnType<typeof setup>>['t']) =>
+    t.run(async (ctx) => (await ctx.db.query('addFailures').collect()).map(({ host, reason }) => ({ host, reason })));
+  /** An RSS feed of `count` posts, an hour apart, the newest first in time but not in order. */
+  const rssOf = (count: number) => {
+    const now = Date.UTC(2026, 11, 6, 12);
+    const items = Array.from({ length: count }, (_, i) => ({ i, at: now - i * 3_600_000 }))
+      // Shuffled: the preview orders by date, not by the feed's order.
+      .sort((x, y) => (x.i % 2) - (y.i % 2))
+      .map(({ i, at }) => `<item><title>Post ${i}</title><guid>p${i}</guid><pubDate>${new Date(at).toUTCString()}</pubDate></item>`);
+    return `<rss version="2.0"><channel><title>Site Example</title><link>https://site.example.com/</link>${items.join('')}</channel></rss>`;
+  };
+  const SITE = 'https://site.example.com/';
+  const SITE_PAGE = () =>
+    new Response(
+      '<!doctype html><html><head><meta property="og:site_name" content="Site Example"><link rel="apple-touch-icon" href="/touch.png"><link rel="alternate" type="application/rss+xml" href="/rss.xml"></head><body></body></html>',
+    );
+
+  test("a site's address previews its Feed: named and iconed as adding would, its newest five Articles, and nothing stored", async () => {
+    const { t, a } = await setup();
+    route({ [SITE]: SITE_PAGE, 'https://site.example.com/rss.xml': () => new Response(rssOf(7)) });
+    expect(await a.action(api.feeds.preview, { url: 'site.example.com' })).toEqual({
+      ok: true,
+      preview: {
+        feedUrl: 'https://site.example.com/rss.xml',
+        title: 'Site Example',
+        siteUrl: 'https://site.example.com',
+        iconUrl: 'https://site.example.com/touch.png',
+        articles: [0, 1, 2, 3, 4].map((i) => ({ title: `Post ${i}`, publishedAt: Date.UTC(2026, 11, 6, 12) - i * 3_600_000 })),
+      },
+    });
+    expect(await stored(t)).toEqual({ feeds: [], articles: [] });
+  });
+
+  test('a Handle previews its account, named after the person, its posts by their first words', async () => {
+    const { t, a } = await setup();
+    const profile =
+      '<html><head><meta property="og:site_name" content="Social.example"><link rel="alternate" type="application/rss+xml" href="https://social.example/@jane.rss"></head><body></body></html>';
+    route({
+      'https://social.example/.well-known/webfinger?resource=acct%3Ajane%40social.example': () =>
+        new Response(JSON.stringify({ links: [{ rel: 'http://webfinger.net/rel/profile-page', href: 'https://social.example/@jane' }] })),
+      'https://social.example/@jane': () => new Response(profile),
+      'https://social.example/@jane.rss': () => new Response(mastodon),
+    });
+    const answer = await a.action(api.feeds.preview, { url: '@jane@social.example' });
+    expect(answer).toMatchObject({
+      ok: true,
+      preview: { title: 'Jane Example', iconUrl: 'https://files.social.example/accounts/avatars/jane.jpg', feedUrl: 'https://social.example/@jane.rss' },
+    });
+    const { articles } = (answer as Extract<typeof answer, { ok: true }>).preview;
+    expect(articles).toHaveLength(2);
+    for (const article of articles) {
+      expect(article).not.toHaveProperty('title');
+      expect(article.text).toBeTruthy();
+    }
+    expect(await stored(t)).toEqual({ feeds: [], articles: [] });
+  });
+
+  test('a feed with no Articles yet previews with none', async () => {
+    const { a } = await setup();
+    route({ [FEED_URL]: () => new Response('<rss version="2.0"><channel><title>Money Stuff</title></channel></rss>') });
+    expect(await a.action(api.feeds.preview, { url: FEED_URL })).toMatchObject({ ok: true, preview: { title: 'Money Stuff', articles: [] } });
+  });
+
+  test("a Feed already followed answers as adding does, before anything is fetched", async () => {
+    const { a } = await setup();
+    await a.action(api.feeds.add, { url: FEED_URL });
+    network.mockClear();
+    expect(await a.action(api.feeds.preview, { url: FEED_URL })).toEqual({
+      ok: false,
+      reason: 'already-added',
+      title: 'The Verge - Full RSS for subscribers | The Verge',
+      feedId: expect.any(String),
+    });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  test('a site with several feeds offers them to choose from', async () => {
+    const { a } = await setup();
+    route({
+      [SITE]: () =>
+        new Response(
+          '<html><head><link rel="alternate" type="application/rss+xml" title="All posts" href="/rss.xml"><link rel="alternate" type="application/atom+xml" title="Reviews" href="/reviews.atom"></head></html>',
+        ),
+    });
+    expect(await a.action(api.feeds.preview, { url: SITE })).toEqual({
+      ok: false,
+      reason: 'choose',
+      choices: [
+        { url: 'https://site.example.com/rss.xml', title: 'All posts' },
+        { url: 'https://site.example.com/reviews.atom', title: 'Reviews' },
+      ],
+    });
+  });
+
+  test('text that is not an address is refused without fetching', async () => {
+    const { a } = await setup();
+    expect(await a.action(api.feeds.preview, { url: 'the verge' })).toEqual({ ok: false, reason: 'invalid-url' });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['unreachable', async () => Promise.reject(new TypeError('down')), 'unreachable'],
+    ['a page with no feed', async () => new Response('<!doctype html><html><body>Hi</body></html>'), 'no-feed-found'],
+  ])('a feed that is %s answers as adding does, and is recorded by its host alone (T59)', async (_, answer, reason) => {
+    const { t, a } = await setup();
+    network.mockImplementation(answer);
+    expect(await a.action(api.feeds.preview, { url: FEED_URL })).toEqual({ ok: false, reason });
+    expect(await failures(t)).toEqual([{ host: 'www.theverge.com', reason }]);
+    expect(await stored(t)).toEqual({ feeds: [], articles: [] });
+  });
+
+  test('signed out, it is refused without fetching (Q10)', async () => {
+    const { t } = await setup();
+    await expect(t.action(api.feeds.preview, { url: FEED_URL })).rejects.toThrow(/SIGNED_OUT/);
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  test('no log line holds the address or the Handle (Q9)', async () => {
+    const lines: string[] = [];
+    for (const level of ['log', 'warn', 'error', 'info', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    }
+    const { a } = await setup();
+    let blips = 0;
+    network.mockImplementation(async () => (blips++ < 2 ? new Response('busy', { status: 502 }) : new Response(verge)));
+    await a.action(api.feeds.preview, { url: FEED_URL });
+    await a.action(api.feeds.preview, { url: '@nobody@social.example' });
+    expect(lines.some((line) => line.includes('retrying'))).toBe(true);
+    expect(lines.filter((line) => /SECRET-KEY|subscriber-only|nobody/i.test(line))).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});

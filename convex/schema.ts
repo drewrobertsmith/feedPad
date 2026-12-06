@@ -133,4 +133,14 @@ export default defineSchema({
     reason: vAddFailure,
     at: v.number(),
   }).index('by_at', ['at']),
+  /**
+   * A preview pass (FEED-209): a User previewed this feed URL, spending one of their allowance (T60), so adding it
+   * before `expiresAt` spends nothing and uses the pass up. No Articles; forgotten when it expires; deleted with the
+   * Account (Q28). The URL stays on the server like a Feed's (Q9).
+   */
+  previewPasses: defineTable({
+    userId: v.id('users'),
+    url: v.string(),
+    expiresAt: v.number(),
+  }).index('by_user_url', ['userId', 'url']),
 });

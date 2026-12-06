@@ -15,7 +15,7 @@ import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
 import { returnOf } from './lib/feed/returns';
 import { vAddFailure, vAddFeedReason, vFeedChoice, vFetchFailure, vStoredArticle, vValidators, type AddFailure, type AddFeedReason, type FetchFailure } from './lib/feed/validators';
-import { rateLimiter } from './rateLimits';
+import { PREVIEW_PASS_TTL, rateLimiter } from './rateLimits';
 import { refreshFeedEffect, withNewSizes } from './refresh';
 
 /** Pulling down skips a Feed fetched this recently, so repeated pulls can't hammer a site. */
@@ -100,14 +100,17 @@ export const renameFromPageTitle = internalMutation({
 /** Failure rows are kept this long, then forgotten by the daily cleanup (FEE-162). */
 const FAILURE_RETENTION = 90 * 24 * 60 * 60 * 1000;
 
-/** The User's store as finding a Feed asks it (FEE-168): `self`, the Feed being given a new address, doesn't count (FEE-129). */
-function bookOf(ctx: ActionCtx, userId: Id<'users'>, self?: Id<'feeds'>): Book {
+/**
+ * The User's store as finding a Feed asks it (FEE-168): `self`, the Feed being given a new address, doesn't count
+ * (FEE-129). Only adding uses the User's preview passes (FEED-209): a preview or a new address always spends.
+ */
+function bookOf(ctx: ActionCtx, userId: Id<'users'>, { self, usePasses = false }: { self?: Id<'feeds'>; usePasses?: boolean } = {}): Book {
   return {
     followed: async (url) => {
       const following = await ctx.runQuery(internal.feeds.followed, { userId, url });
       return following !== null && following.feedId !== self ? following : null;
     },
-    spendAllowance: () => ctx.runMutation(internal.feeds.spendAddAllowance, { userId }),
+    spendAllowance: (url) => ctx.runMutation(internal.feeds.spendAddAllowance, { userId, ...(usePasses && url !== undefined ? { passUrl: url } : {}) }),
   };
 }
 
@@ -120,7 +123,7 @@ export const add = action({
   returns: vAddResult,
   handler: async (ctx, { url }): Promise<AddResult> => {
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
-    const found = await Effect.runPromise(findFeedToAdd(url, bookOf(ctx, userId)).pipe(Effect.provide(ServerLayer)));
+    const found = await Effect.runPromise(findFeedToAdd(url, bookOf(ctx, userId, { usePasses: true })).pipe(Effect.provide(ServerLayer)));
     if (!found.ok) {
       if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
       return found.answer;
@@ -148,8 +151,9 @@ export const add = action({
 
 /**
  * Previews the Feed at a typed address or Handle for the signed-in User (FEED-208): found exactly as adding finds it,
- * spending one of their allowance (T60), but nothing is stored. Answers adding's misses unchanged, a failure recorded by
- * its host alone (T59), or the Feed's name, picture, site and newest Articles. The address is never logged (Q9).
+ * spending one of their allowance (T60), but no Feed or Article is stored. Answers adding's misses unchanged, a failure
+ * recorded by its host alone (T59), or the Feed's name, picture, site and newest Articles, leaving a preview pass so
+ * adding the feed found spends nothing more (FEED-209). The address is never logged (Q9).
  */
 export const preview = action({
   args: { url: v.string() },
@@ -161,6 +165,7 @@ export const preview = action({
       if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
       return found.answer;
     }
+    await ctx.runMutation(internal.feeds.grantPreviewPass, { userId, url: found.feedUrl });
     return { ok: true, preview: previewOf(found) };
   },
 });
@@ -180,7 +185,7 @@ export const newAddress = action({
     if (!feedId) return { ok: false, reason: 'not-found' };
     // The Articles the Feed gains have their images sized; those it holds were sized when first stored (FEE-166).
     const found: Found | Miss = await Effect.runPromise(
-      findFeed(url, bookOf(ctx, userId, feedId)).pipe(
+      findFeed(url, bookOf(ctx, userId, { self: feedId })).pipe(
         Effect.flatMap((result): Effect.Effect<Found | Miss, never, FeedHttp> =>
           result.ok
             ? withNewSizes(ctx, feedId, result.outcome.articles).pipe(Effect.map((articles) => ({ ...result, outcome: { ...result.outcome, articles } })))
@@ -506,9 +511,53 @@ export const forgetAddFailures = internalMutation({
   },
 });
 
-/** Spends one of the User's allowance of fetching adds (T60), shared with guessing searches; false when none is left. */
+/**
+ * Spends one of the User's allowance of fetching adds (T60), shared with guessing searches; false when none is left.
+ * Given `passUrl`, the User's live preview pass for that feed URL is used up instead, spending nothing (FEED-209).
+ */
 export const spendAddAllowance = internalMutation({
-  args: { userId: v.id('users') },
+  args: { userId: v.id('users'), passUrl: v.optional(v.string()) },
   returns: v.boolean(),
-  handler: async (ctx, { userId }) => (await rateLimiter.limit(ctx, 'guessingSearch', { key: userId })).ok,
+  handler: async (ctx, { userId, passUrl }) => {
+    if (passUrl !== undefined) {
+      const pass = await ctx.db
+        .query('previewPasses')
+        .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', passUrl))
+        .first();
+      if (pass && pass.expiresAt > Date.now()) {
+        await ctx.db.delete(pass._id);
+        return true;
+      }
+    }
+    return (await rateLimiter.limit(ctx, 'guessingSearch', { key: userId })).ok;
+  },
+});
+
+/**
+ * Leaves the User a preview pass for a feed URL they just previewed (FEED-209), replacing any they had for it, and
+ * books its forgetting for when it expires.
+ */
+export const grantPreviewPass = internalMutation({
+  args: { userId: v.id('users'), url: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { userId, url }) => {
+    const old = await ctx.db
+      .query('previewPasses')
+      .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', url))
+      .collect();
+    await Promise.all(old.map((pass) => ctx.db.delete(pass._id)));
+    const passId = await ctx.db.insert('previewPasses', { userId, url, expiresAt: Date.now() + PREVIEW_PASS_TTL });
+    await ctx.scheduler.runAfter(PREVIEW_PASS_TTL, internal.feeds.forgetPreviewPass, { passId });
+    return null;
+  },
+});
+
+/** Forgets a preview pass once it expires (FEED-209); one already used, replaced or deleted with its Account is gone. */
+export const forgetPreviewPass = internalMutation({
+  args: { passId: v.id('previewPasses') },
+  returns: v.null(),
+  handler: async (ctx, { passId }) => {
+    if (await ctx.db.get(passId)) await ctx.db.delete(passId);
+    return null;
+  },
 });

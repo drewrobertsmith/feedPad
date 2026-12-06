@@ -37,7 +37,7 @@ const feedOf = new Map<Id<'users'>, Id<'feeds'>>();
 
 /**
  * A User with everything feedPad keeps for one: a Feed, two Articles with bodies, a session, a Google link,
- * a guessing search used (FEE-88), and a page read from the Feed's budget.
+ * a guessing search used (FEE-88), a page read from the Feed's budget, and a preview pass (FEED-209).
  */
 async function seedUser(t: ReturnType<typeof convexTest>, email: string, googleId: string) {
   const userId = await t.run(async (ctx) => {
@@ -50,6 +50,7 @@ async function seedUser(t: ReturnType<typeof convexTest>, email: string, googleI
       await ctx.db.insert('pageReads', { articleId, feedId, userId: id, state: 'pending' });
     }
     await rateLimiter.limit(ctx, 'pageRead', { key: feedId });
+    await ctx.db.insert('previewPasses', { userId: id, url: `https://${email}/other.xml`, expiresAt: Date.now() + 60_000 });
     feedOf.set(id, feedId);
     return id;
   });
@@ -80,6 +81,7 @@ async function holdings(t: ReturnType<typeof convexTest>, userId: Id<'users'>, g
     articles: (await ctx.db.query('articles').collect()).filter((row) => row.userId === userId).length,
     articleBodies: (await ctx.db.query('articleBodies').collect()).filter((row) => row.userId === userId).length,
     pageReads: (await ctx.db.query('pageReads').collect()).filter((row) => row.userId === userId).length,
+    previewPasses: (await ctx.db.query('previewPasses').collect()).filter((row) => row.userId === userId).length,
     sessions: (await ctx.runQuery(components.auth.public.listSessions, { userId })).length,
     googleLink: (await ctx.runQuery(components.authGoogle.provider.getUserIdByAccount, { providerAccountId: googleId })) === null ? 0 : 1,
     // A used guessing search shows as an allowance short of full; none left behind means a full one (FEE-88).
@@ -89,8 +91,8 @@ async function holdings(t: ReturnType<typeof convexTest>, userId: Id<'users'>, g
   }));
 }
 
-const NOTHING = { users: 0, feeds: 0, feedSchedules: 0, articles: 0, articleBodies: 0, pageReads: 0, sessions: 0, googleLink: 0, searchesUsed: 0, pagesUsed: 0 };
-const EVERYTHING = { users: 1, feeds: 1, feedSchedules: 1, articles: 2, articleBodies: 2, pageReads: 2, sessions: 1, googleLink: 1, searchesUsed: 1, pagesUsed: 1 };
+const NOTHING = { users: 0, feeds: 0, feedSchedules: 0, articles: 0, articleBodies: 0, pageReads: 0, previewPasses: 0, sessions: 0, googleLink: 0, searchesUsed: 0, pagesUsed: 0 };
+const EVERYTHING = { users: 1, feeds: 1, feedSchedules: 1, articles: 2, articleBodies: 2, pageReads: 2, previewPasses: 1, sessions: 1, googleLink: 1, searchesUsed: 1, pagesUsed: 1 };
 
 async function setup() {
   const t = convexTest(schema, modules);

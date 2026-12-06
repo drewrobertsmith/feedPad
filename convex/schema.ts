@@ -72,7 +72,10 @@ export default defineSchema({
     userId: v.id('users'),
     feedId: v.id('feeds'),
     guid: v.string(),
-    title: v.string(),
+    /** Absent for an untitled Article (FEED-179): a post its Feed gave text but no title. */
+    title: v.optional(v.string()),
+    /** An untitled Article's first words, plain, for its row (FEED-179). */
+    text: v.optional(v.string()),
     link: v.optional(v.string()),
     subtitle: v.optional(v.string()),
     publishedAt: v.number(),

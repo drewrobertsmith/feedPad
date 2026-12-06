@@ -45,10 +45,11 @@ function useSignedInQuery<Query extends FunctionReference<'query'>>(query: Query
 const shownTitles = new Map<string, string>();
 const TITLES_KEPT = 500;
 
-function rememberTitles(articles: { id: string; title: string }[] | undefined) {
+function rememberTitles(articles: { id: string; title?: string }[] | undefined) {
   for (const { id, title } of articles ?? []) {
     shownTitles.delete(id);
-    shownTitles.set(id, title);
+    // An untitled Article has no headline to carry (FEED-179).
+    if (title !== undefined) shownTitles.set(id, title);
   }
   for (const oldest of shownTitles.keys()) {
     if (shownTitles.size <= TITLES_KEPT) break;

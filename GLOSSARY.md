@@ -32,6 +32,10 @@ _Avoid_: System, automatic, follow the phone (in the app's words)
 One entry published in a Feed.
 _Avoid_: Item, entry, post, story
 
+**Untitled Article**:
+An Article its Feed gave no title, such as a post from a Mastodon or Bluesky account; its text is the whole Article, and its row shows its first words where a title would go.
+_Avoid_: Post, status, toot, skeet (in the app's words)
+
 **Subtitle**:
 The short line a Feed gives under an Article's title.
 _Avoid_: Summary, excerpt, dek, description

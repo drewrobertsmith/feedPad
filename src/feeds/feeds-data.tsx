@@ -13,7 +13,10 @@ export type ArticleRow = {
   id: string;
   /** Absent only for an Article whose Feed is gone; the server still allows it until FEE-98. */
   feedId?: string;
-  title: string;
+  /** Absent for an untitled Article (FEED-179), whose row shows its `text` where a title goes. */
+  title?: string;
+  /** An untitled Article's first words, plain (FEED-179). */
+  text?: string;
   subtitle?: string;
   /** The lead image beside it, when there is one. */
   imageUrl?: string;
@@ -31,7 +34,8 @@ export type ArticleRow = {
 
 /** One Article as the Reading view shows it. */
 export type ReadingArticle = {
-  title: string;
+  /** Absent for an untitled Article: the Reading view has no headline (FEED-179). */
+  title?: string;
   /** Its Feed, which the Reading view's Feed name links to (FEE-47); absent once removed (T23). */
   feedId?: string;
   feedTitle: string;

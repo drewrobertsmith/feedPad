@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import bluesky from './lib/feed/fixtures/bluesky.xml?raw';
+import mastodon from './lib/feed/fixtures/mastodon.xml?raw';
 import verge from './lib/feed/fixtures/verge.xml?raw';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import twins from './lib/feed/fixtures/page-format-twins.html?raw';
@@ -718,5 +720,51 @@ describe("a new Feed's images keep their own shape (FEE-166)", () => {
       { type: 'image', src: 'https://shapes.example.com/huge.png' },
     ]);
     expect(network.mock.calls.filter(([url]) => url === 'https://shapes.example.com/tall.png')).toHaveLength(1);
+  });
+});
+
+describe('a Mastodon or Bluesky profile is followed like any site (FEED-179)', () => {
+  /** A profile page advertising its account's RSS, as both networks' pages do. */
+  const profile = (rss: string) => `<html><head><title>Jane</title><link rel="alternate" type="application/rss+xml" href="${rss}"></head><body></body></html>`;
+
+  test.each([
+    ['Mastodon', 'https://social.example/@jane', 'https://social.example/@jane.rss', mastodon, 2],
+    ['Bluesky', 'https://bsky.app/profile/jane.example.com', 'https://bsky.app/profile/did:plc:abcdefghijklmnopqrstuvwx/rss', bluesky, 1],
+  ])('pasting a %s profile adds its Feed, with its posts on its page as untitled Articles', async (_, page, rss, xml, posts) => {
+    const { t, a } = await setup();
+    network.mockImplementation(async (url) =>
+      url === page
+        ? new Response(profile(rss), { status: 200, headers: { 'content-type': 'text/html' } })
+        : url === rss
+          ? new Response(xml, { status: 200, headers: { 'content-type': 'application/rss+xml' } })
+          : new Response('', { status: 404 }),
+    );
+    expect(await a.action(api.feeds.add, { url: page })).toMatchObject({ ok: true });
+    const feedId = await t.run(async (ctx) => (await ctx.db.query('feeds').first())!._id);
+    const rows = await a.query(api.articles.all, { feedId });
+    expect(rows).toHaveLength(posts);
+    for (const row of rows) {
+      expect(row).not.toHaveProperty('title');
+      expect(row).not.toHaveProperty('subtitle');
+      expect(row.text).toBeTruthy();
+    }
+    // Their text is whole: no page of theirs is waiting to be read (T8).
+    expect(await t.run((ctx) => ctx.db.query('pageReads').collect())).toEqual([]);
+    const opened = await a.query(api.articles.get, { id: rows[0].id });
+    expect(opened).not.toHaveProperty('title');
+    expect(opened!.blocks.length).toBeGreaterThan(0);
+  });
+
+  test("a Mastodon post's row text and body, and its lead image from its media", async () => {
+    const { t, a } = await setup();
+    network.mockImplementation(async (url) =>
+      url.endsWith('.rss') || url === 'https://social.example/@jane'
+        ? new Response(url.endsWith('.rss') ? mastodon : profile('https://social.example/@jane.rss'), { status: 200 })
+        : new Response('', { status: 404 }),
+    );
+    await a.action(api.feeds.add, { url: 'https://social.example/@jane' });
+    const feedId = await t.run(async (ctx) => (await ctx.db.query('feeds').first())!._id);
+    const [post] = await a.query(api.articles.all, { feedId });
+    expect(post).toMatchObject({ text: 'The garden is finally #autumn coloured. More at https://garden.example/notes', imageUrl: 'https://files.social.example/media/garden.jpg' });
   });
 });

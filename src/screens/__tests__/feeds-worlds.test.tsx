@@ -38,6 +38,7 @@ import {
   FIXTURE_EXTRACTING_ARTICLE,
   FIXTURE_NOW,
   FIXTURE_ROWS,
+  FIXTURE_SOCIAL_ROWS,
   FIXTURE_UNEXTRACTED_ARTICLE,
 } from '@/worlds/fixtures';
 import type { ArticleView } from '@/feeds/feeds-data';
@@ -77,6 +78,46 @@ afterEach(() => {
   jest.mocked(WebBrowser.openBrowserAsync).mockClear();
 });
 
+describe("an untitled Article's row (FEED-179)", () => {
+  const [post] = FIXTURE_SOCIAL_ROWS;
+
+  test.each([
+    [1, 3],
+    [2, 6],
+  ])("at font scale %d, shows its own words where a title goes, in the author's small voice, %d lines at most", async (fontScale, lines) => {
+    await open({ colorScheme: 'dark', feeds: 'social', fontScale });
+    const words = await screen.findByText(post.text!);
+    // Literata at the Subtitle's small size, never the headline's (Q29): a post doesn't read as a headline.
+    expect(words).toHaveStyle({ fontFamily: 'Literata', fontSize: 15 * fontScale, lineHeight: 22 * fontScale });
+    expect(words).toHaveProp('numberOfLines', lines);
+    // A titled Article's row is as it was.
+    expect(await screen.findByText(FIXTURE_ROWS[0].title!)).toHaveStyle({ fontSize: 19 * fontScale });
+  });
+
+  test('TalkBack reads it as its words, its Feed and its age', async () => {
+    await open({ colorScheme: 'dark', feeds: 'social' });
+    expect(await screen.findByRole('link', { name: `${post.text}, ${post.feedTitle}, ${publishedAgo(post.publishedAt, FIXTURE_NOW)}` })).toBeOnTheScreen();
+  });
+
+  test('a post with a picture keeps the lead image beside its words; one without has none', async () => {
+    await open({ colorScheme: 'dark', feeds: 'social' });
+    const pictured = FIXTURE_SOCIAL_ROWS.find((row) => row.imageUrl)!;
+    const plain = FIXTURE_SOCIAL_ROWS.find((row) => !row.imageUrl)!;
+    const row = (r: typeof pictured) => screen.findByRole('link', { name: new RegExp(`^${r.text!.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
+    expect(within(await row(pictured)).getByTestId('row-image')).toBeOnTheScreen();
+    expect(within(await row(plain)).queryByTestId('row-image')).toBeNull();
+  });
+});
+
+describe('an untitled Article opened (FEED-179)', () => {
+  test('shows its words and its Feed, with no headline, never a blank page', async () => {
+    await open({ colorScheme: 'dark', section: 'article', article: 'untitled' });
+    expect(await screen.findByText('The garden is finally coloured for autumn: the maple by the gate went red overnight.')).toBeOnTheScreen();
+    expect(screen.getByRole('link', { name: 'Jane Example, open its Articles' })).toBeOnTheScreen();
+    expect(screen.queryAllByRole('heading')).toHaveLength(0);
+  });
+});
+
 describe('All', () => {
   type Shows = {
     rows: number;
@@ -102,6 +143,9 @@ describe('All', () => {
   const ROWS = FIXTURE_ROWS.length;
   const READ = FIXTURE_ROWS.filter((r) => r.read).length;
   const VERGE_ROWS = FIXTURE_ROWS.filter((r) => r.feedId === 'f1').length;
+  const SOCIAL_ROWS = ROWS + FIXTURE_SOCIAL_ROWS.length;
+  const MASTODON_ROWS = FIXTURE_SOCIAL_ROWS.filter((r) => r.feedId === 'fm').length;
+  const social = { rows: SOCIAL_ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: SOCIAL_ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true } as const;
   const pictures = { rows: ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true } as const;
   const SHOWS: Record<AllWorldId, Shows> = {
     'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
@@ -147,6 +191,11 @@ describe('All', () => {
     'all-images-loading-remove-animations': { ...pictures, theme: 'dark', imageSwap: 'instant', fab: true },
     'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
     'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    // FEED-179: untitled posts take their place among titled Articles, newest first, every one naming its Feed.
+    'all-social': { ...social, theme: 'dark' },
+    'all-social-light': { ...social, theme: 'light' },
+    'all-social-largest-font': { ...social, theme: 'dark', titleSize: 48 },
+    'feed-social': { ...social, rows: MASTODON_ROWS, read: 0, selected: 'Jane Example', feedNames: 0, theme: 'dark' },
   };
 
   test.each(ALL_WORLDS)('$label', async ({ id, spec }) => {

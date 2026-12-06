@@ -36,6 +36,10 @@ _Avoid_: Item, entry, post, story
 An Article its Feed gave no title, such as a post from a Mastodon or Bluesky account; its text is the whole Article, and its row shows its first words where a title would go.
 _Avoid_: Post, status, toot, skeet (in the app's words)
 
+**Handle**:
+A Mastodon or other fediverse account's address, `@jane@mastodon.social` or `jane@mastodon.social`. Typed into Add a Feed, it follows that account: feedPad asks the account's server for its profile, and the Feed is named after the person (FEED-181). A handle is never logged.
+_Avoid_: Username, account name, address (when meaning a handle)
+
 **Subtitle**:
 The short line a Feed gives under an Article's title.
 _Avoid_: Summary, excerpt, dek, description

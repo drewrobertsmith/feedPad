@@ -1,10 +1,10 @@
-import { Cause, Effect, Option } from 'effect';
+import { Cause, Effect, Option, Schema } from 'effect';
 
 import type { Id } from '../../_generated/dataModel';
 import { findFeedLinks, siteMeta, type FeedLink, type SiteMeta } from './discover';
 import { fetchFeedEffect, type FetchOutcome } from './fetch';
 import { commonFeedUrls } from './find';
-import { safeUrl, type FeedHttp } from './http';
+import { FeedHttp, safeUrl } from './http';
 import { withImageSizes } from './sizes';
 import type { AddFailure, AddFeedReason } from './validators';
 
@@ -40,6 +40,30 @@ type Fetched = Extract<FetchOutcome, { _tag: 'Fetched' }>;
 export type Found = { ok: true; feedUrl: string; outcome: Fetched; meta?: SiteMeta };
 /** No feed at a typed address: the answer for the app, and what the failure table records, if it's a failure (FEE-162). */
 export type Miss = { ok: false; answer: AddAnswer; failure?: { host: string; reason: AddFailure } };
+
+/** A fediverse handle as typed: `@user@host` or `user@host`, with no scheme or path (FEED-181). */
+const HANDLE = /^@?([a-z0-9_.-]{1,64})@([a-z0-9.-]{1,253})$/i;
+
+/** An account on an instance, from its handle. */
+type Handle = { user: string; host: string };
+
+/**
+ * The account a typed handle names, or null when what's typed isn't one: then it's an address (FEED-181). One spelling
+ * per account, lower-cased, as instances look accounts up. The host must be one the fetch policy allows (T18), so a
+ * handle on a local or IP host is refused the address's way.
+ */
+function handleOf(typed: string): Handle | null {
+  const match = HANDLE.exec(typed.trim());
+  if (!match) return null;
+  const host = safeUrl(`https://${match[2]}/`)?.hostname;
+  return host ? { user: match[1].toLowerCase(), host } : null;
+}
+
+/** WebFinger's answer, untrusted: only its links' relations and addresses are read (RFC 7033). */
+const decodeJrd = Schema.decodeUnknownOption(
+  Schema.fromJsonString(Schema.Struct({ links: Schema.Array(Schema.Struct({ rel: Schema.String, href: Schema.optionalKey(Schema.String) })) })),
+);
+const PROFILE_PAGE = 'http://webfinger.net/rel/profile-page';
 
 /** A typed address without a scheme is a website: `theverge.com` means `https://theverge.com` (T21). */
 function withScheme(typed: string): string {
@@ -150,16 +174,56 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
 });
 
 /**
+ * Finding the feed of the account a handle names (FEED-181): its instance's WebFinger gives its profile page, which is
+ * then found exactly as if its address had been typed. The whole lookup is one add, spending the allowance once (T60),
+ * and failures are recorded by the instance's host alone, never the handle (T9, Q9).
+ */
+const findByHandle = Effect.fnUntraced(function* ({ user, host }: Handle, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+  const fail = (reason: Exclude<AddFeedReason, 'limited'>, recorded: AddFailure = reason): Miss => ({
+    ok: false,
+    answer: { ok: false, reason },
+    failure: { host, reason: recorded },
+  });
+  if (!(yield* Effect.promise(() => book.spendAllowance()))) return { ok: false, answer: { ok: false, reason: 'limited' } };
+  const http = yield* FeedHttp;
+  const resource = encodeURIComponent(`acct:${user}@${host}`);
+  const reply = yield* http.get(`https://${host}/.well-known/webfinger?resource=${resource}`).pipe(Effect.result);
+  if (reply._tag === 'Failure') {
+    switch (reply.failure._tag) {
+      case 'NotFound':
+        return fail('handle-not-found');
+      case 'Blocked':
+        return fail('unreachable', 'blocked');
+      case 'InvalidUrl':
+        return fail('invalid-url');
+      case 'TooLarge':
+        return fail('too-large');
+      default:
+        // Down, busy, or too slow: the instance couldn't be reached.
+        return fail('unreachable');
+    }
+  }
+  if (reply.success._tag !== 'Fetched') return fail('unreachable');
+  const page = Option.flatMapNullishOr(decodeJrd(reply.success.body), (jrd) => jrd.links.find((link) => link.rel === PROFILE_PAGE)?.href);
+  const profile = Option.isSome(page) && page.value.length <= MAX_URL ? safeUrl(page.value)?.href : undefined;
+  if (!profile) return fail('no-feed-found');
+  // The allowance is spent: the profile page is found without spending it again.
+  return yield* findAt(profile, host, { ...book, spendAllowance: async () => true });
+});
+
+/**
  * Finds the feed at a typed address, as adding does (T21, T22): a feed URL, or a website's one feed link or a guessed
  * path; several links to choose from; or why not. A Feed the User already follows there is found before anything is
  * fetched. A bug is logged with the typed host only, never the URL (Q9), and answered as unreachable.
  */
 export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+  // A fediverse handle is looked up before anything is read as an address (FEED-181).
+  const handle = url.length <= MAX_URL ? handleOf(url) : null;
   // One spelling per Feed: the parsed URL, its host lower-cased and its spaces trimmed.
-  const typed = url.length <= MAX_URL ? safeUrl(withScheme(url))?.href : undefined;
-  if (!typed) return { ok: false, answer: { ok: false, reason: 'invalid-url' } };
-  const host = new URL(typed).hostname;
-  return yield* findAt(typed, host, book).pipe(
+  const typed = handle || url.length > MAX_URL ? undefined : safeUrl(withScheme(url))?.href;
+  if (!handle && !typed) return { ok: false, answer: { ok: false, reason: 'invalid-url' } };
+  const host = handle ? handle.host : new URL(typed!).hostname;
+  return yield* (handle ? findByHandle(handle, book) : findAt(typed!, host, book)).pipe(
     Effect.catchDefect((defect) =>
       Effect.logError('defect while finding a Feed', Cause.die(defect)).pipe(
         // Only the defect's line names the site; routine lines, retries included, never do (FEE-113).

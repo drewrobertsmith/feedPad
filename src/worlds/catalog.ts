@@ -151,6 +151,8 @@ export const ADD_FEED_WORLDS = [
   { id: 'add-invalid', label: 'Not an address', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'invalid-url' } },
   // Past the User's allowance of adds (T60): nothing was fetched.
   { id: 'add-limited', label: 'Too many adds', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'limited' } },
+  // A fediverse handle its instance has no account for (FEED-181).
+  { id: 'add-handle-not-found', label: 'No account for that handle', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'handle-not-found' } },
   {
     id: 'add-largest-font',
     label: 'Add a Feed, largest font size',

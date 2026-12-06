@@ -312,3 +312,36 @@ describe('an item with no title but text is an untitled Article (FEED-179)', () 
     expect(parse(xml).articles[0]).toEqual({ guid: '1', title: 'Hi', subtitle: 'Short.' });
   });
 });
+
+describe("a feed of one page of its site: a profile's (FEED-181)", () => {
+  test.each([
+    ['a Mastodon profile', mastodon, true],
+    ['a Bluesky profile', bluesky, true],
+    ["a site's homepage", '<rss version="2.0"><channel><title>T</title><link>https://site.example.com/</link></channel></rss>', false],
+    ['no link', '<rss version="2.0"><channel><title>T</title></channel></rss>', false],
+    ['an Atom profile', '<feed xmlns="http://www.w3.org/2005/Atom"><title>J</title><link href="https://social.example/@jane"/></feed>', true],
+    ["an Atom site's homepage", '<feed xmlns="http://www.w3.org/2005/Atom"><title>J</title><link href="https://social.example"/></feed>', false],
+  ])('%s: %s', (_, xml, ofOnePage) => {
+    expect(parse(xml).ofOnePage === true).toBe(ofOnePage);
+  });
+});
+
+describe("a feed's own picture: an account's avatar (FEED-181)", () => {
+  test("an RSS channel's image is read", () => {
+    expect(parse(mastodon).imageUrl).toBe('https://files.social.example/accounts/avatars/jane.jpg');
+  });
+
+  test("an Atom feed's icon is read, resolved against its link", () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Jane</title><link href="https://social.example/@jane"/><icon>/avatars/jane.png</icon></feed>`;
+    expect(parse(xml).imageUrl).toBe('https://social.example/avatars/jane.png');
+  });
+
+  test.each([
+    ['none at all', '<rss version="2.0"><channel><title>T</title></channel></rss>'],
+    ['not https', '<rss version="2.0"><channel><title>T</title><image><url>http://x.example.com/a.png</url></image></channel></rss>'],
+    ['on an IP address', '<rss version="2.0"><channel><title>T</title><image><url>https://127.0.0.1/a.png</url></image></channel></rss>'],
+    ['too long', `<rss version="2.0"><channel><title>T</title><image><url>https://x.example.com/${'a'.repeat(3000)}.png</url></image></channel></rss>`],
+  ])('a picture that is %s is none', (_, xml) => {
+    expect(parse(xml)).not.toHaveProperty('imageUrl');
+  });
+});

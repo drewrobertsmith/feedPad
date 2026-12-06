@@ -13,6 +13,8 @@ export type { FetchFailure };
 export const REASONS = {
   InvalidUrl: 'invalid-url',
   Unreachable: 'unreachable',
+  // A Feed's address that answers "nothing here" is unreachable, as any other error status (FEED-181).
+  NotFound: 'unreachable',
   Blocked: 'unreachable',
   // Shown only once it has lasted a day; until then it isn't counted as failing (FEED-171).
   RateLimited: 'unreachable',
@@ -23,7 +25,17 @@ export const REASONS = {
 
 export type FetchOutcome =
   /** `maxAgeMs`: how long the feed said it stays fresh, which may push its next check out (FEED-171). */
-  | { _tag: 'Fetched'; title: string; siteUrl?: string; articles: StoredArticle[]; validators: Validators; maxAgeMs?: number }
+  /** `imageUrl`: the feed's own picture; `ofOnePage`: its link is one page of its site, a profile's (FEED-181). */
+  | {
+      _tag: 'Fetched';
+      title: string;
+      siteUrl?: string;
+      imageUrl?: string;
+      ofOnePage?: true;
+      articles: StoredArticle[];
+      validators: Validators;
+      maxAgeMs?: number;
+    }
   | { _tag: 'NotModified'; maxAgeMs?: number }
   /** A web page, not a feed: its HTML and the address it was finally read from (T21). */
   | { _tag: 'Page'; body: string; url: string }
@@ -62,6 +74,8 @@ export const fetchFeedEffect = Effect.fn('fetchFeed')(
       _tag: 'Fetched',
       title: feed.title,
       siteUrl: feed.siteUrl,
+      ...(feed.imageUrl === undefined ? {} : { imageUrl: feed.imageUrl }),
+      ...(feed.ofOnePage ? { ofOnePage: feed.ofOnePage } : {}),
       articles,
       validators: { etag, lastModified },
       ...(maxAgeMs === undefined ? {} : { maxAgeMs }),

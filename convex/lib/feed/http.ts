@@ -1,7 +1,7 @@
 import { Clock, Context, Duration, Effect, Layer, Result, Schedule, Schema } from 'effect';
 import { Headers } from 'effect/http';
 
-import { Blocked, InvalidUrl, RateLimited, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
+import { Blocked, InvalidUrl, NotFound, RateLimited, TooLarge, Timeout, Unreachable, type FetchError } from './errors';
 import { USER_AGENT } from './userAgent';
 
 /** The fetch policy (T18). */
@@ -235,7 +235,10 @@ export class FeedHttp extends Context.Service<
         const maxAgeMs = maxAgeOf(response.headers.get('cache-control'));
         return maxAgeMs === undefined ? ({ _tag: 'NotModified' } as const) : ({ _tag: 'NotModified', maxAgeMs } as const);
       }
-      if (!response.ok) return yield* new Unreachable();
+      if (!response.ok) {
+        yield* Effect.promise(async () => response.body?.cancel());
+        return yield* response.status === 404 || response.status === 410 ? new NotFound() : new Unreachable();
+      }
       const body = yield* Effect.tryPromise({ try: () => readCapped(response), catch: () => new Blip() });
       if (body === null) return yield* new TooLarge();
       const result: FetchResult = { _tag: 'Fetched', body, url: url.href };

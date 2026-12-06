@@ -594,7 +594,7 @@ describe('All', () => {
 });
 
 describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
-  const FIELD = 'Website or feed URL';
+  const FIELD = 'Address or Handle';
   /** Opens a world on Feeds and taps Add a Feed (the + or the empty state's button): the sheet rises. */
   const openSheet = async (spec: WorldSpec) => {
     const w = await open(spec);
@@ -608,21 +608,30 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
   const ERRORS = {
     'not-a-feed': 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.',
     unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
-    'invalid-url': 'Enter a website or feed URL, like theverge.com.',
+    'invalid-url': 'Enter an address or a Handle, like theverge.com or @jane@mastodon.social.',
     'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
     'handle-not-found': 'No account found for that handle. Check the spelling.',
     limited: 'Try again in a few minutes.',
   };
+  /** What the idle sheet says it can add (FEED-207), each read by TalkBack as one item, in this order. */
+  const KINDS = [
+    'A website or its feed, theverge.com, or the feed’s own address',
+    'A Mastodon or Bluesky account, @jane@mastodon.social, or a profile address',
+    'A newsletter, the feed address Kill the Newsletter gives you',
+  ];
   type Shows = {
     button: 'Add Feed' | 'Adding…';
     error: string | null;
     choices: number;
     titleSize: number;
     theme: 'dark' | 'light';
+    /** Whether the list of what can be added shows: only with nothing typed and no answer showing. */
+    kinds: boolean;
   };
-  const base = { error: null, choices: 0, titleSize: 24 } as const;
+  const base = { error: null, choices: 0, titleSize: 24, kinds: false } as const;
   const SHOWS: Record<AddFeedWorldId, Shows> = {
-    'add-idle': { ...base, button: 'Add Feed', theme: 'dark' },
+    'add-idle': { ...base, button: 'Add Feed', theme: 'dark', kinds: true },
+    'add-idle-largest-font': { ...base, button: 'Add Feed', titleSize: 48, theme: 'dark', kinds: true },
     'add-busy': { ...base, button: 'Adding…', theme: 'dark' },
     'add-choose': { ...base, button: 'Add Feed', choices: FIXTURE_CHOICES.length, theme: 'dark' },
     'add-no-feed': { ...base, button: 'Add Feed', error: ERRORS['no-feed-found'], theme: 'light' },
@@ -653,9 +662,25 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(choices).toHaveLength(shows.choices);
     // FEE-81: a site's feeds stand on the sheet as soft cards, not outlined. The field is Material's own (D44).
     for (const choice of choices) expect(faceOf(choice)).toMatchObject(depthStyle(shows.theme, 'soft'));
-    // One field, for an address: it never asks for a name (FEE-96).
-    expect(screen.queryByText(/name/i)).not.toBeOnTheScreen();
+    // One field, for an address or a Handle: it never asks for a name (FEE-96).
+    expect(screen.queryByText(/\bname\b/i)).not.toBeOnTheScreen();
+    // What it can add, read after the field (FEED-207).
+    const kinds = new RegExp(`^(${FIELD}|${KINDS.join('|')})$`);
+    expect(screen.queryAllByLabelText(kinds).map((node) => node.props['aria-label'] ?? node.props.accessibilityLabel ?? FIELD)).toEqual(
+      shows.kinds ? [FIELD, ...KINDS] : [FIELD],
+    );
     expect(Uniwind.currentTheme).toBe(shows.theme);
+  });
+
+  test('the list of what can be added steps aside once something is typed, and comes back when it’s cleared (FEED-207)', async () => {
+    const user = userEvent.setup();
+    await openSheet({ colorScheme: 'dark' });
+    const field = await screen.findByLabelText(FIELD);
+    expect(screen.getByLabelText(KINDS[0])).toBeOnTheScreen();
+    await user.type(field, '@jane@mastodon.social');
+    for (const kind of KINDS) expect(screen.queryByLabelText(kind)).not.toBeOnTheScreen();
+    await user.clear(field);
+    expect(screen.getByLabelText(KINDS[0])).toBeOnTheScreen();
   });
 
   test.each([
@@ -1326,7 +1351,7 @@ describe('on a Feed, chips change place only when you arrive (FEE-154, Q1); on A
     const { w } = await openWatching(ON_A_FEED);
     await act(async () => w.feeds.reorder());
     await user.press(await screen.findByRole('button', { name: 'Add a Feed' }));
-    await user.type(await screen.findByLabelText('Website or feed URL'), 'kottke.org');
+    await user.type(await screen.findByLabelText('Address or Handle'), 'kottke.org');
     await user.press(screen.getByRole('button', { name: 'Add Feed' }));
     expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
     await expectChips([...VERGE_FIRST, 'Kottke']);
@@ -1538,7 +1563,7 @@ describe('a Feed that stops updating shows a badge on its chip (FEE-126)', () =>
 });
 
 describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
-  const FIELD = 'Website or feed URL';
+  const FIELD = 'Address or Handle';
   const HEADING = 'New address for The Verge';
   const openSheet = async (spec: WorldSpec) => {
     const w = await open({ feeds: 'some', failing: 'day', feed: 'f1', ...spec });
@@ -1575,6 +1600,8 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     if (shows.error) expect(screen.getByRole('alert')).toHaveTextContent(shows.error);
     else expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
     expect(screen.queryAllByRole('button', { name: /, theverge\.com$/ })).toHaveLength(shows.choices);
+    // It suggests nothing, so it doesn't list what Add a Feed can add (FEED-207).
+    expect(screen.queryByText('You can add')).not.toBeOnTheScreen();
   });
 
   test('a working address closes the sheet onto the Feed’s page: same Feed, no notice, no badge', async () => {
@@ -1637,7 +1664,7 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     const w = await openSheet({ colorScheme: 'dark' });
     await user.type(screen.getByLabelText(FIELD), 'the verge');
     await user.press(screen.getByRole('button', { name: 'Use this address' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Enter a website or feed URL, like theverge.com.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter an address or a Handle, like theverge.com or @jane@mastodon.social.');
     expect(w.feedsLog.moved).toEqual([]);
   });
 });
@@ -2127,7 +2154,7 @@ describe('links into Feeds screens (Q25)', () => {
     await open({ colorScheme: 'dark', auth: 'signed-out' }, url);
     expect(await screen.findByRole('heading', { name: 'feedPad' })).toBeOnTheScreen();
     expect(screen.queryByText('Talks resume next year.')).not.toBeOnTheScreen();
-    expect(screen.queryByLabelText('Website or feed URL')).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText('Address or Handle')).not.toBeOnTheScreen();
   });
 });
 

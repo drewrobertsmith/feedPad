@@ -1,16 +1,20 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ScrollView, ToastAndroid, useWindowDimensions, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
+import { AppSymbol } from '@/components/app-symbol';
 import { AppText } from '@/components/app-text';
 import { NativeSheet } from '@/components/native-sheet';
 import { NativeTextField } from '@/components/native-text-field';
 import { DepthPressable } from '@/components/depth-pressable';
+import { useEnvironment } from '@/environment';
 import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice } from '@/feeds/feeds-data';
+import { themes } from '@/theme/tokens';
+import { typeScale } from '@/theme/type';
 
 /** What went wrong, and what to do next. */
 const ERRORS: Record<AddFeedReason, string> = {
-  'invalid-url': 'Enter a website or feed URL, like theverge.com.',
+  'invalid-url': 'Enter an address or a Handle, like theverge.com or @jane@mastodon.social.',
   unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
   timeout: 'That address took too long to answer. Try again in a moment.',
   'too-large': 'That feed is too large for feedPad.',
@@ -45,6 +49,52 @@ function Choice({ choice, onChoose }: { choice: FeedChoice; onChoose: (url: stri
   );
 }
 
+/** What Add a Feed can add (FEED-207), each with how to add it. */
+const KINDS = [
+  { icon: 'language', kind: 'A website or its feed', how: 'theverge.com, or the feed’s own address' },
+  { icon: 'alternate_email', kind: 'A Mastodon or Bluesky account', how: '@jane@mastodon.social, or a profile address' },
+  { icon: 'mail', kind: 'A newsletter', how: 'The feed address Kill the Newsletter gives you' },
+] as const;
+
+/** A kind's icon, centred on the first line of its name. */
+const KIND_ICON = 20;
+const KIND_ICON_NUDGE = (typeScale.action.lineHeight - KIND_ICON) / 2;
+
+/**
+ * What the idle Add a Feed sheet can add (FEED-207): under Add Feed, so the button stays put when the list steps aside.
+ * TalkBack reads each kind and how to add it as one item, after the field; the icons are decoration.
+ */
+function AddableKinds() {
+  const { colorScheme } = useEnvironment();
+  return (
+    <View className="gap-related pt-related">
+      <AppText variant="label" className="text-text-muted">
+        You can add
+      </AppText>
+      {KINDS.map(({ icon, kind, how }) => (
+        <View key={kind} accessible aria-label={`${kind}, ${how.charAt(0).toLowerCase()}${how.slice(1)}`} className="flex-row gap-group">
+          <AppSymbol
+            name={{ ios: 'circle', android: icon }}
+            size={KIND_ICON}
+            tintColor={themes[colorScheme].textMuted}
+            style={{ marginTop: KIND_ICON_NUDGE, flexShrink: 0 }}
+            importantForAccessibility="no-hide-descendants"
+          />
+          {/* The words wrap beside the icon at the largest font, as the Account sheet's do (Q16). */}
+          <View className="shrink">
+            <AppText variant="action" className="text-text">
+              {kind}
+            </AppText>
+            <AppText variant="label" className="text-text-muted">
+              {how}
+            </AppText>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** At most this much of the screen's height: a long list of feeds scrolls inside the sheet (Q16). */
 const SHEET_MAX = 0.85;
 
@@ -59,6 +109,8 @@ type AddressSheetProps = {
   /** A line under the heading saying what happens. */
   hint?: string;
   placeholder?: string;
+  /** Shown under the button while nothing is typed and no answer shows (FEED-207). */
+  idle?: ReactNode;
   submit: { label: string; busyLabel: string };
   testID: string;
 };
@@ -68,7 +120,7 @@ type AddressSheetProps = {
  * typed stays while the sheet is closed, for the next time it opens; a Feed found, or one already followed, closes it
  * on that Feed's chip (`onFeed`), a followed one with a quiet note naming it (T22).
  */
-function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder, submit: labels, testID }: AddressSheetProps) {
+function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder, idle, submit: labels, testID }: AddressSheetProps) {
   const { view, add } = form;
   const [typed, setTyped] = useState('');
   // The field keeps its own text natively; after a Feed is found it starts afresh, empty.
@@ -110,7 +162,7 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
           {/* Material's filled field, its label floating inside it (FEE-81). */}
           <NativeTextField
             key={adds}
-            label="Website or feed URL"
+            label="Address or Handle"
             placeholder={placeholder}
             defaultValue={typed}
             onChangeText={setTyped}
@@ -133,6 +185,7 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
             </View>
           ) : null}
           <AppButton label={adding ? labels.busyLabel : labels.label} onPress={() => void submit()} busy={adding} disabled={!typed.trim()} />
+          {view.status === 'idle' && !typed.trim() ? idle : null}
         </View>
       </ScrollView>
     </NativeSheet>
@@ -141,7 +194,7 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
 
 type SheetProps = Pick<AddressSheetProps, 'open' | 'onClose' | 'onFeed'>;
 
-/** Adding a Feed, in a sheet over Feeds (FEE-45), from a website or feed URL and nothing else (FEE-96). */
+/** Adding a Feed, in a sheet over Feeds (FEE-45), from an address or a Handle and nothing else (FEE-96, FEED-181). */
 export function AddFeedSheet(props: SheetProps) {
   return (
     <AddressSheet
@@ -149,6 +202,7 @@ export function AddFeedSheet(props: SheetProps) {
       form={useAddFeed()}
       heading="Add a Feed"
       placeholder="theverge.com"
+      idle={<AddableKinds />}
       submit={{ label: 'Add Feed', busyLabel: 'Adding…' }}
       testID="add-feed-sheet"
     />

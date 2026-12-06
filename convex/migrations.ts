@@ -82,29 +82,3 @@ export const fillUsualGaps = internalMutation({
     return null;
   },
 });
-
-/**
- * FEED-205: converts again every Article stored with a table left out, now that a table laying out a page (as emails
- * do) is read and what a page hides is dropped. Only blocks are stored, so each Feed holding one is fetched again,
- * spaced apart; see `extractPages.reconvertTables`. Safe to run more than once. Run once on dev after the deploy that
- * reads layout tables, then delete it with its test: `bunx convex run migrations:reconvertTables`.
- */
-export const reconvertTables = internalMutation({
-  args: { cursor: v.optional(v.union(v.string(), v.null())), queued: v.optional(v.number()) },
-  returns: v.null(),
-  handler: async (ctx, { cursor, queued = 0 }) => {
-    const page = await ctx.db.query('articleBodies').paginate({ cursor: cursor ?? null, numItems: BODY_BATCH });
-    const articles = await Promise.all(page.page.filter((body) => body.omitted.includes('table')).map((body) => ctx.db.get(body.articleId)));
-    const byFeed = new Map<Id<'feeds'>, Id<'articles'>[]>();
-    for (const article of articles) if (article) byFeed.set(article.feedId, [...(byFeed.get(article.feedId) ?? []), article._id]);
-    // Each Feed is fetched once per page of bodies, spaced apart, so no site is asked twice at once (T24).
-    await Promise.all(
-      [...byFeed].map(([feedId, articleIds], i) =>
-        ctx.scheduler.runAfter((queued + i) * REREAD_SPACING, internal.extractPages.reconvertTables, { feedId, articleIds }),
-      ),
-    );
-    const next = queued + byFeed.size;
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.reconvertTables, { cursor: page.continueCursor, queued: next });
-    return null;
-  },
-});

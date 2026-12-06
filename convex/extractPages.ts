@@ -5,10 +5,10 @@ import { v } from 'convex/values';
 import { Cause, Effect } from 'effect';
 
 import { internal } from './_generated/api';
-import type { Doc, Id } from './_generated/dataModel';
+import type { Id } from './_generated/dataModel';
 import { internalAction, type ActionCtx } from './_generated/server';
 import { fetchAndExtractEffect, type ExtractOutcome } from './lib/feed/extract';
-import { fetchFeedEffect, REASONS } from './lib/feed/fetch';
+import { REASONS } from './lib/feed/fetch';
 import { ServerLayer } from './lib/feed/server';
 
 const FAILED: ExtractOutcome = { _tag: 'Failed' };
@@ -92,61 +92,6 @@ export const rereadCode = internalAction({
       ),
     );
     await ctx.runMutation(internal.extract.recordCode, { articleId, outcome });
-    return null;
-  },
-});
-
-/** A line of FEED-205's migration: what became of one Article, by its id, never its link. */
-const logReconvert = (outcome: string) => Effect.logInfo('reconvert').pipe(Effect.annotateLogs({ outcome }));
-
-/**
- * Converts again a Feed's Articles stored with a table left out (FEED-205). The Feed is fetched once, with no
- * validators and nothing recorded about it: an Article whose entry has its own text takes it; a summary-only one has
- * its page read again, within the Feed's page budget (T24); one the Feed no longer lists is left as it is. Only
- * `recordReconverted` decides whether a body changes.
- */
-const reconvert = Effect.fn('reconvertTables')(function* (ctx: ActionCtx, feedId: Id<'feeds'>, articleIds: Id<'articles'>[]) {
-  const targets = yield* Effect.promise(() => ctx.runQuery(internal.extract.reconvertTargets, { feedId, articleIds }));
-  if (!targets) return;
-  // Every failure to fetch is a value, never an error: anything but a feed leaves every Article as it is.
-  const fetched = yield* fetchFeedEffect(targets.url);
-  if (fetched._tag !== 'Fetched') return yield* logReconvert(fetched._tag === 'Failed' ? fetched.reason : fetched._tag);
-  const byGuid = new Map(fetched.articles.map((article) => [article.guid, article]));
-  const byLink = new Map(fetched.articles.flatMap((article) => (article.link ? [[article.link, article] as const] : [])));
-  for (const { articleId, guid, link } of targets.articles) {
-    // Matched as storing matches: by guid, else by link (FEED-174).
-    const entry = byGuid.get(guid) ?? (link ? byLink.get(link) : undefined);
-    const record = (blocks: Doc<'articleBodies'>['blocks'], omitted: Doc<'articleBodies'>['omitted']) =>
-      Effect.promise(() => ctx.runMutation(internal.extract.recordReconverted, { articleId, blocks, omitted }));
-    if (!entry) {
-      yield* logReconvert('gone').pipe(Effect.annotateLogs({ articleId }));
-    } else if (entry.extraction !== 'pending') {
-      yield* record(entry.blocks, entry.omitted).pipe(Effect.andThen(logReconvert('from-feed')), Effect.annotateLogs({ articleId }));
-    } else if (link && (yield* Effect.promise(() => ctx.runMutation(internal.extract.spendPage, { feedId })))) {
-      const read = yield* fetchAndExtractEffect(link).pipe(
-        Effect.catch((error) => logReconvert(REASONS[error._tag]).pipe(Effect.as(FAILED))),
-        Effect.catchDefect((defect) => logDefect('reading')(defect).pipe(Effect.as(FAILED))),
-      );
-      yield* (read._tag === 'Extracted' ? record(read.blocks, read.omitted).pipe(Effect.andThen(logReconvert('from-page'))) : logReconvert('fell-back')).pipe(
-        Effect.annotateLogs({ articleId }),
-      );
-    } else {
-      yield* logReconvert('over-budget').pipe(Effect.annotateLogs({ articleId }));
-    }
-  }
-});
-
-export const reconvertTables = internalAction({
-  args: { feedId: v.id('feeds'), articleIds: v.array(v.id('articles')) },
-  returns: v.null(),
-  handler: async (ctx, { feedId, articleIds }) => {
-    await Effect.runPromise(
-      reconvert(ctx, feedId, articleIds).pipe(
-        Effect.catchDefect((defect) => Effect.logError('defect while converting again', Cause.die(defect))),
-        Effect.annotateLogs({ feedId }),
-        Effect.provide(ServerLayer),
-      ),
-    );
     return null;
   },
 });

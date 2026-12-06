@@ -212,8 +212,8 @@ describe('what passes through (T17)', () => {
     ]);
   });
 
-  test('a table is omitted in place, and a code block kept as code (FEE-149)', () => {
-    const { blocks, omitted } = htmlToBlocks('<p>a</p><table><tr><td>1</td></tr></table><pre>code</pre><p>b</p>', BASE);
+  test('a data table is omitted in place, and a code block kept as code (FEE-149)', () => {
+    const { blocks, omitted } = htmlToBlocks('<p>a</p><table><tr><th>Year</th><th>Rate</th></tr><tr><td>2025</td><td>3%</td></tr></table><pre>code</pre><p>b</p>', BASE);
     expect(blocks).toEqual([
       { type: 'paragraph', spans: [{ text: 'a' }] },
       { type: 'omitted', kind: 'table' },
@@ -234,6 +234,83 @@ describe('what passes through (T17)', () => {
   test('empty paragraphs are left out', () => {
     expect(htmlToBlocks('<p> </p><p><br></p>', BASE).blocks).toEqual([]);
   });
+});
+
+describe('a newsletter laid out with tables reads as an Article (FEED-205)', () => {
+  test("a layout table's cells are read like a div's children", () => {
+    const { blocks, omitted } = htmlToBlocks(
+      '<table width="100%"><tbody><tr><td><h2>Rates</h2><p>First <b>point</b>.</p></td></tr><tr><td><p>Second.</p></td></tr></tbody></table>',
+      BASE,
+    );
+    expect(blocks).toEqual([
+      { type: 'heading', spans: [{ text: 'Rates' }] },
+      { type: 'paragraph', spans: [{ text: 'First ' }, { text: 'point', bold: true }, { text: '.' }] },
+      { type: 'paragraph', spans: [{ text: 'Second.' }] },
+    ]);
+    expect(omitted).toEqual([]);
+  });
+
+  const row = (cells: string[], tag = 'td') => `<tr>${cells.map((cell) => `<${tag}>${cell}</${tag}>`).join('')}</tr>`;
+  const grid = (rows: number, columns: number) => Array.from({ length: rows }, (_, r) => row(Array.from({ length: columns }, (_, c) => `r${r}c${c}`))).join('');
+
+  test.each([
+    ['a header cell', `<table>${row(['Year', 'Rate'], 'th')}${row(['2025', '3%'])}</table>`],
+    ['a caption', `<table><caption>Rates</caption>${grid(2, 2)}</table>`],
+    ['a thead', `<table><thead>${row(['Year', 'Rate'])}</thead><tbody>${row(['2025', '3%'])}</tbody></table>`],
+    ['a tfoot', `<table><tbody>${grid(2, 2)}</tbody><tfoot>${row(['Total', '6%'])}</tfoot></table>`],
+    ['a colgroup', `<table><colgroup><col><col></colgroup>${grid(2, 2)}</table>`],
+    ['a summary', `<table summary="Rates by year">${grid(2, 2)}</table>`],
+    ['ten cells', `<table>${grid(2, 5)}</table>`],
+  ])('a table with %s holds data, and is omitted', (_, html) => {
+    expect(htmlToBlocks(html, BASE)).toEqual({ blocks: [{ type: 'omitted', kind: 'table' }], omitted: ['table'] });
+  });
+
+  test.each([
+    ['role="presentation"', `<table role="presentation">${row(['Year', 'Rate'], 'th')}${grid(3, 4)}</table>`],
+    ['role="none"', `<table role="NONE">${grid(4, 4)}</table>`],
+    ['one row', `<table>${grid(1, 6)}</table>`],
+    ['one column', `<table>${grid(12, 1)}</table>`],
+    ['fewer than ten cells', `<table>${grid(3, 3)}</table>`],
+    ['a table inside it', `<table>${row(['<table><tr><td>inner</td></tr></table>', 'b', 'c', 'd', 'e'])}${grid(2, 5)}</table>`],
+  ])('a table with %s lays out the page, and is read', (_, html) => {
+    const { blocks, omitted } = htmlToBlocks(html, BASE);
+    expect(omitted).toEqual([]);
+    expect(blocks.length).toBeGreaterThan(0);
+  });
+
+  test('a table of 300,000 rows is judged without overflowing the stack', () => {
+    const { omitted } = htmlToBlocks(`<table>${'<tr><td>a</td><td>b</td></tr>'.repeat(300_000)}</table>`, BASE);
+    expect(omitted).toEqual(['table']);
+  });
+
+  test("a data table inside a layout table is still omitted, and only it", () => {
+    const html = `<table role="presentation"><tr><td><p>Before.</p><table>${row(['Year', 'Rate'], 'th')}${row(['2025', '3%'])}</table><p>After.</p></td></tr></table>`;
+    expect(htmlToBlocks(html, BASE).blocks).toEqual([
+      { type: 'paragraph', spans: [{ text: 'Before.' }] },
+      { type: 'omitted', kind: 'table' },
+      { type: 'paragraph', spans: [{ text: 'After.' }] },
+    ]);
+  });
+});
+
+describe("what a page hides isn't shown (FEED-205)", () => {
+  test.each([
+    ['the hidden attribute', 'hidden'],
+    ['aria-hidden', 'aria-hidden="true"'],
+    ['display:none', 'style="display:none;max-height:0;overflow:hidden"'],
+    ['display: none !important', 'style="color: red; DISPLAY : None !important"'],
+    ['visibility:hidden', 'style="visibility:hidden"'],
+  ])('an element hidden by %s is dropped with everything in it', (_, attribute) => {
+    const html = `<div ${attribute}>Preview text.&#160;&zwnj;<p>Inner.</p><img src="https://cdn.example/a.jpg"></div><p>Real text, <span ${attribute}>not this, </span>shown.</p><p><img ${attribute} src="https://cdn.example/b.jpg"></p>`;
+    expect(htmlToBlocks(html, BASE).blocks).toEqual([{ type: 'paragraph', spans: [{ text: 'Real text, shown.' }] }]);
+  });
+
+  test.each(['style="display:block"', 'style="display: none-ish"', 'aria-hidden="false"', 'style="visibility:visible"'])(
+    'an element with %s is shown',
+    (attribute) => {
+      expect(htmlToBlocks(`<div ${attribute}><p>Shown.</p></div>`, BASE).blocks).toEqual([{ type: 'paragraph', spans: [{ text: 'Shown.' }] }]);
+    },
+  );
 });
 
 describe('an address written as plain text becomes a link (FEED-188)', () => {

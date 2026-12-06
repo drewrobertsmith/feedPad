@@ -38,6 +38,24 @@ const TITLE_LEAD = 4;
  */
 
 /**
+ * The row's title: three lines at most, more as the text grows, so large text never cuts a headline short (Q16). An
+ * untitled Article shows its own words there instead, in the author's small voice, so a post never reads as a
+ * headline (FEED-179, Q29).
+ */
+function RowWords({ article }: { article: Row }) {
+  const { fontScale } = useEnvironment();
+  return (
+    <AppText
+      variant={article.title === undefined ? 'summary' : 'reading'}
+      numberOfLines={Math.round(TITLE_LINES * fontScale)}
+      className={article.read ? 'text-text-muted' : 'text-text'}
+    >
+      {article.title ?? article.text}
+    </AppText>
+  );
+}
+
+/**
  * A blur of the picture's colours while it loads, cropped as it will be, which the picture dissolves over when it
  * arrives (FEE-167); at once with Remove animations. Nothing without a thumbhash.
  */
@@ -82,18 +100,7 @@ export function ArticleRowContent({
       </View>
       <View className="flex-row items-start gap-group">
         <View className="flex-1 gap-inside">
-          {/*
-            Three lines at most, more as the text grows, so large text never cuts a headline short (Q16). An untitled
-            Article shows its own words there instead, in the author's small voice, so a post never reads as a
-            headline (FEED-179, Q29).
-          */}
-          <AppText
-            variant={article.title === undefined ? 'summary' : 'reading'}
-            numberOfLines={Math.round(TITLE_LINES * fontScale)}
-            className={article.read ? 'text-text-muted' : 'text-text'}
-          >
-            {article.title ?? article.text}
-          </AppText>
+          <RowWords article={article} />
           {/* Who wrote it, where you decide whether to open it (FEE-41). */}
           {credit ? (
             <AppText variant="label" className={article.read ? 'text-text-muted' : 'text-text'} numberOfLines={1}>

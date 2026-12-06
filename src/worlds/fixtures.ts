@@ -1,11 +1,12 @@
 import type { Account } from '@/auth/auth-context';
 import type { ArticleRow, FeedChip, ReadingArticle } from '@/feeds/feeds-data';
 
+import { FIREBALL_ICON, FRAME_PHOTO, INFOGRAPHIC, PORTRAIT_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
+
 /** A row with a title: every fixture row but the untitled posts (FEED-179). */
 type TitledRow = ArticleRow & { title: string };
 /** An Article with a title: every fixture Article but the untitled post (FEED-179). */
 type TitledArticle = ReadingArticle & { title: string };
-import { FIREBALL_ICON, FRAME_PHOTO, INFOGRAPHIC, PORTRAIT_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
 
 /** Midday UTC, so the date reads the same in every time zone a test runs in. */
 const day = (d: number) => Date.UTC(2026, 10, d, 12);

@@ -4,10 +4,21 @@ import type { ReactNode } from 'react';
 import { ConvexFeeds } from '@/feeds/convex-feeds';
 import { useAddFeed } from '@/feeds/feeds-data';
 
-/** The fake backend: `feeds.add` answers from `mockAnswers` by URL, else adds; any other function used is recorded. */
+/**
+ * The fake backend: `feeds.add` answers from `mockAnswers` by URL, else adds; `feeds.preview` answers from
+ * `mockPreviews`, else previews `PREVIEW`; any other function used is recorded.
+ */
 const mockAdded: string[] = [];
+const mockLooked: string[] = [];
 const mockOtherCalls: string[] = [];
 let mockAnswers: Record<string, unknown> = {};
+let mockPreviews: Record<string, unknown> = {};
+const PREVIEW = {
+  feedUrl: 'https://www.theverge.com/rss/index.xml',
+  title: 'The Verge',
+  siteUrl: 'https://www.theverge.com',
+  articles: [{ title: 'A headline', publishedAt: 1 }],
+};
 
 jest.mock('convex/react', () => ({
   useConvexAuth: () => ({ isAuthenticated: true, isLoading: false }),
@@ -18,6 +29,14 @@ jest.mock('convex/react', () => ({
   },
   useMutation: () => Object.assign(async () => null, { withOptimisticUpdate: () => async () => null }),
   useAction: (fn: unknown) => {
+    if (String(fn) === 'feeds:preview') {
+      return async ({ url }: { url: string }) => {
+        mockLooked.push(url);
+        // A miss rejects: the call itself failed (no connection).
+        if (mockPreviews[url] === 'throw') throw new Error('offline');
+        return mockPreviews[url] ?? { ok: true, preview: PREVIEW };
+      };
+    }
     if (String(fn) !== 'feeds:add') {
       mockOtherCalls.push(String(fn));
       return async () => null;
@@ -37,8 +56,10 @@ const wrapper = ({ children }: { children: ReactNode }) => <ConvexFeeds>{childre
 
 beforeEach(() => {
   mockAdded.length = 0;
+  mockLooked.length = 0;
   mockOtherCalls.length = 0;
   mockAnswers = {};
+  mockPreviews = {};
 });
 
 test.each(['the verge', ' theverge ', 'bits about money'])(
@@ -90,4 +111,71 @@ test('the app never calls the catalog’s search, guessing or remembering (FEE-9
     await result.current.add('theverge.com');
   });
   expect(mockOtherCalls).toEqual([]);
+});
+
+describe('previewing before adding (FEED-208)', () => {
+  test('an address previews the Feed found, adding nothing, and Add then adds the feed it found', async () => {
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => {
+      expect(await result.current.look!(' theverge.com ')).toEqual({ kind: 'stay' });
+    });
+    expect(mockLooked).toEqual(['theverge.com']);
+    expect(mockAdded).toEqual([]);
+    expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: PREVIEW });
+    await act(async () => {
+      expect(await result.current.add(PREVIEW.feedUrl)).toEqual({ kind: 'added', feedId: 'feed-new' });
+    });
+    expect(mockAdded).toEqual([PREVIEW.feedUrl]);
+  });
+
+  test('looking shows while the preview is on its way', async () => {
+    let answer: (value: unknown) => void = () => {};
+    mockPreviews = { 'theverge.com': new Promise((resolve) => (answer = resolve)) };
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    let looking: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      looking = result.current.look!('theverge.com');
+    });
+    expect(result.current.view).toEqual({ status: 'looking' });
+    await act(async () => {
+      answer({ ok: true, preview: PREVIEW });
+      await looking;
+    });
+    expect(result.current.view).toMatchObject({ status: 'preview' });
+  });
+
+  test.each(['the verge', 'bits about money'])('text that isn’t an address (“%s”) is refused, and nothing is sent', async (typed) => {
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => {
+      expect(await result.current.look!(typed)).toEqual({ kind: 'stay' });
+    });
+    expect(result.current.view).toEqual({ status: 'error', reason: 'invalid-url' });
+    expect(mockLooked).toEqual([]);
+  });
+
+  test('a Feed already followed names it, before any preview (T22)', async () => {
+    mockPreviews = { 'theverge.com': { ok: false, reason: 'already-added', title: 'The Verge', feedId: 'f1' } };
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => {
+      expect(await result.current.look!('theverge.com')).toEqual({ kind: 'already', title: 'The Verge', feedId: 'f1' });
+    });
+    expect(result.current.view).toEqual({ status: 'idle' });
+  });
+
+  test('several feeds offer the choice, and a miss is its error', async () => {
+    const choices = [{ url: 'https://example.com/a.xml', title: 'A' }];
+    mockPreviews = { 'example.com': { ok: false, reason: 'choose', choices }, 'nothing.example': { ok: false, reason: 'no-feed-found' } };
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => void (await result.current.look!('example.com')));
+    expect(result.current.view).toEqual({ status: 'choose', choices });
+    await act(async () => void (await result.current.look!('nothing.example')));
+    expect(result.current.view).toEqual({ status: 'error', reason: 'no-feed-found' });
+  });
+
+  test('a call that fails is unreachable', async () => {
+    mockPreviews = { 'theverge.com': 'throw' };
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => void (await result.current.look!('theverge.com')));
+    expect(result.current.view).toEqual({ status: 'error', reason: 'unreachable' });
+  });
 });

@@ -144,6 +144,17 @@ export const ADD_FEED_WORLDS = [
   { id: 'add-idle', label: 'Add a Feed', spec: { colorScheme: 'dark', section: 'add-feed' } },
   // The idle sheet's list of what it can add, at the largest font size: it scrolls inside the sheet (FEED-207, Q16).
   { id: 'add-idle-largest-font', label: 'Add a Feed, idle, largest font size', spec: { colorScheme: 'dark', section: 'add-feed', fontScale: 2 } },
+  // Previewing before adding (FEED-208): on its way, a site's, an account's, and a Feed with no Articles yet.
+  { id: 'add-looking', label: 'Looking for the Feed', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'looking' } },
+  { id: 'add-preview', label: 'A site’s preview', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'preview' } },
+  { id: 'add-preview-light', label: 'A site’s preview, light', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'preview' } },
+  { id: 'add-preview-untitled', label: 'An account’s preview', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'preview-untitled' } },
+  { id: 'add-preview-empty', label: 'A preview with no posts yet', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'preview-empty' } },
+  {
+    id: 'add-preview-largest-font',
+    label: 'A site’s preview, largest font size',
+    spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'preview', fontScale: 2 },
+  },
   { id: 'add-busy', label: 'Adding', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'busy' } },
   { id: 'add-choose', label: 'Choose a feed', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'choose' } },
   { id: 'add-no-feed', label: 'No feed found', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'no-feed-found' } },

@@ -13,6 +13,7 @@ import {
   type AddressForm,
   type AddOutcome,
   type AllView,
+  type FeedPreview,
   type ArticleView,
   type ChipsView,
   type RemoveFeed,
@@ -110,6 +111,8 @@ function usePrefetchArticle() {
   };
 }
 
+type PreviewResult = { ok: true; preview: FeedPreview } | Exclude<AddressResult, { ok: true }>;
+
 type AddressResult =
   | { ok: true; feedId: string }
   | { ok: false; reason: 'already-added'; title: string; feedId: string }
@@ -124,15 +127,48 @@ function useAddressForm(
   send: (url: string) => Promise<AddressResult>,
   action: Extract<TrailAction, 'feed.added' | 'feed.new-address'>,
   feedId?: string,
+  find?: (url: string) => Promise<PreviewResult>,
 ): AddressForm {
   const [view, setView] = useState<AddFeedView>({ status: 'idle' });
 
+  /** Text that isn't an address is the invalid-address error, and never sent (FEE-96). */
+  const refused = (text: string) => {
+    if (isAddress(text)) return false;
+    setView({ status: 'error', reason: 'invalid-url' });
+    return true;
+  };
+  /** A miss, as the view shows it: the choice, or the error. A Feed removed meanwhile can't be reached at any address. */
+  const missed = (result: Extract<AddressResult, { ok: false }>) => {
+    if (result.reason === 'choose') setView({ status: 'choose', choices: result.choices });
+    else if (result.reason !== 'already-added') setView({ status: 'error', reason: result.reason === 'not-found' ? 'unreachable' : result.reason });
+  };
+
+  /** Previewing (FEED-208): finds the Feed as adding would, and adds nothing. */
+  const look = find
+    ? async (typed: string): Promise<AddOutcome> => {
+        const text = typed.trim();
+        if (refused(text)) return { kind: 'stay' };
+        setView({ status: 'looking' });
+        try {
+          const result = await find(text);
+          trail('feed.previewed', result.ok ? { outcome: 'ok' } : outcomeOf(result, feedId));
+          if (result.ok) setView({ status: 'preview', typed: text, preview: result.preview });
+          else if (result.reason === 'already-added') {
+            setView({ status: 'idle' });
+            return { kind: 'already', title: result.title, feedId: result.feedId };
+          } else missed(result);
+          return { kind: 'stay' };
+        } catch {
+          trail('feed.previewed', { outcome: 'failed' });
+          setView({ status: 'error', reason: 'unreachable' });
+          return { kind: 'stay' };
+        }
+      }
+    : undefined;
+
   const add = async (typed: string): Promise<AddOutcome> => {
     const text = typed.trim();
-    if (!isAddress(text)) {
-      setView({ status: 'error', reason: 'invalid-url' });
-      return { kind: 'stay' };
-    }
+    if (refused(text)) return { kind: 'stay' };
     setView({ status: 'busy' });
     try {
       const result = await send(text);
@@ -145,9 +181,7 @@ function useAddressForm(
         setView({ status: 'idle' });
         return { kind: 'already', title: result.title, feedId: result.feedId };
       }
-      if (result.reason === 'choose') setView({ status: 'choose', choices: result.choices });
-      // A Feed removed meanwhile can't be reached at any address.
-      else setView({ status: 'error', reason: result.reason === 'not-found' ? 'unreachable' : result.reason });
+      missed(result);
       return { kind: 'stay' };
     } catch {
       // The call itself failed (no connection, or the server is down).
@@ -157,7 +191,7 @@ function useAddressForm(
     }
   };
 
-  return { view, add };
+  return look ? { view, add, look } : { view, add };
 }
 
 /** What an address form's answer leaves in the trail: its outcome and the Feed it names, never the address (Q12). */
@@ -170,7 +204,8 @@ function outcomeOf(result: AddressResult, feedId: string | undefined) {
 
 function useAddFeed(): AddressForm {
   const addFeed = useAction(api.feeds.add);
-  return useAddressForm((url) => addFeed({ url }), 'feed.added');
+  const preview = useAction(api.feeds.preview);
+  return useAddressForm((url) => addFeed({ url }), 'feed.added', undefined, (url) => preview({ url }));
 }
 
 function useNewAddress(feedId: string): AddressForm {

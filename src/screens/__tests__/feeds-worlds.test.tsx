@@ -35,13 +35,16 @@ import {
   FIXTURE_ARRIVED_ROWS,
   FIXTURE_ARTICLE,
   FIXTURE_CHOICES,
+  FIXTURE_PREVIEW,
+  FIXTURE_PREVIEW_EMPTY,
+  FIXTURE_PREVIEW_UNTITLED,
   FIXTURE_EXTRACTING_ARTICLE,
   FIXTURE_NOW,
   FIXTURE_ROWS,
   FIXTURE_SOCIAL_ROWS,
   FIXTURE_UNEXTRACTED_ARTICLE,
 } from '@/worlds/fixtures';
-import type { ArticleView } from '@/feeds/feeds-data';
+import type { ArticleView, FeedPreview } from '@/feeds/feeds-data';
 import { RUNWAY_PHOTO } from '@/worlds/fixture-images';
 import { createWorld, type CatalogWorld, type World, type WorldSpec } from '@/worlds/world';
 import { touchAndHold, touchThenScroll } from '../../../test/touch';
@@ -602,6 +605,11 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     return w;
   };
   const sheet = () => screen.getByTestId('add-feed-sheet');
+  /** Previews what's typed, then adds the Feed it shows (FEED-208). */
+  const previewThenAdd = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    await user.press(await screen.findByRole('button', { name: `Add ${FIXTURE_PREVIEW.title}` }));
+  };
   const sheetOpen = (open: boolean) =>
     expect(jest.mocked(NativeSheet)).toHaveBeenLastCalledWith(expect.objectContaining({ open }), undefined);
   beforeEach(() => jest.mocked(NativeSheet).mockClear());
@@ -619,8 +627,16 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     'A Mastodon or Bluesky account, @jane@mastodon.social, or a profile address',
     'A newsletter, the feed address Kill the Newsletter gives you',
   ];
+  /** What a preview world shows (FEED-208): the Feed's name and site, then its Articles' words, in TalkBack's order. */
+  type PreviewShows = { name: string; site: string; articles: string[] };
+  const previewShows = ({ title, articles }: FeedPreview, site: string): PreviewShows => ({
+    name: title,
+    site,
+    articles: articles.map((article) => article.title ?? article.text!),
+  });
   type Shows = {
-    button: 'Add Feed' | 'Adding…';
+    button: 'Preview' | 'Looking…' | 'Adding…' | `Add ${string}`;
+    preview: PreviewShows | null;
     error: string | null;
     choices: number;
     titleSize: number;
@@ -628,19 +644,26 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     /** Whether the list of what can be added shows: only with nothing typed and no answer showing. */
     kinds: boolean;
   };
-  const base = { error: null, choices: 0, titleSize: 24, kinds: false } as const;
+  const base = { error: null, choices: 0, titleSize: 24, kinds: false, preview: null } as const;
+  const kottke = previewShows(FIXTURE_PREVIEW, 'kottke.org');
   const SHOWS: Record<AddFeedWorldId, Shows> = {
-    'add-idle': { ...base, button: 'Add Feed', theme: 'dark', kinds: true },
-    'add-idle-largest-font': { ...base, button: 'Add Feed', titleSize: 48, theme: 'dark', kinds: true },
+    'add-idle': { ...base, button: 'Preview', theme: 'dark', kinds: true },
+    'add-idle-largest-font': { ...base, button: 'Preview', titleSize: 48, theme: 'dark', kinds: true },
+    'add-looking': { ...base, button: 'Looking…', theme: 'dark' },
+    'add-preview': { ...base, button: 'Add Kottke', preview: kottke, theme: 'dark' },
+    'add-preview-light': { ...base, button: 'Add Kottke', preview: kottke, theme: 'light' },
+    'add-preview-untitled': { ...base, button: 'Add Jane Example', preview: previewShows(FIXTURE_PREVIEW_UNTITLED, 'social.example'), theme: 'dark' },
+    'add-preview-empty': { ...base, button: 'Add Money Stuff', preview: { ...previewShows(FIXTURE_PREVIEW_EMPTY, 'kill-the-newsletter.example'), articles: ['No posts yet'] }, theme: 'light' },
+    'add-preview-largest-font': { ...base, button: 'Add Kottke', preview: kottke, titleSize: 48, theme: 'dark' },
     'add-busy': { ...base, button: 'Adding…', theme: 'dark' },
-    'add-choose': { ...base, button: 'Add Feed', choices: FIXTURE_CHOICES.length, theme: 'dark' },
-    'add-no-feed': { ...base, button: 'Add Feed', error: ERRORS['no-feed-found'], theme: 'light' },
-    'add-not-a-feed': { ...base, button: 'Add Feed', error: ERRORS['not-a-feed'], theme: 'dark' },
-    'add-unreachable': { ...base, button: 'Add Feed', error: ERRORS.unreachable, theme: 'light' },
-    'add-invalid': { ...base, button: 'Add Feed', error: ERRORS['invalid-url'], theme: 'dark' },
-    'add-limited': { ...base, button: 'Add Feed', error: ERRORS.limited, theme: 'light' },
-    'add-handle-not-found': { ...base, button: 'Add Feed', error: ERRORS['handle-not-found'], theme: 'dark' },
-    'add-largest-font': { ...base, button: 'Add Feed', choices: FIXTURE_CHOICES.length, titleSize: 48, theme: 'dark' },
+    'add-choose': { ...base, button: 'Preview', choices: FIXTURE_CHOICES.length, theme: 'dark' },
+    'add-no-feed': { ...base, button: 'Preview', error: ERRORS['no-feed-found'], theme: 'light' },
+    'add-not-a-feed': { ...base, button: 'Preview', error: ERRORS['not-a-feed'], theme: 'dark' },
+    'add-unreachable': { ...base, button: 'Preview', error: ERRORS.unreachable, theme: 'light' },
+    'add-invalid': { ...base, button: 'Preview', error: ERRORS['invalid-url'], theme: 'dark' },
+    'add-limited': { ...base, button: 'Preview', error: ERRORS.limited, theme: 'light' },
+    'add-handle-not-found': { ...base, button: 'Preview', error: ERRORS['handle-not-found'], theme: 'dark' },
+    'add-largest-font': { ...base, button: 'Preview', choices: FIXTURE_CHOICES.length, titleSize: 48, theme: 'dark' },
   };
 
   test.each(ADD_FEED_WORLDS)('$label', async ({ id, spec }) => {
@@ -650,11 +673,24 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(within(sheet()).getByRole('heading', { name: 'Add a Feed' })).toHaveStyle({ fontSize: shows.titleSize });
     const field = screen.getByLabelText(FIELD);
     const button = screen.getByRole('button', { name: shows.button });
-    if (shows.button === 'Adding…') {
+    if (shows.button === 'Adding…' || shows.button === 'Looking…') {
       expect(button).toBeDisabled();
       expect(field).toHaveProp('editable', false);
     } else {
       expect(button).toBeOnTheScreen();
+    }
+    // A preview (FEED-208): read as the Feed's name and site, then its Articles in order, none of them pressable.
+    const preview = screen.queryByTestId('feed-preview');
+    if (shows.preview) {
+      const read = within(preview!).getAllByLabelText(/./).map((node) => node.props['aria-label'] as string);
+      expect(read[0]).toBe(`${shows.preview.name}, ${shows.preview.site}`);
+      expect(read.slice(1).map((label) => label.split(', ')[0])).toEqual(shows.preview.articles.map((words) => words.split(', ')[0]));
+      expect(within(preview!).queryAllByRole('button')).toEqual([]);
+      expect(within(preview!).queryAllByRole('link')).toEqual([]);
+      // The preview's field holds what was looked up.
+      expect(field).toHaveDisplayValue(/\S/);
+    } else {
+      expect(preview).not.toBeOnTheScreen();
     }
     if (shows.error) expect(screen.getByRole('alert')).toHaveTextContent(shows.error);
     else expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
@@ -720,7 +756,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
       const user = userEvent.setup();
       await openSheet({ colorScheme: 'dark', feeds: 'some' });
       await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
-      await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+      await previewThenAdd(user);
       sheetOpen(false);
       expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
       expect(fab()).toHaveStyle(restingLook);
@@ -737,9 +773,9 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(w.feedsLog.added).toEqual([first.url]);
   });
 
-  test('Add Feed waits for an address', async () => {
+  test('Preview waits for an address', async () => {
     await openSheet({ colorScheme: 'dark' });
-    expect(await screen.findByRole('button', { name: 'Add Feed' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Preview' })).toBeDisabled();
   });
 
   test('text that isn’t an address says so and keeps the sheet open, rather than searching (FEE-96)', async () => {
@@ -747,19 +783,25 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     const w = await openSheet({ colorScheme: 'dark' });
     await user.type(await screen.findByLabelText(FIELD), 'the verge');
     expect(screen.queryByRole('button', { name: /Find/ })).not.toBeOnTheScreen();
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
     expect(screen.getByRole('alert')).toHaveTextContent(ERRORS['invalid-url']);
+    expect(w.feedsLog.looked).toEqual([]);
     expect(w.feedsLog.added).toEqual([]);
     sheetOpen(true);
     expect(screen.getByLabelText(FIELD)).toHaveDisplayValue('the verge');
   });
 
-  test('adding a Feed sends the URL, closes the sheet and opens the new Feed on its chip', async () => {
+  test('Preview shows the Feed found and adds nothing; Add Feed adds the feed it shows, not the text typed (FEED-208)', async () => {
     const user = userEvent.setup();
     const w = await openSheet({ colorScheme: 'dark', feeds: 'some' });
-    await user.type(await screen.findByLabelText(FIELD), 'https://www.theverge.com/rss/index.xml');
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
-    expect(w.feedsLog.added).toEqual(['https://www.theverge.com/rss/index.xml']);
+    await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    expect(w.feedsLog.looked).toEqual(['kottke.org']);
+    expect(w.feedsLog.added).toEqual([]);
+    expect(within(screen.getByTestId('feed-preview')).getByLabelText('Kottke, kottke.org')).toBeOnTheScreen();
+    sheetOpen(true);
+    await user.press(screen.getByRole('button', { name: 'Add Kottke' }));
+    expect(w.feedsLog.added).toEqual([FIXTURE_PREVIEW.feedUrl]);
     sheetOpen(false);
     expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
   });
@@ -768,7 +810,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     const user = userEvent.setup();
     await openSheet({ colorScheme: 'dark', feeds: 'none' });
     await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+    await previewThenAdd(user);
     sheetOpen(false);
     expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
   });
@@ -777,7 +819,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     const user = userEvent.setup();
     await openSheet({ colorScheme: 'dark', feeds: 'some' });
     await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+    await previewThenAdd(user);
     sheetOpen(false);
     await user.press(screen.getByRole('button', { name: 'Add a Feed' }));
     expect(screen.getByLabelText(FIELD)).toHaveDisplayValue('');
@@ -800,7 +842,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     const user = userEvent.setup();
     await openSheet({ colorScheme: 'dark', feeds: 'some', addFeed: 'already' });
     await user.type(await screen.findByLabelText(FIELD), 'theverge.com');
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
     sheetOpen(false);
     expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName('The Verge');
     expect(toast).toHaveBeenCalledWith('You already follow The Verge.', ToastAndroid.SHORT);
@@ -808,14 +850,85 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     toast.mockRestore();
   });
 
-  test('a failed add keeps the sheet open, with the URL kept', async () => {
+  test('a failed preview keeps the sheet open, with the URL kept and nothing added', async () => {
     const user = userEvent.setup();
     const w = await openSheet({ colorScheme: 'dark', addFeed: 'not-a-feed' });
     await user.type(await screen.findByLabelText(FIELD), 'https://example.com/');
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
-    expect(w.feedsLog.added).toEqual(['https://example.com/']);
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    expect(w.feedsLog.looked).toEqual(['https://example.com/']);
+    expect(w.feedsLog.added).toEqual([]);
     sheetOpen(true);
     expect(screen.getByLabelText(FIELD)).toHaveDisplayValue('https://example.com/');
+  });
+});
+
+describe('previewing before adding (FEED-208)', () => {
+  const FIELD = 'Address or Handle';
+  const openSheet = async (spec: WorldSpec) => {
+    const w = await open(spec);
+    await userEvent.press(await screen.findByRole('button', { name: 'Add a Feed' }));
+    return w;
+  };
+  const sheetOpen = (isOpen: boolean) =>
+    expect(jest.mocked(NativeSheet)).toHaveBeenLastCalledWith(expect.objectContaining({ open: isOpen }), undefined);
+  beforeEach(() => jest.mocked(NativeSheet).mockClear());
+
+  test('editing the field drops the preview, and the button goes back to Preview', async () => {
+    const user = userEvent.setup();
+    const w = await openSheet({ colorScheme: 'dark', feeds: 'some' });
+    await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    expect(screen.getByTestId('feed-preview')).toBeOnTheScreen();
+    await user.type(screen.getByLabelText(FIELD), '/feed');
+    expect(screen.queryByTestId('feed-preview')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Add Kottke' })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+    expect(w.feedsLog.added).toEqual([]);
+  });
+
+  test('pressing Go on the keyboard previews, as the button does', async () => {
+    const user = userEvent.setup();
+    const w = await openSheet({ colorScheme: 'dark', feeds: 'some' });
+    await user.type(await screen.findByLabelText(FIELD), 'kottke.org', { submitEditing: true });
+    expect(w.feedsLog.looked).toEqual(['kottke.org']);
+    expect(await screen.findByTestId('feed-preview')).toBeOnTheScreen();
+  });
+
+  test('closing the sheet keeps what was typed and its preview, for the next time it opens (D33)', async () => {
+    const user = userEvent.setup();
+    await openSheet({ colorScheme: 'dark', feeds: 'some' });
+    await user.type(await screen.findByLabelText(FIELD), 'kottke.org');
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    await act(async () => jest.mocked(NativeSheet).mock.lastCall![0].onClose());
+    sheetOpen(false);
+    await user.press(screen.getByRole('button', { name: 'Add a Feed' }));
+    expect(screen.getByLabelText(FIELD)).toHaveDisplayValue('kottke.org');
+    expect(screen.getByRole('button', { name: 'Add Kottke' })).toBeOnTheScreen();
+  });
+
+  test('a Feed with no Articles yet says so, and can still be added', async () => {
+    const user = userEvent.setup();
+    const w = await openSheet({ colorScheme: 'dark', feeds: 'some', addFeed: 'preview-empty' });
+    expect(within(screen.getByTestId('feed-preview')).getByText('No posts yet')).toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Add Money Stuff' }));
+    expect(w.feedsLog.added).toEqual([FIXTURE_PREVIEW_EMPTY.feedUrl]);
+    sheetOpen(false);
+  });
+
+  test('Add Feed stays below the preview, out of its scrolling, so a long preview never hides it (Q16)', async () => {
+    await openSheet({ colorScheme: 'dark', addFeed: 'preview', fontScale: 2 });
+    const scroller = screen.getByTestId('add-feed-sheet');
+    expect(within(scroller).getByTestId('feed-preview')).toBeOnTheScreen();
+    expect(within(scroller).queryByRole('button', { name: 'Add Kottke' })).not.toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Add Kottke' })).toBeOnTheScreen();
+  });
+
+  test('previewed Articles show when each was published, and an account’s posts their first words', async () => {
+    await openSheet({ colorScheme: 'dark', addFeed: 'preview-untitled' });
+    const preview = screen.getByTestId('feed-preview');
+    const [first] = FIXTURE_PREVIEW_UNTITLED.articles;
+    expect(within(preview).getByText(first.text!)).toBeOnTheScreen();
+    expect(within(preview).getByText('1 hr ago')).toBeOnTheScreen();
   });
 });
 
@@ -1352,7 +1465,8 @@ describe('on a Feed, chips change place only when you arrive (FEE-154, Q1); on A
     await act(async () => w.feeds.reorder());
     await user.press(await screen.findByRole('button', { name: 'Add a Feed' }));
     await user.type(await screen.findByLabelText('Address or Handle'), 'kottke.org');
-    await user.press(screen.getByRole('button', { name: 'Add Feed' }));
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    await user.press(await screen.findByRole('button', { name: 'Add Kottke' }));
     expect(await screen.findByRole('tab', { selected: true })).toHaveAccessibleName('Kottke');
     await expectChips([...VERGE_FIRST, 'Kottke']);
   });

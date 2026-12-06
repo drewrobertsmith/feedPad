@@ -1,4 +1,4 @@
-import { v } from 'convex/values';
+import { v, type Infer } from 'convex/values';
 import { Effect } from 'effect';
 
 import { internal } from './_generated/api';
@@ -7,7 +7,7 @@ import { deleteArticles } from './lib/deleteArticles';
 import type { Id } from './_generated/dataModel';
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { findFeed, findFeedToAdd, homepageMeta, type AddAnswer, type Book, type Found, type Miss } from './lib/feed/add';
+import { findFeed, findFeedToAdd, findFeedToPreview, homepageMeta, type AddAnswer, type Book, type Found, type Miss } from './lib/feed/add';
 import { faviconOf } from './lib/feed/face';
 import { feedName, feedPicture } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
@@ -34,6 +34,40 @@ const vAddResult = v.union(
   v.object({ ok: v.literal(false), reason: v.literal('already-added'), title: v.string(), feedId: v.id('feeds') }),
 );
 type AddResult = { ok: true; feedId: Id<'feeds'> } | AddAnswer;
+
+/** Articles a preview shows at most (FEED-208): enough to tell it's the feed meant, not to read. */
+const PREVIEW_ARTICLES = 5;
+
+const vPreview = v.object({
+  /** The feed found, which Add Feed adds, so the Feed added is the one shown. */
+  feedUrl: v.string(),
+  title: v.string(),
+  siteUrl: v.optional(v.string()),
+  iconUrl: v.optional(v.string()),
+  /** Newest first: a title, or an untitled Article's first words (T75), and when it was published, if the feed said. */
+  articles: v.array(v.object({ title: v.optional(v.string()), text: v.optional(v.string()), publishedAt: v.optional(v.number()) })),
+});
+type Preview = Infer<typeof vPreview>;
+
+/** A found Feed's name and picture, by adding's rules (FEE-89, T76): a profile is named and pictured after its person. */
+function namedFound({ outcome, meta = {} }: Found): { title: string; iconUrl?: string } {
+  const linked = { ofOnePage: outcome.ofOnePage };
+  const iconUrl = feedPicture(meta.name, outcome.title, { ...linked, siteIcon: meta.iconUrl, feedImage: outcome.imageUrl });
+  return { title: feedName(meta.name, outcome.title, linked), ...(iconUrl ? { iconUrl } : {}) };
+}
+
+/** What a preview shows of a found Feed: its name, picture and site, and its newest Articles, undated ones last. */
+function previewOf(found: Found): Preview {
+  const newest = [...found.outcome.articles]
+    .sort((x, y) => (y.publishedAt ?? -Infinity) - (x.publishedAt ?? -Infinity))
+    .slice(0, PREVIEW_ARTICLES)
+    .map(({ title, text, publishedAt }) => ({
+      ...(title !== undefined ? { title } : { text }),
+      ...(publishedAt !== undefined ? { publishedAt } : {}),
+    }));
+  const { siteUrl } = found.outcome;
+  return { feedUrl: found.feedUrl, ...namedFound(found), ...(siteUrl ? { siteUrl } : {}), articles: newest };
+}
 
 /**
  * Shortens a Feed named, before FEE-89, by its site's whole page title: re-reads the homepage, and when the
@@ -91,14 +125,13 @@ export const add = action({
       if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
       return found.answer;
     }
-    const { feedUrl, outcome, meta = {} } = found;
+    const { feedUrl, outcome } = found;
 
     const stored = await ctx.runMutation(internal.feeds.store, {
       userId,
       url: feedUrl,
-      title: feedName(meta.name, outcome.title, { ofOnePage: outcome.ofOnePage }),
       siteUrl: outcome.siteUrl,
-      iconUrl: feedPicture(meta.name, outcome.title, { ofOnePage: outcome.ofOnePage, siteIcon: meta.iconUrl, feedImage: outcome.imageUrl }),
+      ...namedFound(found),
       articles: outcome.articles,
       now: Date.now(),
       maxAgeMs: outcome.maxAgeMs,
@@ -110,6 +143,25 @@ export const add = action({
       return { ok: false, reason: 'unreachable' };
     }
     return stored.added ? { ok: true, feedId: stored.feedId } : { ok: false, reason: 'already-added', title: stored.title, feedId: stored.feedId };
+  },
+});
+
+/**
+ * Previews the Feed at a typed address or Handle for the signed-in User (FEED-208): found exactly as adding finds it,
+ * spending one of their allowance (T60), but nothing is stored. Answers adding's misses unchanged, a failure recorded by
+ * its host alone (T59), or the Feed's name, picture, site and newest Articles. The address is never logged (Q9).
+ */
+export const preview = action({
+  args: { url: v.string() },
+  returns: v.union(v.object({ ok: v.literal(true), preview: vPreview }), ...vAddResult.members.slice(1)),
+  handler: async (ctx, { url }): Promise<{ ok: true; preview: Preview } | AddAnswer> => {
+    const userId = await ctx.runQuery(internal.feeds.viewer, {});
+    const found = await Effect.runPromise(findFeedToPreview(url, bookOf(ctx, userId)).pipe(Effect.provide(ServerLayer)));
+    if (!found.ok) {
+      if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
+      return found.answer;
+    }
+    return { ok: true, preview: previewOf(found) };
   },
 });
 

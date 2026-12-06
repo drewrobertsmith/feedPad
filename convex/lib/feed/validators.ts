@@ -129,7 +129,10 @@ export const vExtractOutcome = v.union(
 /** An Article as a fetch hands it to be stored: fields and its cleaned content. */
 export const vStoredArticle = v.object({
   guid: v.string(),
-  title: v.string(),
+  /** Absent for an untitled Article (FEED-179). */
+  title: v.optional(v.string()),
+  /** An untitled Article's first words, plain, for its row (FEED-179). */
+  text: v.optional(v.string()),
   link: v.optional(v.string()),
   subtitle: v.optional(v.string()),
   /** Absent when the feed gave no date that can be read: storing it decides when it counts from (FEED-173). */

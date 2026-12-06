@@ -29,6 +29,9 @@ import {
   FIXTURE_IMAGE_SHAPES_ARTICLE,
   FIXTURE_READ_ROWS,
   FIXTURE_ROWS,
+  FIXTURE_SOCIAL_CHIPS,
+  FIXTURE_UNTITLED_ARTICLE,
+  FIXTURE_SOCIAL_ROWS,
   FIXTURE_BUSY_ROWS,
   FIXTURE_LONG_ROWS,
   FIXTURE_IMAGES_LOADING_ROWS,
@@ -71,7 +74,7 @@ export type WorldSpec = {
    */
   /** `images-loading`: All's rows, their pictures still on their way, each showing its thumbhash's blur (FEE-167). */
   /** `long`: `busy`, with a month more of The Verge, so All runs past two screens (FEED-178). */
-  feeds?: 'none' | 'loading' | 'some' | 'read' | 'busy' | 'long' | 'images-loading';
+  feeds?: 'none' | 'loading' | 'some' | 'read' | 'busy' | 'long' | 'images-loading' | 'social';
   /** Eight followed Feeds, one with a long name, instead of the usual three (FEE-44). */
   chips?: 'many';
   /** The Feeds with a live Return (FEE-157), newest first: their chips lead the row, as the server sends them. */
@@ -137,6 +140,8 @@ export type WorldSpec = {
     | 'extracting'
     | 'unextracted'
     | 'unextracted-no-image'
+    /** A post, with no title (FEED-179). */
+    | 'untitled'
     | 'missing'
     | 'loading'
     /** Still loading, with the title the list had (FEE-48). */
@@ -187,6 +192,7 @@ const READING_FIXTURES = {
   extracting: FIXTURE_EXTRACTING_ARTICLE,
   unextracted: FIXTURE_UNEXTRACTED_ARTICLE,
   'unextracted-no-image': { ...FIXTURE_UNEXTRACTED_ARTICLE, imageUrl: undefined },
+  untitled: FIXTURE_UNTITLED_ARTICLE,
 } as const;
 
 /** A world's Feeds, and `arrive`, which brings its new Articles as a fetch would (FEE-102). */
@@ -235,7 +241,7 @@ export function worldFeeds(
 ): WorldFeeds {
   const feeds = spec.feeds ?? 'none';
   /** The chips a world with Feeds shows: a few, or enough to run off the screen (FEE-44). */
-  const someChips = spec.chips === 'many' ? FIXTURE_MANY_CHIPS : FIXTURE_CHIPS;
+  const someChips = spec.chips === 'many' ? FIXTURE_MANY_CHIPS : spec.feeds === 'social' ? [...FIXTURE_CHIPS, ...FIXTURE_SOCIAL_CHIPS] : FIXTURE_CHIPS;
   const addFeed = spec.addFeed ?? 'idle';
   const article = spec.article ?? 'full';
   const addView = addressView(addFeed);
@@ -343,6 +349,8 @@ export function worldFeeds(
         const fetched =
           feeds === 'some'
             ? FIXTURE_ROWS
+            : feeds === 'social'
+              ? [...FIXTURE_ROWS, ...FIXTURE_SOCIAL_ROWS]
             : feeds === 'busy'
               ? [...FIXTURE_ROWS, ...FIXTURE_BUSY_ROWS]
               : feeds === 'long'

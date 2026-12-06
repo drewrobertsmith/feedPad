@@ -3,6 +3,8 @@ import { Effect, Exit } from 'effect';
 import { describe, expect, test } from 'vitest';
 
 import atom from './fixtures/atom.xml?raw';
+import bluesky from './fixtures/bluesky.xml?raw';
+import mastodon from './fixtures/mastodon.xml?raw';
 import verge from './fixtures/verge.xml?raw';
 import { readDate } from './dates';
 import { MAX_ARTICLES, parseFeed } from './parse';
@@ -119,7 +121,7 @@ describe('untrusted feeds', () => {
     const xml = `<rss version="2.0"><channel><title>${long}</title><item><title>${long}</title><guid>1</guid><description>${long}</description></item></channel></rss>`;
     const feed = parse(xml);
     expect(feed.title.length).toBeLessThanOrEqual(200);
-    expect(feed.articles[0].title.length).toBeLessThanOrEqual(300);
+    expect(feed.articles[0].title!.length).toBeLessThanOrEqual(300);
     expect(feed.articles[0].subtitle!.length).toBeLessThanOrEqual(500);
   });
 });
@@ -270,5 +272,43 @@ describe('reading the dates feeds really send', () => {
       <item><title>U3</title><guid>u3</guid></item>
     </channel></rss>`;
     expect(parse(xml).articles.map((a) => a.title)).toEqual(['D1', 'U1', 'U2', 'U3']);
+  });
+});
+
+describe('an item with no title but text is an untitled Article (FEED-179)', () => {
+  test("a Mastodon account's posts are kept untitled, their HTML as their text, with no Subtitle", () => {
+    const [post, short] = parse(mastodon).articles;
+    expect(post).toEqual({
+      guid: 'https://social.example/@jane/1002',
+      link: 'https://social.example/@jane/1002',
+      publishedAt: Date.parse('Sat, 21 Nov 2026 11:00:00 +0000'),
+      imageUrl: 'https://files.social.example/media/garden.jpg',
+      html: expect.stringContaining('<p>The garden is finally'),
+    });
+    expect(post).not.toHaveProperty('title');
+    expect(short.html).toBe('<p>Reading slowly today.</p>');
+  });
+
+  test("a Bluesky account's plain text keeps its paragraphs and line breaks, escaped; a post with no text is skipped", () => {
+    const articles = parse(bluesky).articles;
+    expect(articles).toHaveLength(1);
+    expect(articles[0]).not.toHaveProperty('title');
+    expect(articles[0].html).toBe(
+      '<p>A thought on reading &amp; &lt;3 lists</p><p>second paragraph<br>with a line break</p><p>[contains quote post or other embedded content]</p>',
+    );
+    expect(articles[0].subtitle).toBeUndefined();
+  });
+
+  test('an untitled Atom entry takes its content, else its summary, as its text', () => {
+    const entry = (body: string) =>
+      `<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title><entry><id>1</id><updated>2026-11-21T12:00:00Z</updated>${body}</entry></feed>`;
+    expect(parse(entry('<content type="html">&lt;p&gt;Hello&lt;/p&gt;</content>')).articles[0]).toMatchObject({ html: '<p>Hello</p>' });
+    expect(parse(entry('<summary>Just a note</summary>')).articles[0]).toMatchObject({ html: '<p>Just a note</p>' });
+    expect(parse(entry('<title> </title>')).articles).toEqual([]);
+  });
+
+  test('a titled item is unchanged: its description stays its Subtitle', () => {
+    const xml = `<rss version="2.0"><channel><title>T</title><item><title>Hi</title><guid>1</guid><description>Short.</description></item></channel></rss>`;
+    expect(parse(xml).articles[0]).toEqual({ guid: '1', title: 'Hi', subtitle: 'Short.' });
   });
 });

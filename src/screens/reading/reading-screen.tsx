@@ -72,10 +72,11 @@ const textOf = (block: Block | undefined) =>
  * The Article's headline, Subtitle and meta: the deck is left out where the text already says it. While the
  * Article loads, only the headline shows, with the title its row had (FEE-48), so the page fades in with it.
  */
-function ArticleHeader({ title, article }: { title: string; article?: ReadingArticle }) {
+function ArticleHeader({ title, article }: { title?: string; article?: ReadingArticle }) {
   return (
     <View className="gap-related">
-      <AppText variant="headline">{title}</AppText>
+      {/* An untitled Article has no headline: its words are its text (FEED-179). */}
+      {title !== undefined ? <AppText variant="headline">{title}</AppText> : null}
       {article ? <ArticleMeta article={article} /> : null}
     </View>
   );
@@ -249,7 +250,7 @@ export function ReadingScreen({ id }: { id: string }) {
   return (
     // Opened from a row, the page grows from it and goes back into it (FEE-114).
     <ArticleTransition id={id} articleReady={ready} hasLead={!!article && opensWithImage(article)}>
-      {title === undefined && !offline ? (
+      {!article && title === undefined && !offline ? (
         <View className="flex-1 bg-background" />
       ) : (
         <View className="flex-1 bg-background">
@@ -271,7 +272,7 @@ export function ReadingScreen({ id }: { id: string }) {
           }}
         >
           <View className="w-full gap-section" style={{ maxWidth: MEASURE * scale }}>
-            {title !== undefined ? <ArticleHeader title={title} article={article} /> : null}
+            {title !== undefined || article ? <ArticleHeader title={title} article={article} /> : null}
             {article ? <ArticleBody article={article} /> : null}
             {/* Offline before the text arrived: a calm line, never a blank page or an endless wait (FEE-32, Q5). */}
             {!article && offline ? (

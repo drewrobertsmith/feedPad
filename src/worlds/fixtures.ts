@@ -1,5 +1,10 @@
 import type { Account } from '@/auth/auth-context';
 import type { ArticleRow, FeedChip, ReadingArticle } from '@/feeds/feeds-data';
+
+/** A row with a title: every fixture row but the untitled posts (FEED-179). */
+type TitledRow = ArticleRow & { title: string };
+/** An Article with a title: every fixture Article but the untitled post (FEED-179). */
+type TitledArticle = ReadingArticle & { title: string };
 import { FIREBALL_ICON, FRAME_PHOTO, INFOGRAPHIC, PORTRAIT_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
 
 /** Midday UTC, so the date reads the same in every time zone a test runs in. */
@@ -27,7 +32,7 @@ const VERGE_FACE = { feedId: 'f1', feedTitle: VERGE, faviconUrl: VERGE_ICON };
 const RUNWAY_THUMBHASH = 'oucJHYSIiHePeIdzhmmIineAeAeI';
 const FRAME_THUMBHASH = '5SgOHYSod2ePeHd2hqh3ePiFjU/o';
 
-export const FIXTURE_ROWS: ArticleRow[] = [
+export const FIXTURE_ROWS: TitledRow[] = [
   {
     id: 'a1',
     title: 'The UN fails to agree on rules regulating ‘killer robots’',
@@ -65,7 +70,7 @@ export const FIXTURE_ROWS: ArticleRow[] = [
  * whatever their age, so a rare writer's page shows them. All stays on the last 30 days, so
  * these show only on Daring Fireball's own page. One is Read, so it's dimmed there as in All.
  */
-export const FIXTURE_KEPT_ROWS: ArticleRow[] = [
+export const FIXTURE_KEPT_ROWS: TitledRow[] = [
   {
     id: 'k1',
     feedId: 'f3',
@@ -89,7 +94,7 @@ export const FIXTURE_KEPT_ROWS: ArticleRow[] = [
 ];
 
 /** More of The Verge's last 30 days, for a frequent site with more than five on its page (FEE-93). */
-export const FIXTURE_BUSY_ROWS: ArticleRow[] = [16, 14, 12, 10].map((d, i) => ({
+export const FIXTURE_BUSY_ROWS: TitledRow[] = [16, 14, 12, 10].map((d, i) => ({
   id: `b${i + 1}`,
   title: [
     'Google’s new phone is mostly the old one',
@@ -106,7 +111,7 @@ export const FIXTURE_BUSY_ROWS: ArticleRow[] = [16, 14, 12, 10].map((d, i) => ({
  * A month of a frequent site, older than every other fixture Article (FEED-178): enough rows that All runs past two
  * screens, so the floating button turns into Back to top.
  */
-export const FIXTURE_LONG_ROWS: ArticleRow[] = [
+export const FIXTURE_LONG_ROWS: TitledRow[] = [
   'The quiet return of the headphone jack',
   'What a good charger actually does',
   'Smart glasses, again',
@@ -145,16 +150,16 @@ export const FIXTURE_LONG_ROWS: ArticleRow[] = [
  * Two Articles a fetch brings while the screen is open (FEE-102): newer than every other, between the
  * newest fixture Article and "now", from The Verge, so they reach All and The Verge's page alike.
  */
-export const FIXTURE_ARRIVED_ROWS: ArticleRow[] = [
+export const FIXTURE_ARRIVED_ROWS: TitledRow[] = [
   { id: 'n1', title: 'A new kind of laptop hinge', ...VERGE_FACE, publishedAt: Date.UTC(2026, 10, 21, 13, 30), read: false },
   { id: 'n2', title: 'The week in phones', ...VERGE_FACE, publishedAt: Date.UTC(2026, 10, 21, 13), read: false },
 ];
 
 /** Every Article in All Read. */
-export const FIXTURE_READ_ROWS: ArticleRow[] = FIXTURE_ROWS.map((row) => ({ ...row, read: true }));
+export const FIXTURE_READ_ROWS: TitledRow[] = FIXTURE_ROWS.map((row) => ({ ...row, read: true }));
 
 /** An Article with every kind of block the Reading view draws (T17). */
-export const FIXTURE_ARTICLE: ReadingArticle = {
+export const FIXTURE_ARTICLE: TitledArticle = {
   title: FIXTURE_ROWS[0].title,
   feedId: 'f1',
   feedTitle: VERGE,
@@ -203,23 +208,23 @@ export const FIXTURE_ARTICLE: ReadingArticle = {
 };
 
 /** An Article with no lead image: its text starts straight after the meta (P13). */
-export const FIXTURE_NO_LEAD_IMAGE_ARTICLE: ReadingArticle = {
+export const FIXTURE_NO_LEAD_IMAGE_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   imageUrl: undefined,
   blocks: FIXTURE_ARTICLE.blocks.filter((block) => block.type !== 'image'),
 };
 
 /** An Article credited to four people: the byline names two and counts the rest (FEE-41). */
-export const FIXTURE_SEVERAL_AUTHORS_ARTICLE: ReadingArticle = {
+export const FIXTURE_SEVERAL_AUTHORS_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   authors: ['Terrence O’Brien', 'Emma Roth', 'Jay Peters', 'Sheena Vasani'],
 };
 
 /** An Article its Feed credits to nobody: no byline line at all. */
-export const FIXTURE_NO_AUTHOR_ARTICLE: ReadingArticle = { ...FIXTURE_ARTICLE, authors: undefined };
+export const FIXTURE_NO_AUTHOR_ARTICLE: TitledArticle = { ...FIXTURE_ARTICLE, authors: undefined };
 
 /** A Feed whose name won't fit on one line, as The Verge's subscriber Feed names itself. */
-export const FIXTURE_LONG_FEED_ARTICLE: ReadingArticle = {
+export const FIXTURE_LONG_FEED_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   feedTitle: 'The Verge - Full RSS for subscribers | The Verge',
 };
@@ -227,7 +232,7 @@ export const FIXTURE_LONG_FEED_ARTICLE: ReadingArticle = {
 const CALM_SUBTITLE = 'Why reading slowly is worth it, and how to start.';
 
 /** A summary-only Article whose page is still being read (FEE-25, T8). */
-export const FIXTURE_EXTRACTING_ARTICLE: ReadingArticle = {
+export const FIXTURE_EXTRACTING_ARTICLE: TitledArticle = {
   title: 'The Art of Slow Reading',
   feedId: 'f2',
   feedTitle: 'Calm Notes',
@@ -240,7 +245,7 @@ export const FIXTURE_EXTRACTING_ARTICLE: ReadingArticle = {
 };
 
 /** A summary-only Article whose page couldn't be read: the fallback (Q6). */
-export const FIXTURE_UNEXTRACTED_ARTICLE: ReadingArticle = {
+export const FIXTURE_UNEXTRACTED_ARTICLE: TitledArticle = {
   ...FIXTURE_EXTRACTING_ARTICLE,
   // An image, so the gallery shows the fallback as a reader would see it.
   imageUrl: RUNWAY_PHOTO,
@@ -248,7 +253,7 @@ export const FIXTURE_UNEXTRACTED_ARTICLE: ReadingArticle = {
 };
 
 /** An Article whose Feed had a video and a table, which feedPad doesn't show yet. */
-export const FIXTURE_OMITTED_ARTICLE: ReadingArticle = {
+export const FIXTURE_OMITTED_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   omitted: ['video', 'table'],
   blocks: [
@@ -263,7 +268,7 @@ export const FIXTURE_OMITTED_ARTICLE: ReadingArticle = {
  * An Article with code (FEE-149), from three of the owner's Feeds: React Native's (Prism), React's (Sandpack) and
  * Daring Fireball's (plain), each token with the role its source gave it.
  */
-export const FIXTURE_CODE_ARTICLE: ReadingArticle = {
+export const FIXTURE_CODE_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   blocks: [
     { type: 'paragraph', spans: [{ text: 'Add the listener once the view is there:' }] },
@@ -309,7 +314,7 @@ export const FIXTURE_CODE_ARTICLE: ReadingArticle = {
  * An Article with posts from other sites (FEE-151), as 404 Media's GTA memes story embeds them: an X post with its
  * author, one whose author line is missing, and an Instagram post, whose embed carries no words.
  */
-export const FIXTURE_POSTS_ARTICLE: ReadingArticle = {
+export const FIXTURE_POSTS_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   blocks: [
     { type: 'paragraph', spans: [{ text: 'The White House’s account led the way:' }] },
@@ -331,7 +336,7 @@ export const FIXTURE_POSTS_ARTICLE: ReadingArticle = {
  * An Article with videos (FEE-150), from the owner's Feeds: a YouTube clip and a portrait video file (404 Media), and a
  * Vimeo video with the thumbnail Vimeo gave and one without (Daring Fireball).
  */
-export const FIXTURE_VIDEOS_ARTICLE: ReadingArticle = {
+export const FIXTURE_VIDEOS_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   blocks: [
     { type: 'paragraph', spans: [{ text: 'News footage from 2002:' }] },
@@ -367,6 +372,53 @@ export const FIXTURE_CHIPS: FeedChip[] = [
   { id: 'f3', title: 'Daring Fireball', faviconUrl: FIREBALL_ICON },
 ];
 
+/**
+ * Posts from a Mastodon and a Bluesky account (FEED-179): untitled Articles, their own words for a title, among All's
+ * titled ones. One with a picture, one long enough to run past its lines, and short ones. Made-up people (Q22).
+ */
+const hour = (h: number) => Date.UTC(2026, 10, 21, h);
+const MASTODON_FACE = { feedId: 'fm', feedTitle: 'Jane Example' };
+const BLUESKY_FACE = { feedId: 'fb', feedTitle: 'Sam Example' };
+export const FIXTURE_SOCIAL_ROWS: ArticleRow[] = [
+  {
+    id: 's1',
+    text: 'The garden is finally coloured for autumn: the maple by the gate went red overnight.',
+    imageUrl: FRAME_PHOTO,
+    thumbhash: FRAME_THUMBHASH,
+    ...MASTODON_FACE,
+    publishedAt: hour(13),
+    read: false,
+  },
+  {
+    id: 's2',
+    text:
+      'Long thought on slow reading: the best hour of my week is the one where nothing is new. I read the same essay twice, once for the argument and once for the sentences, and the second reading always finds something the first ran past. Feeds that move fast make that hour harder to find.',
+    ...BLUESKY_FACE,
+    publishedAt: hour(11),
+    read: false,
+  },
+  { id: 's3', text: 'Reading slowly today.', ...MASTODON_FACE, publishedAt: hour(9), read: false },
+  { id: 's4', text: 'good fall colors', ...BLUESKY_FACE, publishedAt: hour(7), read: false },
+  { id: 's5', text: 'Tea, a window, and a long article. That’s the plan for the afternoon.', ...MASTODON_FACE, publishedAt: Date.UTC(2026, 10, 20, 15), read: false },
+];
+
+/** The first post opened (FEED-179): no title, so no headline; its words are its text. */
+export const FIXTURE_UNTITLED_ARTICLE: ReadingArticle = {
+  feedId: 'fm',
+  feedTitle: 'Jane Example',
+  publishedAt: Date.UTC(2026, 10, 21, 13),
+  link: 'https://social.example/@jane/1002',
+  imageUrl: FRAME_PHOTO,
+  omitted: [],
+  blocks: [{ type: 'paragraph', spans: [{ text: 'The garden is finally coloured for autumn: the maple by the gate went red overnight.' }] }],
+};
+
+/** The two accounts' chips, after the sites' (FEED-179). */
+export const FIXTURE_SOCIAL_CHIPS: FeedChip[] = [
+  { id: 'fm', title: 'Jane Example' },
+  { id: 'fb', title: 'Sam Example' },
+];
+
 /** The Feed a world's Add a Feed adds: it joins the chips once added (FEE-45). */
 export const FIXTURE_ADDED_CHIP: FeedChip = { id: 'f9', title: 'Kottke' };
 
@@ -389,7 +441,7 @@ export const FIXTURE_ACCOUNT: Account = { name: 'Ada Lovelace', email: 'ada@exam
  * Images of every shape (FEE-166): a portrait lead, taller than the lead may be; a wide photo at its own shape; a long
  * infographic, taller than a screen; and a picture whose page gave no size, at 16:9.
  */
-export const FIXTURE_IMAGE_SHAPES_ARTICLE: ReadingArticle = {
+export const FIXTURE_IMAGE_SHAPES_ARTICLE: TitledArticle = {
   ...FIXTURE_ARTICLE,
   imageUrl: PORTRAIT_PHOTO,
   imageSize: { width: 320, height: 480 },
@@ -408,4 +460,4 @@ export const FIXTURE_IMAGE_SHAPES_ARTICLE: ReadingArticle = {
  * All's rows while their pictures are still on their way (FEE-167): each picture is an empty image that never draws, and
  * nothing goes over the network (FEE-70), so its row keeps showing the blur of its colours that its thumbhash draws.
  */
-export const FIXTURE_IMAGES_LOADING_ROWS: ArticleRow[] = FIXTURE_ROWS.map((row) => (row.imageUrl ? { ...row, imageUrl: 'data:image/jpeg;base64,' } : row));
+export const FIXTURE_IMAGES_LOADING_ROWS: TitledRow[] = FIXTURE_ROWS.map((row) => (row.imageUrl ? { ...row, imageUrl: 'data:image/jpeg;base64,' } : row));

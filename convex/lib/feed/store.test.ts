@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 
 import type { ParsedArticle } from './parse';
-import { articlesToStore } from './store';
+import { articlesToStore, MAX_TEXT } from './store';
 
 const article = (i: number, html?: string): ParsedArticle => ({
   guid: `g${i}`,
@@ -52,5 +52,34 @@ describe('lead images (FEE-27)', () => {
 
   test('no image anywhere means no lead image', () => {
     expect(articlesToStore([article(0, '<p>just words</p>')])[0].imageUrl).toBeUndefined();
+  });
+});
+
+describe('an untitled Article (FEED-179)', () => {
+  test('stores its text as its body, the start of it plain for its row, and queues no page read', () => {
+    const [stored] = articlesToStore([
+      { guid: 'p1', link: 'https://social.example/@jane/1', html: '<p>The garden is <b>finally</b> red.</p><p>More soon.</p>' },
+    ]);
+    expect(stored).toMatchObject({
+      guid: 'p1',
+      text: 'The garden is finally red. More soon.',
+      blocks: [
+        { type: 'paragraph', spans: [{ text: 'The garden is ' }, { text: 'finally', bold: true }, { text: ' red.' }] },
+        { type: 'paragraph', spans: [{ text: 'More soon.' }] },
+      ],
+    });
+    expect(stored).not.toHaveProperty('extraction');
+    expect(stored).not.toHaveProperty('title');
+  });
+
+  test(`its row text stops at ${MAX_TEXT} characters, at a word`, () => {
+    const [stored] = articlesToStore([{ guid: 'p1', html: `<p>${'word '.repeat(400)}</p>` }]);
+    expect(stored.text!.length).toBeLessThanOrEqual(MAX_TEXT);
+    expect(stored.text).toMatch(/word$/);
+  });
+
+  test('a titled Article has no row text', () => {
+    const [stored] = articlesToStore([{ guid: 'a1', title: 'Hi', html: '<p>Body.</p>' }]);
+    expect(stored).not.toHaveProperty('text');
   });
 });

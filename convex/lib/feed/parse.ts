@@ -21,7 +21,8 @@ const EMAIL = /\S+@\S+/g;
 
 export type ParsedArticle = {
   guid: string;
-  title: string;
+  /** Absent for an untitled Article (FEED-179): a post whose feed gave it text but no title; its text is its `html`. */
+  title?: string;
   link?: string;
   subtitle?: string;
   /** When it was published; absent when the feed gives no date that can be read (FEED-173). */
@@ -121,15 +122,40 @@ function authorNames(values: string[]): string[] | undefined {
   return names.size > 0 ? [...names] : undefined;
 }
 
-function article(fields: Omit<ParsedArticle, 'guid'> & { guid: string }): ParsedArticle | undefined {
+/** Plain text as HTML (FEED-179): escaped, a blank line between paragraphs and a line break within one. */
+function textToHtml(raw: string): string {
+  const escape = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return raw
+    .split(/\n\s*\n/)
+    .map((para) => para.trim())
+    .filter(Boolean)
+    .map((para) => `<p>${para.split('\n').map((line) => escape(line.trim())).join('<br>')}</p>`)
+    .join('');
+}
+
+/** Any start or end tag: what tells a description written in HTML (Mastodon) from plain text (Bluesky). */
+const TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i;
+
+/** A description as HTML: HTML as written, plain text with its paragraphs kept. */
+const asHtml = (raw: string) => (TAG.test(raw) ? raw : textToHtml(raw));
+
+/**
+ * An Article from an item's fields, or undefined when it can't be one. An item with no title is kept as an untitled
+ * Article when it has text (FEED-179): `text`, its description as HTML, is then its whole content, and it has no
+ * Subtitle, which would repeat it.
+ */
+function article(fields: Omit<ParsedArticle, 'guid'> & { guid: string; text?: string }): ParsedArticle | undefined {
   const guid = clip(fields.guid || fields.link || '', MAX_GUID);
-  if (!guid || !fields.title) return undefined;
-  const out: ParsedArticle = { guid, title: clip(fields.title, MAX_TITLE) };
+  if (!guid) return undefined;
+  const html = fields.title ? fields.html : fields.html || fields.text;
+  if (!fields.title && !(html && plain(html))) return undefined;
+  const out: ParsedArticle = { guid };
+  if (fields.title) out.title = clip(fields.title, MAX_TITLE);
   if (fields.publishedAt !== undefined) out.publishedAt = fields.publishedAt;
   if (fields.link) out.link = fields.link;
-  if (fields.subtitle) out.subtitle = clip(fields.subtitle, MAX_SUBTITLE);
+  if (fields.title && fields.subtitle) out.subtitle = clip(fields.subtitle, MAX_SUBTITLE);
   if (fields.imageUrl) out.imageUrl = fields.imageUrl;
-  if (fields.html) out.html = fields.html;
+  if (html) out.html = html;
   if (fields.authors) out.authors = fields.authors;
   return out;
 }
@@ -145,6 +171,7 @@ function rssArticle(item: Element, base: string): ParsedArticle | undefined {
     publishedAt: readDate(text(child(item, 'pubdate') ?? child(item, 'dc:date'))),
     imageUrl: leadImage(item, base),
     html: child(item, 'content:encoded') ? DomUtils.textContent(child(item, 'content:encoded')!) : undefined,
+    text: child(item, 'description') ? asHtml(description) : undefined,
     authors: authorNames([...children(item, 'dc:creator'), ...children(item, 'author')].map((el) => DomUtils.textContent(el))),
   });
 }
@@ -182,6 +209,7 @@ function atomArticle(entry: Element, base: string): ParsedArticle | undefined {
     publishedAt: readDate(text(child(entry, 'published') ?? child(entry, 'updated'))),
     imageUrl: leadImage(entry, base),
     html: atomHtml(child(entry, 'content')),
+    text: atomHtml(child(entry, 'summary')),
     authors: authorNames(children(entry, 'author').map((el) => DomUtils.textContent(child(el, 'name') ?? []))),
   });
 }

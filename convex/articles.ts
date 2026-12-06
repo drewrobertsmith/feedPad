@@ -34,7 +34,9 @@ async function feedFaces(ctx: QueryCtx, feedIds: Id<'feeds'>[]) {
 const vRow = v.object({
   id: v.id('articles'),
   feedId: v.id('feeds'),
-  title: v.string(),
+  /** Absent for an untitled Article, whose row shows its `text` instead (FEED-179). */
+  title: v.optional(v.string()),
+  text: v.optional(v.string()),
   subtitle: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
   /** A blur of the lead image's colours, shown while it loads (FEE-167). */
@@ -51,7 +53,8 @@ function rowOf(article: Doc<'articles'>, face: FeedFace) {
   return {
     id: article._id,
     feedId: article.feedId,
-    title: article.title,
+    ...(article.title !== undefined ? { title: article.title } : {}),
+    ...(article.text !== undefined ? { text: article.text } : {}),
     subtitle: article.subtitle,
     imageUrl: article.imageUrl,
     ...(article.thumbhash ? { thumbhash: article.thumbhash } : {}),
@@ -115,7 +118,8 @@ export const get = query({
   returns: v.union(
     v.null(),
     v.object({
-      title: v.string(),
+      /** Absent for an untitled Article: the Reading view has no headline (FEED-179). */
+      title: v.optional(v.string()),
       /** Its Feed, so the Reading view's Feed name links to it (FEE-47). */
       feedId: v.id('feeds'),
       feedTitle: v.string(),
@@ -151,7 +155,7 @@ export const get = query({
       .unique();
     const page = pageOf(read?.state);
     return {
-      title: article.title,
+      ...(article.title !== undefined ? { title: article.title } : {}),
       feedId: feed._id,
       feedTitle: feed.title,
       publishedAt: article.publishedAt,

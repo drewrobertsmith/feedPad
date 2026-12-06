@@ -664,7 +664,7 @@ describe('New address moves a Feed to a new address, keeping its Articles (FEE-1
     expect(moved).not.toHaveProperty('failingSince');
     expect(moved).not.toHaveProperty('failure');
     const articles = await s.a.query(api.articles.all, {});
-    expect(articles.map((article: { title: string }) => article.title).sort()).toEqual(['g1', 'g2']);
+    expect(articles.map((article: { title?: string }) => article.title).sort()).toEqual(['g1', 'g2']);
     expect(await s.t.run(async (ctx) => (await ctx.db.query('feeds').collect()).length)).toBe(1);
   });
 

@@ -78,6 +78,11 @@ export const ALL_WORLDS = [
     label: 'All, Remove animations',
     spec: { colorScheme: 'dark', feeds: 'some', reduceMotion: true },
   },
+  // FEED-179: posts from a Mastodon and a Bluesky account, untitled, among titled Articles.
+  { id: 'all-social', label: 'Posts among Articles', spec: { colorScheme: 'dark', feeds: 'social' } },
+  { id: 'all-social-light', label: 'Posts among Articles, light', spec: { colorScheme: 'light', feeds: 'social' } },
+  { id: 'all-social-largest-font', label: 'Posts among Articles, largest font size', spec: { colorScheme: 'dark', feeds: 'social', fontScale: 2 } },
+  { id: 'feed-social', label: "A Mastodon account's page", spec: { colorScheme: 'dark', feeds: 'social', feed: 'fm' } },
 ] as const satisfies readonly CatalogWorld[];
 
 export type AllWorldId = (typeof ALL_WORLDS)[number]['id'];

@@ -82,9 +82,17 @@ export function ArticleRowContent({
       </View>
       <View className="flex-row items-start gap-group">
         <View className="flex-1 gap-inside">
-          {/* Three lines at most, more as the text grows, so large text never cuts a headline short (Q16). */}
-          <AppText variant="reading" numberOfLines={Math.round(TITLE_LINES * fontScale)} className={article.read ? 'text-text-muted' : 'text-text'}>
-            {article.title}
+          {/*
+            Three lines at most, more as the text grows, so large text never cuts a headline short (Q16). An untitled
+            Article shows its own words there instead, in the author's small voice, so a post never reads as a
+            headline (FEED-179, Q29).
+          */}
+          <AppText
+            variant={article.title === undefined ? 'summary' : 'reading'}
+            numberOfLines={Math.round(TITLE_LINES * fontScale)}
+            className={article.read ? 'text-text-muted' : 'text-text'}
+          >
+            {article.title ?? article.text}
           </AppText>
           {/* Who wrote it, where you decide whether to open it (FEE-41). */}
           {credit ? (
@@ -140,7 +148,8 @@ export function ArticleRow({ article, feedNamed }: { article: Row; feedNamed: bo
     [article.id],
   );
   const label = [
-    article.title,
+    // An untitled Article is read as its words (FEED-179).
+    article.title ?? article.text,
     byline(article.authors),
     feedNamed ? article.feedTitle : undefined,
     publishedAgo(article.publishedAt, now()),

@@ -768,3 +768,165 @@ describe('a Mastodon or Bluesky profile is followed like any site (FEED-179)', (
     expect(post).toMatchObject({ text: 'The garden is finally #autumn coloured. More at https://garden.example/notes', imageUrl: 'https://files.social.example/media/garden.jpg' });
   });
 });
+
+describe('an account is named after its person, and a fediverse handle adds it (FEED-181)', () => {
+  /** A profile page, as the instance serves it: its own name as the site's, its icon, and its account's RSS. */
+  const profile = (site: string, rss: string) =>
+    `<html><head><meta property="og:site_name" content="${site}"><link rel="icon" href="/favicon.png"><link rel="alternate" type="application/rss+xml" href="${rss}"></head><body></body></html>`;
+  /** WebFinger's answer for an account, naming its profile page. */
+  const jrd = (page: string) =>
+    JSON.stringify({
+      subject: 'acct:jane@social.example',
+      links: [
+        { rel: 'self', type: 'application/activity+json', href: 'https://social.example/users/jane' },
+        { rel: 'http://webfinger.net/rel/profile-page', type: 'text/html', href: page },
+      ],
+    });
+  const WEBFINGER = 'https://social.example/.well-known/webfinger?resource=acct%3Ajane%40social.example';
+  /** The fake network as a map of addresses; anything else is a 404. */
+  const route = (pages: Record<string, () => Response | Promise<Response>>) =>
+    network.mockImplementation(async (url) => (pages[url] ?? (() => new Response('nope', { status: 404 })))());
+  /** Jane's account on social.example: WebFinger, her profile page and her feed. */
+  const JANE = {
+    [WEBFINGER]: () => new Response(jrd('https://social.example/@jane'), { headers: { 'content-type': 'application/jrd+json' } }),
+    'https://social.example/@jane': () => new Response(profile('Social.example', 'https://social.example/@jane.rss')),
+    'https://social.example/@jane.rss': () => new Response(mastodon),
+  };
+  const fetched = () => network.mock.calls.map(([url]) => url);
+  const failures = (t: Awaited<ReturnType<typeof setup>>['t']) =>
+    t.run(async (ctx) => (await ctx.db.query('addFailures').collect()).map(({ host, reason }) => ({ host, reason })));
+  const feeds = (t: Awaited<ReturnType<typeof setup>>['t']) => t.run((ctx) => ctx.db.query('feeds').collect());
+
+  describe('pasting a profile address', () => {
+    test('a Mastodon profile is named after the person, pictured by their avatar, not the instance', async () => {
+      const { a } = await setup();
+      route(JANE);
+      expect(await a.action(api.feeds.add, { url: 'https://social.example/@jane' })).toMatchObject({ ok: true });
+      expect(await a.query(api.feeds.chips, {})).toMatchObject([{ title: 'Jane Example', faviconUrl: 'https://files.social.example/accounts/avatars/jane.jpg' }]);
+    });
+
+    test('a Bluesky profile is named after the person, not "Bluesky Social"', async () => {
+      const { a } = await setup();
+      route({
+        'https://bsky.app/profile/jane.example.com': () => new Response(profile('Bluesky Social', 'https://bsky.app/profile/did:plc:abcdefghijklmnopqrstuvwx/rss')),
+        'https://bsky.app/profile/did:plc:abcdefghijklmnopqrstuvwx/rss': () => new Response(bluesky),
+      });
+      expect(await a.action(api.feeds.add, { url: 'https://bsky.app/profile/jane.example.com' })).toMatchObject({ ok: true });
+      expect((await a.query(api.feeds.chips, {})).map((chip) => chip.title)).toEqual(['Jane Example']);
+    });
+
+    test('two accounts on one instance get two names', async () => {
+      const { a } = await setup();
+      route({
+        ...JANE,
+        'https://social.example/@sam': () => new Response(profile('Social.example', 'https://social.example/@sam.rss')),
+        'https://social.example/@sam.rss': () => new Response(mastodon.replaceAll('Jane Example', 'Sam Sample').replaceAll('/@jane', '/@sam')),
+      });
+      await a.action(api.feeds.add, { url: 'https://social.example/@jane' });
+      await a.action(api.feeds.add, { url: 'https://social.example/@sam' });
+      expect((await a.query(api.feeds.chips, {})).map((chip) => chip.title).sort()).toEqual(['Jane Example', 'Sam Sample']);
+    });
+  });
+
+  describe('typing a handle', () => {
+    test.each([['@jane@social.example'], ['jane@social.example'], ['  @Jane@Social.Example  ']])(
+      '%j adds the same Feed as pasting the profile address, with its untitled Articles',
+      async (handle) => {
+        const { t, a } = await setup();
+        route(JANE);
+        expect(await a.action(api.feeds.add, { url: handle })).toMatchObject({ ok: true });
+        // One spelling per account: the handle is asked for lower-cased.
+        expect(fetched()[0]).toBe(WEBFINGER);
+        const [feed] = await feeds(t);
+        expect(feed).toMatchObject({ url: 'https://social.example/@jane.rss', title: 'Jane Example' });
+        const rows = await a.query(api.articles.all, { feedId: feed._id });
+        expect(rows).toHaveLength(2);
+        expect(rows.every((row) => !('title' in row) && row.text)).toBe(true);
+      },
+    );
+
+    test.each([
+      ['by its profile address', 'https://social.example/@jane'],
+      ['by its handle', '@jane@social.example'],
+    ])('an account already followed %s is recognised by its handle, and nothing is added', async (_, first) => {
+      const { t, a } = await setup();
+      route(JANE);
+      await a.action(api.feeds.add, { url: first });
+      const [feed] = await feeds(t);
+      expect(await a.action(api.feeds.add, { url: 'jane@social.example' })).toEqual({ ok: false, reason: 'already-added', title: 'Jane Example', feedId: feed._id });
+      expect(await feeds(t)).toHaveLength(1);
+    });
+
+    test('no account by that handle: handle-not-found, recorded by the instance host alone', async () => {
+      const { t, a } = await setup();
+      route({});
+      expect(await a.action(api.feeds.add, { url: '@nobody@social.example' })).toEqual({ ok: false, reason: 'handle-not-found' });
+      expect(await failures(t)).toEqual([{ host: 'social.example', reason: 'handle-not-found' }]);
+      expect(await feeds(t)).toEqual([]);
+    });
+
+    test('a refused lookup is unreachable to the app, and recorded as blocked', async () => {
+      const { t, a } = await setup();
+      route({ [WEBFINGER]: () => new Response('Forbidden', { status: 403 }) });
+      expect(await a.action(api.feeds.add, { url: '@jane@social.example' })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await failures(t)).toEqual([{ host: 'social.example', reason: 'blocked' }]);
+    });
+
+    test('a lookup that times out is unreachable', { timeout: 20_000 }, async () => {
+      const { t, a } = await setup();
+      route({ [WEBFINGER]: () => new Promise<Response>(() => {}) });
+      expect(await a.action(api.feeds.add, { url: '@jane@social.example' })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await failures(t)).toEqual([{ host: 'social.example', reason: 'unreachable' }]);
+    });
+
+    test.each([
+      ['not JSON', () => new Response('<html>hi</html>')],
+      ['no profile page', () => new Response(JSON.stringify({ subject: 'acct:jane@social.example', links: [] }))],
+      ['a profile page the fetch policy refuses', () => new Response(jrd('http://127.0.0.1/@jane'))],
+    ])('a lookup answering %s finds no feed, and fetches nothing more', async (_, answer) => {
+      const { a } = await setup();
+      route({ [WEBFINGER]: answer });
+      expect(await a.action(api.feeds.add, { url: '@jane@social.example' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      expect(fetched()).toEqual([WEBFINGER]);
+    });
+
+    test('each add by handle spends the allowance once (T60)', async () => {
+      const { a } = await setup();
+      route({});
+      for (let i = 0; i < GUESSES_PER_HOUR; i++) {
+        expect(await a.action(api.feeds.add, { url: `@nobody${i}@social.example` })).toEqual({ ok: false, reason: 'handle-not-found' });
+      }
+      network.mockClear();
+      expect(await a.action(api.feeds.add, { url: '@jane@social.example' })).toEqual({ ok: false, reason: 'limited' });
+      expect(network).not.toHaveBeenCalled();
+    });
+
+    test.each([
+      ['an address with a user in it', 'https://jane@social.example/'],
+      ['a handle with a path', 'jane@social.example/feed'],
+      ['a handle with no host', '@jane'],
+      ['a handle on a local host', '@jane@localhost'],
+      ['a handle on an IP address', 'jane@127.0.0.1'],
+    ])("%s isn't a handle, and goes the address's way: refused, with nothing fetched", async (_, typed) => {
+      const { a } = await setup();
+      expect(await a.action(api.feeds.add, { url: typed })).toEqual({ ok: false, reason: 'invalid-url' });
+      expect(network).not.toHaveBeenCalled();
+    });
+
+    test('no log line ever holds the handle (Q9)', async () => {
+      const lines: string[] = [];
+      for (const level of ['log', 'warn', 'error', 'info', 'debug'] as const) {
+        vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+      }
+      const { a } = await setup();
+      // A lookup that blips before it answers logs its retries; then an add, an unknown handle and a refusal.
+      let blips = 0;
+      route({ ...JANE, [WEBFINGER]: () => (blips++ < 2 ? new Response('busy', { status: 502 }) : JANE[WEBFINGER]()) });
+      await a.action(api.feeds.add, { url: '@jane@social.example' });
+      await a.action(api.feeds.add, { url: '@nobody@social.example' });
+      expect(lines.some((line) => line.includes('retrying'))).toBe(true);
+      expect(lines.filter((line) => /jane|nobody/i.test(line))).toEqual([]);
+      vi.restoreAllMocks();
+    });
+  });
+});

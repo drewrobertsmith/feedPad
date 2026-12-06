@@ -62,6 +62,7 @@ const fetchAndRecord = Effect.fnUntraced(function* (
         now,
         siteUrl: outcome.siteUrl,
         feedTitle: outcome.title,
+        ofOnePage: outcome.ofOnePage,
         articles,
         maxAgeMs: outcome.maxAgeMs,
         ...outcome.validators,
@@ -157,13 +158,15 @@ export const recordFetch = internalMutation({
     siteUrl: v.optional(v.string()),
     /** The feed's own title, as fetched: it may name the Feed (FEED-187). */
     feedTitle: v.optional(v.string()),
+    /** The feed links to one page of its site, a profile: its title may be the person's name (FEED-181). */
+    ofOnePage: v.optional(v.boolean()),
     articles: v.array(vStoredArticle),
     /** How long the feed said it stays fresh (FEED-171). */
     maxAgeMs: v.optional(v.number()),
     ...vValidators,
   },
   returns: v.null(),
-  handler: async (ctx, { feedId, now, siteUrl, feedTitle, articles, maxAgeMs, etag, lastModified }) => {
+  handler: async (ctx, { feedId, now, siteUrl, feedTitle, ofOnePage, articles, maxAgeMs, etag, lastModified }) => {
     const feed = await ctx.db.get(feedId);
     // Gone, or a newer fetch already finished: an older result never overwrites it.
     if (!feed || ((await scheduleOf(ctx, feedId))?.lastFetchedAt ?? 0) > now) return null;
@@ -171,7 +174,8 @@ export const recordFetch = internalMutation({
     await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
     await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
     // A Feed named by its site may be one of its feeds, named the way pages are ("Quick Posts | The Verge", FEED-187).
-    const name = feedTitle ? feedName(feed.title, feedTitle) : feed.title;
+    // An account's Feed named by its instance, before FEED-181, takes the person's name.
+    const name = feedTitle ? feedName(feed.title, feedTitle, { ofOnePage }) : feed.title;
     if (name !== feed.title) await ctx.db.patch(feedId, { title: name });
     // A name that would cut at a tagline may have come whole from a page title before FEE-89: check it, once.
     const site = siteUrl ?? feed.siteUrl;

@@ -3,6 +3,7 @@ import { Effect } from 'effect';
 import { DomUtils, parseDocument } from 'htmlparser2';
 
 import { httpsUrl, NO_BASE } from './blocks';
+import { safeUrl } from './http';
 import { readDate } from './dates';
 import { NotAFeed } from './errors';
 import { boundNesting } from './nesting';
@@ -39,8 +40,25 @@ export type ParsedFeed = {
   title: string;
   /** The site's origin, from the Feed's own link; never the feed URL, which is a secret (T9). */
   siteUrl?: string;
+  /** The feed's own picture: RSS's channel image or Atom's icon, an account's avatar on a profile (FEED-181). */
+  imageUrl?: string;
+  /** The feed's own link is one page of its site, not its homepage: a profile's feed (FEED-181). */
+  ofOnePage?: true;
   articles: ParsedArticle[];
 };
+
+/** Whether a feed's own link is one page of its site rather than its homepage (FEED-181). */
+function isOnePage(value: string | undefined): boolean {
+  const url = httpsUrl(value, NO_BASE);
+  return !!url && !url.startsWith(NO_BASE) && new URL(url).pathname.replace(/\/+$/, '') !== '';
+}
+
+/** A feed's own picture, when it's one the phone may load: https, a domain-name host, of sensible length (T18). */
+function feedImage(value: string | undefined, base: string): string | undefined {
+  // A relative picture with no link to resolve it against is none.
+  const url = value ? safeUrl(value, base === NO_BASE ? undefined : base) : null;
+  return url && url.href.length <= MAX_IMAGE_URL ? url.href : undefined;
+}
 
 /** An https image URL of sensible length, or undefined. */
 function imageUrl(value: string | undefined, base: string): string | undefined {
@@ -230,9 +248,12 @@ export const parseFeed = Effect.fnUntraced(function* (xml: string) {
     const channel = child(root, 'channel');
     if (!channel) return yield* new NotAFeed();
     const base = httpsUrl(text(child(channel, 'link')), NO_BASE) ?? NO_BASE;
+    const image = child(channel, 'image');
     feed = {
       title: clip(plain(text(child(channel, 'title'))), MAX_FEED_TITLE),
       siteUrl: siteOrigin(text(child(channel, 'link'))),
+      imageUrl: feedImage(text(image && child(image, 'url')), base),
+      ...(isOnePage(text(child(channel, 'link'))) ? { ofOnePage: true as const } : {}),
       articles: children(channel, 'item').flatMap((item) => rssArticle(item, base) ?? []),
     };
   } else if (root && name === 'feed') {
@@ -241,12 +262,15 @@ export const parseFeed = Effect.fnUntraced(function* (xml: string) {
     feed = {
       title: clip(atomText(child(root, 'title')), MAX_FEED_TITLE),
       siteUrl: siteOrigin(self?.attribs.href),
+      imageUrl: feedImage(text(child(root, 'icon')), base),
+      ...(isOnePage(self?.attribs.href) ? { ofOnePage: true as const } : {}),
       articles: children(root, 'entry').flatMap((entry) => atomArticle(entry, base) ?? []),
     };
   } else {
     return yield* new NotAFeed();
   }
 
+  if (!feed.imageUrl) delete feed.imageUrl;
   feed.articles.sort((a, b) => (b.publishedAt ?? -Infinity) - (a.publishedAt ?? -Infinity) || 0);
   feed.articles = feed.articles.slice(0, MAX_ARTICLES);
   return feed;

@@ -69,6 +69,8 @@ export const vAddFeedReason = v.union(
   v.literal('too-large'),
   v.literal('not-a-feed'),
   v.literal('no-feed-found'),
+  /** A fediverse handle that its instance says has no account (FEED-181). */
+  v.literal('handle-not-found'),
   /** Past the User's allowance of adds (T60): nothing was fetched. */
   v.literal('limited'),
 );
@@ -101,6 +103,7 @@ export const vAddFailure = v.union(
   v.literal('too-large'),
   v.literal('not-a-feed'),
   v.literal('no-feed-found'),
+  v.literal('handle-not-found'),
 );
 export type AddFailure = Infer<typeof vAddFailure>;
 

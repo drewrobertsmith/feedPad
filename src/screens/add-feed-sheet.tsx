@@ -16,6 +16,8 @@ const ERRORS: Record<AddFeedReason, string> = {
   'too-large': 'That feed is too large for feedPad.',
   'not-a-feed': 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.',
   'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
+  // A fediverse handle its instance has no account for (FEED-181).
+  'handle-not-found': 'No account found for that handle. Check the spelling.',
   // Past the User's allowance of adds (T60): nothing was fetched, so a short wait is all it takes.
   limited: 'Try again in a few minutes.',
 };

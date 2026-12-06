@@ -12,7 +12,7 @@ async function get(url: string, fake: Fake, timeoutMs = 1000, validators?: Valid
   const fetch = vi.fn(fake);
   const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs });
   const exit = await Effect.runPromiseExit(http.get(url, validators));
-  return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|RateLimited|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
+  return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|NotFound|RateLimited|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
 }
 
 const ok = (body = '<rss/>', headers: Record<string, string> = {}) => async () => new Response(body, { status: 200, headers });
@@ -95,7 +95,12 @@ describe('responses are bounded', () => {
 
   // A failed connection is retried first: see "a network blip is retried" below (FEE-111).
   test('an error status is unreachable', async () => {
-    expect((await get('https://example.com/feed', async () => new Response('no', { status: 404 }))).tag).toBe('Unreachable');
+    expect((await get('https://example.com/feed', async () => new Response('no', { status: 500 }))).tag).toBe('Unreachable');
+  });
+
+  // Told apart so a handle can be answered "not found" (FEED-181); a Feed still shows it as unreachable.
+  test.each([[404], [410]])('a %i is not found', async (code) => {
+    expect((await get('https://example.com/feed', async () => new Response('no', { status: code }))).tag).toBe('NotFound');
   });
 });
 
@@ -242,8 +247,8 @@ describe('a network blip is retried inside the fetch limit (FEE-111, T18)', () =
     // A refusal, told apart so the failure table can say so (FEE-162).
     [401, 'Blocked'],
     [403, 'Blocked'],
-    [404, 'Unreachable'],
-    [410, 'Unreachable'],
+    [404, 'NotFound'],
+    [410, 'NotFound'],
     [500, 'Unreachable'],
   ])('a %i is never retried', async (code, expected) => {
     const { tag, fetch } = await settled('https://example.com/feed', status(code));
@@ -362,7 +367,7 @@ describe('an image is read whole as bytes, never past the cap (FEE-167)', () => 
     const fetch = vi.fn(fake);
     const http = FeedHttp.make(fetch as unknown as typeof globalThis.fetch, { timeoutMs: 1000 });
     const exit = await Effect.runPromiseExit(http.image(url));
-    return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|RateLimited|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
+    return { exit, fetch, tag: Exit.isFailure(exit) ? exit.cause.toString().match(/(InvalidUrl|Unreachable|NotFound|RateLimited|Blocked|Timeout|TooLarge)/)?.[1] : 'ok' };
   }
 
   test('a picture comes back as its bytes, asking for an image', async () => {

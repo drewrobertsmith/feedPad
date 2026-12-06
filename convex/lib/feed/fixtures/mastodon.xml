@@ -4,6 +4,12 @@
     <title>Jane Example</title>
     <description>Public posts from @jane@social.example</description>
     <link>https://social.example/@jane</link>
+    <image>
+      <url>https://files.social.example/accounts/avatars/jane.jpg</url>
+      <title>Jane Example</title>
+      <link>https://social.example/@jane</link>
+    </image>
+    <webfeeds:icon>https://files.social.example/accounts/avatars/jane.jpg</webfeeds:icon>
     <generator>Mastodon v5.0.0</generator>
     <item>
       <guid isPermaLink="true">https://social.example/@jane/1002</guid>

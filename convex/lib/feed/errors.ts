@@ -10,8 +10,10 @@ export class Blocked extends Schema.TaggedError<Blocked>()('Blocked', {}) {}
  * feedPad to wait, from when it answered; absent when it didn't say. It sets the next check, never a wait inside a fetch.
  */
 export class RateLimited extends Schema.TaggedError<RateLimited>()('RateLimited', { retryAfterMs: Schema.optionalKey(Schema.Number) }) {}
+/** The site answered that nothing is there (404 or 410). A Feed shows it as unreachable; a handle as not found (FEED-181). */
+export class NotFound extends Schema.TaggedError<NotFound>()('NotFound', {}) {}
 export class Timeout extends Schema.TaggedError<Timeout>()('Timeout', {}) {}
 export class TooLarge extends Schema.TaggedError<TooLarge>()('TooLarge', {}) {}
 export class NotAFeed extends Schema.TaggedError<NotAFeed>()('NotAFeed', {}) {}
 
-export type FetchError = InvalidUrl | Unreachable | RateLimited | Blocked | Timeout | TooLarge;
+export type FetchError = InvalidUrl | Unreachable | NotFound | RateLimited | Blocked | Timeout | TooLarge;

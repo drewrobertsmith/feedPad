@@ -1,7 +1,7 @@
 import { Cause, Effect } from 'effect';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { scrub, ServerLogs, URL_PLACEHOLDER } from './log';
+import { HANDLE_PLACEHOLDER, scrub, ServerLogs, URL_PLACEHOLDER } from './log';
 import { cpuMs } from '../../test/cpu-time';
 
 const SECRET = 'https://private.example.com/feed?token=s3cret';
@@ -14,6 +14,15 @@ describe('the scrubber removes anything URL-shaped (Q9, FEE-113)', () => {
     ['a www host with a path', 'moved to www.private.example.com/feed.xml', `moved to ${URL_PLACEHOLDER}`],
     ['a host with a path and no scheme', 'GET private.example.com/feed?token=1 -> 500', `GET ${URL_PLACEHOLDER} -> 500`],
     ['a URL inside quotes', `{"url":"${SECRET}"}`, `{"url":"${URL_PLACEHOLDER}"}`],
+  ])('%s', (_, input, expected) => {
+    expect(scrub(input)).toBe(expected);
+  });
+
+  // A fediverse handle names a person: it never reaches the logs either (FEED-181, Q9).
+  test.each([
+    ['a handle', 'looking up @jane@social.example', `looking up ${HANDLE_PLACEHOLDER}`],
+    ['a handle without its first @', 'looking up jane@social.example', `looking up ${HANDLE_PLACEHOLDER}`],
+    ['an acct: resource', 'resource=acct:Jane.Doe@Social.Example failed', `resource=acct:${HANDLE_PLACEHOLDER} failed`],
   ])('%s', (_, input, expected) => {
     expect(scrub(input)).toBe(expected);
   });

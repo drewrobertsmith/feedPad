@@ -944,14 +944,16 @@ describe('a feed that changes its post ids shows each post once (FEED-174)', () 
 
 describe("a Feed that names a part of its site takes its feed's title, on its next fetch (FEED-187)", () => {
   /** A Feed added before FEED-187, named by its site; its feed now answers with `channel` as its title. */
-  async function named(siteName: string, channel: string) {
+  async function named(siteName: string, channel: string, link = 'https://a.example.com/') {
     const s = await setup();
     const feedId = await s.t.run(async (ctx) => {
       const id = await ctx.db.insert('feeds', { userId: s.userA, url: URL_A, title: siteName, siteUrl: 'https://a.example.com/' });
       await ctx.db.insert('feedSchedules', { feedId: id, userId: s.userA, nextFetchAt: 0, failures: 0 });
       return id;
     });
-    network.mockImplementation(async () => new Response(rss([{ guid: 'g1', ago: HOUR }]).replace('<title>Example</title>', `<title>${channel}</title>`)));
+    network.mockImplementation(async () =>
+      new Response(rss([{ guid: 'g1', ago: HOUR }]).replace('<title>Example</title>', `<title>${channel}</title>`).replace('https://a.example.com/', link)),
+    );
     const name = async () => (await feedOf(s, feedId))!.title;
     return { s, feedId, name };
   }
@@ -965,10 +967,23 @@ describe("a Feed that names a part of its site takes its feed's title, on its ne
     expect(await name()).toBe('Quick Posts | A Site');
   });
 
-  test.each([['A Site'], ['A Site Blog'], ['A Site – a tagline']])("a feed titled %j leaves the site's name", async (channel) => {
+  test.each([['A Site'], ['A Site Blog'], ['A Site – a tagline'], ['Something else']])("a feed titled %j leaves the site's name", async (channel) => {
     const { s, feedId, name } = await named('A Site', channel);
     await refresh(s, feedId);
     expect(await name()).toBe('A Site');
+  });
+
+  // FEED-181: an account's Feed named after its instance takes the person's name, and keeps it.
+  test.each([
+    ['Mastodon.social', 'Casey Liss', 'https://mastodon.social/@caseyliss', 'Casey Liss'],
+    ['Bluesky Social', '@reckless.bsky.social - nilay patel', 'https://bsky.app/profile/reckless.bsky.social', 'nilay patel'],
+  ])('a Feed named %j whose profile feed is titled %j is renamed after the person', async (instance, channel, link, person) => {
+    const { s, feedId, name } = await named(instance, channel, link);
+    await refresh(s, feedId);
+    expect(await name()).toBe(person);
+    vi.advanceTimersByTime(DAY);
+    await refresh(s, feedId);
+    expect(await name()).toBe(person);
   });
 });
 

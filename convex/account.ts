@@ -17,7 +17,8 @@ import { rateLimiter } from './rateLimits';
  * through those components' functions (T25). The core's `createdUserIds` row has none yet and
  * stays; it holds only the old id (convex/convex-auth#935).
  *
- * The rate limiter's guessing-search counter, keyed by the User's id, is reset too (FEE-88).
+ * The rate limiter's guessing-search counter, keyed by the User's id, is reset too (FEE-88), and their preview
+ * passes go (FEED-209).
  */
 export const deleteAccount = mutation({
   args: {},
@@ -49,6 +50,12 @@ export const deleteAccount = mutation({
       sessionIds: sessions.map((session) => session.sessionId),
     });
     await rateLimiter.reset(ctx, 'guessingSearch', { key: userId });
+    // A preview pass lasts minutes and each spent the allowance, so there are only ever a few.
+    const passes = await ctx.db
+      .query('previewPasses')
+      .withIndex('by_user_url', (q) => q.eq('userId', userId))
+      .collect();
+    await Promise.all(passes.map((pass) => ctx.db.delete(pass._id)));
 
     await ctx.db.delete(userId);
     await ctx.scheduler.runAfter(0, internal.account.deleteArticles, { userId });

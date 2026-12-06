@@ -40,6 +40,10 @@ _Avoid_: Post, status, toot, skeet (in the app's words)
 A Mastodon or other fediverse account's address, `@jane@mastodon.social` or `jane@mastodon.social`. Typed into Add a Feed, it follows that account: feedPad asks the account's server for its profile, and the Feed is named after the person (FEED-181). A handle is never logged.
 _Avoid_: Username, account name, address (when meaning a handle)
 
+**Preview pass**:
+What a preview leaves on the server (FEED-209): the User, the feed it found, and an expiry ten minutes out. Adding that feed before then spends none of the User's allowance, since the preview already did, and uses the pass up. It holds no Articles and goes with the Account.
+_Avoid_: Token, credit, voucher
+
 **Subtitle**:
 The short line a Feed gives under an Article's title.
 _Avoid_: Summary, excerpt, dek, description

@@ -11,7 +11,7 @@ import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import twins from './lib/feed/fixtures/page-format-twins.html?raw';
 import { pngHeader } from './lib/feed/fixtures/png';
 import schema from './schema';
-import { GUESSES_PER_HOUR } from './rateLimits';
+import { GUESSES_PER_HOUR, PREVIEW_PASS_TTL, rateLimiter } from './rateLimits';
 
 // As in auth.test.ts: the test identity's subject is the user id.
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -56,7 +56,7 @@ async function setup() {
     await ctx.db.insert('users', { email: 'a@example.com' }),
     await ctx.db.insert('users', { email: 'b@example.com' }),
   ]);
-  return { t, a: t.withIdentity({ subject: a }), b: t.withIdentity({ subject: b }) };
+  return { t, a: t.withIdentity({ subject: a }), b: t.withIdentity({ subject: b }), aId: a, bId: b };
 }
 
 describe('signed out (Q10)', () => {
@@ -1066,6 +1066,142 @@ describe('previewing a Feed before adding it (FEED-208)', () => {
     await a.action(api.feeds.preview, { url: '@nobody@social.example' });
     expect(lines.some((line) => line.includes('retrying'))).toBe(true);
     expect(lines.filter((line) => /SECRET-KEY|subscriber-only|nobody/i.test(line))).toEqual([]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('a preview pass: previewing then adding a Feed costs one add (FEED-209)', () => {
+  const FEED = 'https://site.example.com/rss.xml';
+  const OTHER = 'https://other.example.com/rss.xml';
+  const rss = (title: string) => new Response(`<rss version="2.0"><channel><title>${title}</title><item><title>Post</title><guid>p</guid></item></channel></rss>`);
+  beforeEach(() => {
+    network.mockImplementation(async (url) => (url === FEED ? rss('Site') : url === OTHER ? rss('Other') : new Response('nope', { status: 404 })));
+  });
+  type T = Awaited<ReturnType<typeof setup>>['t'];
+  /** How much of a User's allowance is left (T60). */
+  const allowanceLeft = (t: T, userId: Id<'users'>) =>
+    t.run(async (ctx) => {
+      let left = 0;
+      while (left < GUESSES_PER_HOUR && (await rateLimiter.check(ctx, 'guessingSearch', { key: userId, count: left + 1 })).ok) left++;
+      return left;
+    });
+  const passes = (t: T) => t.run((ctx) => ctx.db.query('previewPasses').collect());
+
+  test('preview then add of the same feed spends one allowance in total, and uses the pass up', async () => {
+    const { t, a, aId } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+    expect(await a.action(api.feeds.add, { url: FEED })).toMatchObject({ ok: true });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+    expect(await passes(t)).toEqual([]);
+  });
+
+  test("a site's address previews its feed, and adding the feed the preview found is free", async () => {
+    const { t, a, aId } = await setup();
+    network.mockImplementation(async (url) =>
+      url === 'https://site.example.com/'
+        ? new Response('<html><head><link rel="alternate" type="application/rss+xml" href="/rss.xml"></head></html>')
+        : url === FEED
+          ? rss('Site')
+          : new Response('nope', { status: 404 }),
+    );
+    const answer = await a.action(api.feeds.preview, { url: 'site.example.com' });
+    const { feedUrl } = (answer as Extract<typeof answer, { ok: true }>).preview;
+    expect(await a.action(api.feeds.add, { url: feedUrl })).toMatchObject({ ok: true });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+  });
+
+  test('a used pass is gone: adding the same feed again spends as today', async () => {
+    const { t, a, aId } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    await a.action(api.feeds.add, { url: FEED });
+    await t.run(async (ctx) => {
+      const feed = (await ctx.db.query('feeds').first())!;
+      await ctx.db.delete(feed._id);
+    });
+    await a.action(api.feeds.add, { url: FEED });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 2);
+  });
+
+  test('adding another feed than the one previewed spends as today, and leaves the pass', async () => {
+    const { t, a, aId } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    await a.action(api.feeds.add, { url: OTHER });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 2);
+    expect(await passes(t)).toHaveLength(1);
+  });
+
+  test("another User's pass is no use: their add spends as today", async () => {
+    const { t, a, b, bId } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    await b.action(api.feeds.add, { url: FEED });
+    expect(await allowanceLeft(t, bId)).toBe(GUESSES_PER_HOUR - 1);
+    expect(await passes(t)).toHaveLength(1);
+  });
+
+  test('an expired pass is no use: the add spends as today', async () => {
+    const { t, a, aId } = await setup();
+    await t.run((ctx) => ctx.db.insert('previewPasses', { userId: aId, url: FEED, expiresAt: Date.now() - 1 }));
+    await a.action(api.feeds.add, { url: FEED });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+  });
+
+  test('past the allowance, a live pass still adds its feed', async () => {
+    const { t, a, aId } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    for (let i = 1; i < GUESSES_PER_HOUR; i++) await a.action(api.feeds.preview, { url: OTHER });
+    expect(await allowanceLeft(t, aId)).toBe(0);
+    expect(await a.action(api.feeds.add, { url: FEED })).toMatchObject({ ok: true });
+  });
+
+  test('previewing never uses a pass: a second preview of the same feed spends again, and leaves one pass', async () => {
+    const { t, a, aId } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    await a.action(api.feeds.preview, { url: FEED });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 2);
+    expect(await passes(t)).toHaveLength(1);
+  });
+
+  test('a preview that finds no feed leaves no pass', async () => {
+    const { t, a } = await setup();
+    await a.action(api.feeds.preview, { url: 'https://nothing.example.com/rss.xml' });
+    expect(await passes(t)).toEqual([]);
+  });
+
+  test('a pass holds only its User, the feed and when it expires: no Articles (Q9)', async () => {
+    const { t, a, aId } = await setup();
+    const before = Date.now();
+    await a.action(api.feeds.preview, { url: FEED });
+    const [pass] = await passes(t);
+    expect(Object.keys(pass).sort()).toEqual(['_creationTime', '_id', 'expiresAt', 'url', 'userId']);
+    expect(pass).toMatchObject({ userId: aId, url: FEED });
+    expect(pass.expiresAt).toBeGreaterThanOrEqual(before + PREVIEW_PASS_TTL);
+    expect(pass.expiresAt).toBeLessThanOrEqual(Date.now() + PREVIEW_PASS_TTL);
+  });
+
+  test('an expired pass is forgotten', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { t, a } = await setup();
+      await a.action(api.feeds.preview, { url: FEED });
+      expect(await passes(t)).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(PREVIEW_PASS_TTL + 1);
+      await t.finishInProgressScheduledFunctions();
+      expect(await passes(t)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('no log line holds the address (Q9)', async () => {
+    const lines: string[] = [];
+    for (const level of ['log', 'warn', 'error', 'info', 'debug'] as const) {
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+    }
+    const { a } = await setup();
+    await a.action(api.feeds.preview, { url: FEED });
+    await a.action(api.feeds.add, { url: FEED });
+    expect(lines.filter((line) => /site\.example\.com/i.test(line))).toEqual([]);
     vi.restoreAllMocks();
   });
 });

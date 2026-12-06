@@ -25,8 +25,11 @@ export type Following = { title: string; feedId: Id<'feeds'> };
 export type Book = {
   /** The User's Feed at this address, or null. */
   followed(url: string): Promise<Following | null>;
-  /** Spends one of the User's allowance of fetching adds (T60); false when none is left. */
-  spendAllowance(): Promise<boolean>;
+  /**
+   * Spends one of the User's allowance of fetching adds (T60); false when none is left. `url`, the address about to be
+   * fetched, lets an add use a preview pass for it instead (FEED-209).
+   */
+  spendAllowance(url?: string): Promise<boolean>;
 };
 
 /** Why a typed address isn't a new Feed, as the app is answered. */
@@ -133,7 +136,7 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
   if (following) return following;
 
   // Anything past here fetches: it spends one of the User's allowance, and past it nothing is fetched or recorded (T60).
-  if (!(yield* Effect.promise(() => book.spendAllowance()))) return { ok: false, answer: { ok: false, reason: 'limited' } };
+  if (!(yield* Effect.promise(() => book.spendAllowance(typed)))) return { ok: false, answer: { ok: false, reason: 'limited' } };
 
   let feedUrl = typed;
   let outcome: FetchOutcome = yield* fetchFeedEffect(typed);

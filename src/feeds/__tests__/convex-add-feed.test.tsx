@@ -179,3 +179,61 @@ describe('previewing before adding (FEED-208)', () => {
     expect(result.current.view).toEqual({ status: 'error', reason: 'unreachable' });
   });
 });
+
+describe("a site's several feeds (FEED-210)", () => {
+  const CHOICES = [
+    { url: 'https://www.theverge.com/rss/index.xml', title: 'The Verge' },
+    { url: 'https://www.theverge.com/rss/reviews/index.xml', title: 'The Verge – Reviews' },
+  ];
+  const REVIEWS = { ...PREVIEW, feedUrl: CHOICES[1].url, title: 'The Verge – Reviews' };
+  const site = { choices: CHOICES, chosen: CHOICES[0].url };
+  /** Looks the site up: its first feed's preview, with the site's feeds. */
+  const lookUpSite = async () => {
+    mockPreviews = { ...mockPreviews, 'theverge.com': { ok: true, preview: PREVIEW, site } };
+    const hook = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => void (await hook.result.current.look!('theverge.com')));
+    return hook;
+  };
+
+  test("looking a site up shows its first feed's preview, with the site's feeds and which it is", async () => {
+    const { result } = await lookUpSite();
+    expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: PREVIEW, site });
+  });
+
+  test("picking another of the site's feeds previews it in place, keeping what was typed and the site's feeds", async () => {
+    let answer: (value: unknown) => void = () => {};
+    mockPreviews = { [CHOICES[1].url]: new Promise((resolve) => (answer = resolve)) };
+    const { result } = await lookUpSite();
+    let picking: Promise<unknown> = Promise.resolve();
+    await act(async () => {
+      picking = result.current.pick!(CHOICES[1].url);
+    });
+    // On its way: the current preview stays, and says which feed is coming.
+    expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: PREVIEW, site: { ...site, picking: CHOICES[1].url } });
+    await act(async () => {
+      answer({ ok: true, preview: REVIEWS });
+      expect(await picking).toEqual({ kind: 'stay' });
+    });
+    expect(mockLooked).toEqual(['theverge.com', CHOICES[1].url]);
+    expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: REVIEWS, site: { ...site, chosen: CHOICES[1].url } });
+    expect(mockAdded).toEqual([]);
+  });
+
+  test('a picked feed already followed names it, as looking does (T22)', async () => {
+    mockPreviews = { [CHOICES[1].url]: { ok: false, reason: 'already-added', title: 'The Verge – Reviews', feedId: 'f2' } };
+    const { result } = await lookUpSite();
+    await act(async () => {
+      expect(await result.current.pick!(CHOICES[1].url)).toEqual({ kind: 'already', title: 'The Verge – Reviews', feedId: 'f2' });
+    });
+  });
+
+  test.each([
+    ['answers a miss', { ok: false, reason: 'not-a-feed' }, 'not-a-feed'],
+    ['fails', 'throw', 'unreachable'],
+  ] as const)('a pick that %s keeps the preview shown, and says why', async (_, answer, reason) => {
+    mockPreviews = { [CHOICES[1].url]: answer };
+    const { result } = await lookUpSite();
+    await act(async () => void (await result.current.pick!(CHOICES[1].url)));
+    expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: PREVIEW, site: { ...site, failed: reason } });
+  });
+});

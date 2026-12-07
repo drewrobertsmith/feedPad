@@ -13,6 +13,7 @@ import {
   type AddressForm,
   type AddOutcome,
   type AllView,
+  type FeedChoice,
   type FeedPreview,
   type ArticleView,
   type ChipsView,
@@ -111,7 +112,7 @@ function usePrefetchArticle() {
   };
 }
 
-type PreviewResult = { ok: true; preview: FeedPreview } | Exclude<AddressResult, { ok: true }>;
+type PreviewResult = { ok: true; preview: FeedPreview; site?: { choices: FeedChoice[]; chosen: string } } | Exclude<AddressResult, { ok: true }>;
 
 type AddressResult =
   | { ok: true; feedId: string }
@@ -152,7 +153,7 @@ function useAddressForm(
         try {
           const result = await find(text);
           trail('feed.previewed', result.ok ? { outcome: 'ok' } : outcomeOf(result, feedId));
-          if (result.ok) setView({ status: 'preview', typed: text, preview: result.preview });
+          if (result.ok) setView({ status: 'preview', typed: text, preview: result.preview, ...(result.site ? { site: result.site } : {}) });
           else if (result.reason === 'already-added') {
             setView({ status: 'idle' });
             return { kind: 'already', title: result.title, feedId: result.feedId };
@@ -165,6 +166,37 @@ function useAddressForm(
         }
       }
     : undefined;
+
+  /**
+   * Previews another of a site's feeds in place of the one shown (FEED-210): the preview stays, saying which is coming,
+   * until it's found; one that fails leaves it, saying why. Spends one of the allowance, as any preview does (T60).
+   */
+  const pick =
+    find && view.status === 'preview' && view.site
+      ? async (url: string): Promise<AddOutcome> => {
+          if (view.status !== 'preview' || !view.site) return { kind: 'stay' };
+          const shown = view;
+          const site = { choices: shown.site!.choices, chosen: shown.site!.chosen };
+          setView({ ...shown, site: { ...site, picking: url } });
+          try {
+            const result = await find(url);
+            trail('feed.previewed', result.ok ? { outcome: 'ok' } : outcomeOf(result, feedId));
+            if (result.ok) {
+              setView({ ...shown, preview: result.preview, site: { ...site, chosen: url } });
+              return { kind: 'stay' };
+            }
+            if (result.reason === 'already-added') {
+              setView({ ...shown, site });
+              return { kind: 'already', title: result.title, feedId: result.feedId };
+            }
+            setView({ ...shown, site: { ...site, failed: result.reason === 'choose' || result.reason === 'not-found' ? 'unreachable' : result.reason } });
+          } catch {
+            trail('feed.previewed', { outcome: 'failed' });
+            setView({ ...shown, site: { ...site, failed: 'unreachable' } });
+          }
+          return { kind: 'stay' };
+        }
+      : undefined;
 
   const add = async (typed: string): Promise<AddOutcome> => {
     const text = typed.trim();
@@ -191,7 +223,8 @@ function useAddressForm(
     }
   };
 
-  return look ? { view, add, look } : { view, add };
+  if (!look) return { view, add };
+  return pick ? { view, add, look, pick } : { view, add, look };
 }
 
 /** What an address form's answer leaves in the trail: its outcome and the Feed it names, never the address (Q12). */

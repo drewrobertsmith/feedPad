@@ -454,6 +454,33 @@ export const FIXTURE_PREVIEW_EMPTY: FeedPreview = {
   articles: [],
 };
 
+/**
+ * Each of The Verge's feeds, previewed (FEED-210): looking the site up shows the first; its menu previews the others.
+ * Keyed by the feed's address in `FIXTURE_CHOICES`.
+ */
+export const FIXTURE_SITE_PREVIEWS: Record<string, FeedPreview> = Object.fromEntries(
+  FIXTURE_CHOICES.map(({ url, title }, i) => [
+    url,
+    {
+      feedUrl: url,
+      title,
+      siteUrl: 'https://www.theverge.com',
+      iconUrl: VERGE_ICON,
+      articles: [
+        [
+          { title: 'The UN fails to agree on rules regulating ‘killer robots’', publishedAt: FIXTURE_NOW - 3_600_000 },
+          { title: 'Apple’s next laptop is thinner than its last', publishedAt: FIXTURE_NOW - 5 * 3_600_000 },
+        ],
+        [
+          { title: 'The best e-reader is still the cheap one', publishedAt: FIXTURE_NOW - 4 * 3_600_000 },
+          { title: 'This robot vacuum finally understands socks', publishedAt: FIXTURE_NOW - 30 * 3_600_000 },
+        ],
+        [{ title: 'What the new spectrum rules mean for your phone', publishedAt: FIXTURE_NOW - 2 * 24 * 3_600_000 }],
+      ][i],
+    } satisfies FeedPreview,
+  ]),
+);
+
 /** Someone following eight Feeds, one with a long name: the chip row runs off-screen (FEE-44). */
 export const FIXTURE_MANY_CHIPS: FeedChip[] = [
   { id: 'f1', title: 'The Verge - Full RSS for subscribers | The Verge', faviconUrl: VERGE_ICON },

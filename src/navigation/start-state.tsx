@@ -12,6 +12,8 @@ export type StartState = {
   sheet?: SheetName;
   /** The chip whose menu starts open, by its Feed's id. */
   chipMenu?: string;
+  /** Add a Feed's menu of a site's feeds starts open (FEED-210). */
+  siteMenu?: boolean;
   /** The row the list starts at. */
   startAtRow?: number;
   /** The dialog that starts open, over its sheet: choosing the Theme (FEED-191). */

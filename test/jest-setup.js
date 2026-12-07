@@ -94,6 +94,7 @@ jest.mock('@/components/native-menu', () => {
                 key={action.label}
                 role="menuitem"
                 aria-label={action.label}
+                aria-selected={action.selected}
                 onPress={() => {
                   onClose();
                   action.onPress();

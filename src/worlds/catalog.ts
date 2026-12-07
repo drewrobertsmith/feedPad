@@ -156,7 +156,14 @@ export const ADD_FEED_WORLDS = [
     spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'preview', fontScale: 2 },
   },
   { id: 'add-busy', label: 'Adding', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'busy' } },
-  { id: 'add-choose', label: 'Choose a feed', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'choose' } },
+  // A site with several feeds (FEED-210): its first previewed, another chosen, one on its way, one failed, and its menu open.
+  { id: 'add-site', label: 'A site’s first of several feeds', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'site' } },
+  { id: 'add-site-light', label: 'A site’s first feed, light', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'site' } },
+  { id: 'add-site-other', label: 'Another of a site’s feeds', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'site-other' } },
+  { id: 'add-site-picking', label: 'Another feed on its way', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'site-picking' } },
+  { id: 'add-site-failed', label: 'Another feed failed', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'site-failed' } },
+  { id: 'add-site-menu', label: 'A site’s feeds, menu open', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'site', siteMenu: true } },
+  { id: 'add-site-menu-light', label: 'A site’s feeds, menu open, light', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'site', siteMenu: true } },
   { id: 'add-no-feed', label: 'No feed found', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'no-feed-found' } },
   { id: 'add-not-a-feed', label: 'Not a feed', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'not-a-feed' } },
   { id: 'add-unreachable', label: 'Unreachable', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'unreachable' } },
@@ -167,9 +174,9 @@ export const ADD_FEED_WORLDS = [
   // A fediverse handle its instance has no account for (FEED-181).
   { id: 'add-handle-not-found', label: 'No account for that handle', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'handle-not-found' } },
   {
-    id: 'add-largest-font',
-    label: 'Add a Feed, largest font size',
-    spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'choose', fontScale: 2 },
+    id: 'add-site-largest-font',
+    label: 'A site’s feeds, largest font size',
+    spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'site', fontScale: 2 },
   },
 ] as const satisfies readonly CatalogWorld[];
 

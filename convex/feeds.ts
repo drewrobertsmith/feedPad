@@ -7,7 +7,7 @@ import { deleteArticles } from './lib/deleteArticles';
 import type { Id } from './_generated/dataModel';
 import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { findFeed, findFeedToAdd, findFeedToPreview, homepageMeta, type AddAnswer, type Book, type Found, type Miss } from './lib/feed/add';
+import { findFeed, findFeedToAdd, findFeedToPreview, homepageMeta, type AddAnswer, type Book, type Found, type Miss, type Site } from './lib/feed/add';
 import { faviconOf } from './lib/feed/face';
 import { feedName, feedPicture } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
@@ -157,8 +157,12 @@ export const add = action({
  */
 export const preview = action({
   args: { url: v.string() },
-  returns: v.union(v.object({ ok: v.literal(true), preview: vPreview }), ...vAddResult.members.slice(1)),
-  handler: async (ctx, { url }): Promise<{ ok: true; preview: Preview } | AddAnswer> => {
+  returns: v.union(
+    // One of a site's several feeds says which, and lists them all (FEED-210).
+    v.object({ ok: v.literal(true), preview: vPreview, site: v.optional(v.object({ choices: v.array(vFeedChoice), chosen: v.string() })) }),
+    ...vAddResult.members.slice(1),
+  ),
+  handler: async (ctx, { url }): Promise<{ ok: true; preview: Preview; site?: Site } | AddAnswer> => {
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
     const found = await Effect.runPromise(findFeedToPreview(url, bookOf(ctx, userId)).pipe(Effect.provide(ServerLayer)));
     if (!found.ok) {
@@ -166,7 +170,7 @@ export const preview = action({
       return found.answer;
     }
     await ctx.runMutation(internal.feeds.grantPreviewPass, { userId, url: found.feedUrl });
-    return { ok: true, preview: previewOf(found) };
+    return { ok: true, preview: previewOf(found), ...(found.site ? { site: found.site } : {}) };
   },
 });
 

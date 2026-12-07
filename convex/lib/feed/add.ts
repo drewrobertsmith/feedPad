@@ -243,19 +243,56 @@ const withSizes = Effect.fnUntraced(function* (found: Found): Effect.fn.Return<F
   return { ...found, outcome: { ...found.outcome, articles } };
 });
 
-/**
- * `findFeed` for a Feed to be named and pictured by its site, as previewing shows it (FEED-208): its homepage is read
- * when a website didn't lead here. Its images aren't sized: a preview shows none.
- */
-export const findFeedToPreview = Effect.fn('findFeedToPreview')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
-  const found = yield* findFeed(url, book);
-  if (!found.ok) return found;
+/** A found Feed named and pictured by its site (FEED-208): its homepage is read when a website didn't lead here. */
+const named = Effect.fnUntraced(function* (found: Found): Effect.fn.Return<Found, never, FeedHttp> {
   const meta = found.meta ?? (yield* homepageMeta(found.outcome.siteUrl, { host: new URL(found.feedUrl).hostname }));
   return { ...found, meta };
 });
 
-/** `findFeedToPreview` for a new Feed: its images are sized too, so they keep their own shape (FEE-166). */
+/** Trying a site's feeds in turn ends this long after it starts, cancelling the one in flight (FEED-210). */
+const SITE_DEADLINE = '20 seconds';
+
+/** A site's feeds, and which of them was found (FEED-210). */
+export type Site = { choices: FeedLink[]; chosen: string };
+/** A Feed found to preview: one of a site's several feeds says which, and lists them all (FEED-210). */
+export type FoundToPreview = Found & { site?: Site };
+
+/**
+ * The first of a site's feeds that works (FEED-210), each found as if its address had been typed but spending nothing:
+ * the look-up that led here already spent the allowance (T60). One the User follows is passed over. With none that
+ * works, the first's answer (already added, or why not) and only its failure, by host (T59). One that times out ends
+ * the trying, as guessing does, and so does the deadline.
+ */
+const firstOfSite = Effect.fnUntraced(function* (choices: FeedLink[], book: Book): Effect.fn.Return<FoundToPreview | Miss, never, FeedHttp> {
+  const spent: Book = { ...book, spendAllowance: async () => true };
+  let first: Miss | undefined;
+  const trying = Effect.gen(function* () {
+    for (const choice of choices) {
+      const tried = yield* findFeed(choice.url, spent);
+      if (tried.ok) return { ...tried, site: { choices, chosen: choice.url } } satisfies FoundToPreview;
+      first ??= tried;
+      if (tried.answer.reason === 'timeout') return null;
+    }
+    return null;
+  });
+  const found = Option.getOrNull(yield* trying.pipe(Effect.timeoutOption(SITE_DEADLINE)));
+  return found ?? first ?? { ok: false, answer: { ok: false, reason: 'unreachable' } };
+});
+
+/**
+ * `findFeed` for a Feed to be named and pictured by its site, as previewing shows it (FEED-208). A site with several
+ * feeds previews its first that works, saying which of them it is (FEED-210). Its images aren't sized: a preview shows none.
+ */
+export const findFeedToPreview = Effect.fn('findFeedToPreview')(function* (url: string, book: Book): Effect.fn.Return<FoundToPreview | Miss, never, FeedHttp> {
+  const found = yield* findFeed(url, book);
+  const chosen: FoundToPreview | Miss = !found.ok && found.answer.reason === 'choose' ? yield* firstOfSite(found.answer.choices, book) : found;
+  if (!chosen.ok) return chosen;
+  const { site, ...rest } = chosen;
+  return { ...(yield* named(rest)), ...(site ? { site } : {}) };
+});
+
+/** `findFeed` for a new Feed, named and pictured as a preview shows it, with its images sized to keep their shape (FEE-166). */
 export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
-  const found = yield* findFeedToPreview(url, book);
-  return found.ok ? yield* withSizes(found) : found;
+  const found = yield* findFeed(url, book);
+  return found.ok ? yield* withSizes(yield* named(found)) : found;
 });

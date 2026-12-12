@@ -37,7 +37,7 @@ An Article its Feed gave no title, such as a post from a Mastodon or Bluesky acc
 _Avoid_: Post, status, toot, skeet (in the app's words)
 
 **Handle**:
-A Mastodon or other fediverse account's address, `@jane@mastodon.social` or `jane@mastodon.social`. Typed into Add a Feed, it follows that account: feedPad asks the account's server for its profile, and the Feed is named after the person (FEED-181). A handle is never logged.
+A Mastodon or other fediverse account's address, `@jane@mastodon.social` or `jane@mastodon.social`, or a Bluesky account's, `@jane.bsky.social` or `@jane.example.com` (one `@`, then a domain). Typed into Add a Feed, it follows that account: feedPad asks the account's server, or for Bluesky bsky.app, for its profile, and the Feed is named after the person (FEED-181, FEED-182). A handle is never logged.
 _Avoid_: Username, account name, address (when meaning a handle)
 
 **Preview pass**:

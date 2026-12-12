@@ -68,6 +68,20 @@ const decodeJrd = Schema.decodeUnknownOption(
 );
 const PROFILE_PAGE = 'http://webfinger.net/rel/profile-page';
 
+/**
+ * A Bluesky handle as typed: one `@`, then a domain, `@jane.bsky.social` or `@jane.example.com` (FEED-182). No path,
+ * query, port or second `@` can follow, so the profile address built from it only ever names bsky.app.
+ */
+const AT_HANDLE = /^@((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?)$/i;
+/** The one site feed finding names (FEED-182): Bluesky's profile pages, where a handle's feed is advertised by its DID. */
+const BLUESKY = 'bsky.app';
+
+/** The Bluesky handle typed, lower-cased as one spelling per account, or null when what's typed isn't one. */
+function atHandleOf(typed: string): string | null {
+  const match = AT_HANDLE.exec(typed.trim());
+  return match && match[1].length <= 253 ? match[1].toLowerCase() : null;
+}
+
 /** A typed address without a scheme is a website: `theverge.com` means `https://theverge.com` (T21). */
 function withScheme(typed: string): string {
   const trimmed = typed.trim();
@@ -114,8 +128,11 @@ const guessFeed = Effect.fnUntraced(function* (pageUrl: string): Effect.fn.Retur
   return Option.getOrNull(yield* guessing.pipe(Effect.timeoutOption(GUESS_DEADLINE)));
 });
 
-/** Finding the feed at an address already spelled one way (`typed`), failures recorded by its host alone (T9). */
-const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+/**
+ * Finding the feed at an address already spelled one way (`typed`), failures recorded by its host alone (T9). Without
+ * `guess`, a page with no feed, or one refused, is answered as it is, with no common paths tried (FEED-182).
+ */
+const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: Book, guess = true): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   /** The User's Feed at any of these addresses: one feed's twins in other formats count too (FEE-133). */
   const followedAt = Effect.fnUntraced(function* (...addresses: string[]) {
     for (const at of addresses) {
@@ -149,7 +166,7 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
     meta = siteMeta(outcome.body, outcome.url);
     if (links.length === 0) {
       // None advertised: a feed at a common address is still the site's (FEE-162).
-      const guessed = yield* guessFeed(outcome.url);
+      const guessed = guess ? yield* guessFeed(outcome.url) : null;
       if (!guessed) return fail('no-feed-found');
       ({ url: feedUrl, outcome } = guessed);
       const followingGuess = yield* followedAt(feedUrl);
@@ -160,7 +177,7 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
       if (followingLink) return followingLink;
       outcome = yield* fetchFeedEffect(feedUrl);
     }
-  } else if (outcome._tag === 'Failed' && outcome.blocked) {
+  } else if (guess && outcome._tag === 'Failed' && outcome.blocked) {
     // A site that refuses its page may still serve its feed (FEE-162).
     const guessed = yield* guessFeed(typed);
     if (!guessed) return fail('unreachable', true);
@@ -215,6 +232,22 @@ const findByHandle = Effect.fnUntraced(function* ({ user, host }: Handle, book: 
 });
 
 /**
+ * Finding the feed of the Bluesky account a handle names (FEED-182): its profile page on bsky.app is found as if its
+ * address had been pasted, with no guessing, and its feed is addressed by the account's DID, so it outlives a new
+ * handle. The whole lookup is one add, spending the allowance once (T60). A profile with no feed is handle-not-found,
+ * anything else that fails is unreachable, refusals recorded as blocked; failures are recorded by bsky.app alone (Q9).
+ */
+const findByAtHandle = Effect.fnUntraced(function* (handle: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+  if (!(yield* Effect.promise(() => book.spendAllowance()))) return { ok: false, answer: { ok: false, reason: 'limited' } };
+  const profile = `https://${BLUESKY}/profile/${handle}`;
+  const found = yield* findAt(profile, BLUESKY, { ...book, spendAllowance: async () => true }, false);
+  if (found.ok || !found.failure) return found;
+  const missing = found.answer.reason === 'no-feed-found' || found.answer.reason === 'not-a-feed';
+  const reason = missing ? 'handle-not-found' : 'unreachable';
+  return { ok: false, answer: { ok: false, reason }, failure: { host: BLUESKY, reason: found.failure.reason === 'blocked' ? 'blocked' : reason } };
+});
+
+/**
  * Finds the feed at a typed address, as adding does (T21, T22): a feed URL, or a website's one feed link or a guessed
  * path; several links to choose from; or why not. A Feed the User already follows there is found before anything is
  * fetched. A bug is logged with the typed host only, never the URL (Q9), and answered as unreachable.
@@ -222,11 +255,14 @@ const findByHandle = Effect.fnUntraced(function* ({ user, host }: Handle, book: 
 export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   // A fediverse handle is looked up before anything is read as an address (FEED-181).
   const handle = url.length <= MAX_URL ? handleOf(url) : null;
+  // A Bluesky handle too (FEED-182): `@` and a domain, which as an address would wrongly read as that domain's site.
+  const atHandle = handle || url.length > MAX_URL ? null : atHandleOf(url);
   // One spelling per Feed: the parsed URL, its host lower-cased and its spaces trimmed.
-  const typed = handle || url.length > MAX_URL ? undefined : safeUrl(withScheme(url))?.href;
-  if (!handle && !typed) return { ok: false, answer: { ok: false, reason: 'invalid-url' } };
-  const host = handle ? handle.host : new URL(typed!).hostname;
-  return yield* (handle ? findByHandle(handle, book) : findAt(typed!, host, book)).pipe(
+  const typed = handle || atHandle || url.length > MAX_URL ? undefined : safeUrl(withScheme(url))?.href;
+  if (!handle && !atHandle && !typed) return { ok: false, answer: { ok: false, reason: 'invalid-url' } };
+  const host = handle ? handle.host : atHandle ? BLUESKY : new URL(typed!).hostname;
+  const finding = handle ? findByHandle(handle, book) : atHandle ? findByAtHandle(atHandle, book) : findAt(typed!, host, book);
+  return yield* finding.pipe(
     Effect.catchDefect((defect) =>
       Effect.logError('defect while finding a Feed', Cause.die(defect)).pipe(
         // Only the defect's line names the site; routine lines, retries included, never do (FEE-113).

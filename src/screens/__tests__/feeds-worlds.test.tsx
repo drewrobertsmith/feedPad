@@ -45,6 +45,7 @@ import {
   FIXTURE_ROWS,
   FIXTURE_SOCIAL_ROWS,
   FIXTURE_UNEXTRACTED_ARTICLE,
+  FIXTURE_UNTITLED_ARTICLE,
 } from '@/worlds/fixtures';
 import type { ArticleView, FeedPreview } from '@/feeds/feeds-data';
 import { RUNWAY_PHOTO } from '@/worlds/fixture-images';
@@ -114,12 +115,29 @@ describe("an untitled Article's row (FEED-179)", () => {
   });
 });
 
-describe('an untitled Article opened (FEED-179)', () => {
+const UNTITLED_TEXT = 'The garden is finally coloured for autumn: the maple by the gate went red overnight.';
+
+describe('an untitled Article opened (FEED-179, FEED-180)', () => {
   test('shows its words and its Feed, with no headline, never a blank page', async () => {
     await open({ colorScheme: 'dark', section: 'article', article: 'untitled' });
-    expect(await screen.findByText('The garden is finally coloured for autumn: the maple by the gate went red overnight.')).toBeOnTheScreen();
+    expect(await screen.findByText(UNTITLED_TEXT)).toBeOnTheScreen();
     expect(screen.getByRole('link', { name: 'Jane Example, open its Articles' })).toBeOnTheScreen();
     expect(screen.queryAllByRole('heading')).toHaveLength(0);
+  });
+
+  test('opening it marks it Read (P7)', async () => {
+    const w = await open({ colorScheme: 'dark', section: 'article', article: 'untitled' });
+    await screen.findByText(UNTITLED_TEXT);
+    expect(w.feedsLog.read).toHaveLength(1);
+  });
+
+  test('its links open in the browser, and Open original opens the post on its server (Q8)', async () => {
+    const user = userEvent.setup();
+    await open({ colorScheme: 'dark', section: 'article', article: 'untitled' });
+    await user.press(await screen.findByRole('link', { name: 'garden.example/autumn' }));
+    expect(WebBrowser.openBrowserAsync).toHaveBeenLastCalledWith('https://garden.example/autumn');
+    await user.press(screen.getByRole('button', { name: 'Open original' }));
+    expect(WebBrowser.openBrowserAsync).toHaveBeenLastCalledWith(FIXTURE_UNTITLED_ARTICLE.link);
   });
 });
 
@@ -1909,7 +1927,8 @@ describe('offline, the app says so quietly and recovers by itself (FEE-32)', () 
 
 describe('the Reading view', () => {
   type Shows = {
-    heading: string;
+    /** None for an untitled Article: the page starts with its text (FEED-180). */
+    heading: string | null;
     body: string | null;
     omittedLines: number;
     /** Code blocks drawn as code (FEE-149). */
@@ -1969,6 +1988,15 @@ describe('the Reading view', () => {
     leadImage: true,
     byline: null,
     images: [UNSIZED],
+  } as const;
+  const untitled = {
+    ...full,
+    heading: null,
+    body: UNTITLED_TEXT,
+    byline: null,
+    leadImage: true,
+    images: [UNSIZED],
+    feed: FIXTURE_UNTITLED_ARTICLE.feedTitle,
   } as const;
   const SHOWS: Record<ReadingWorldId, Shows> = {
     'reading-dark': { ...full, heading: ARTICLE, body: 'Talks resume next year.', theme: 'dark', feed: 'The Verge' },
@@ -2039,13 +2067,20 @@ describe('the Reading view', () => {
       feed: null,
     },
     // Its Feed is gone: the name stays, as plain text, with nowhere to link (T23).
+    // An untitled post (FEED-180): no headline, its photo, then its words, with a link, and Open original.
+    'reading-untitled': { ...untitled, theme: 'dark' },
+    'reading-untitled-light': { ...untitled, theme: 'light' },
+    'reading-untitled-largest-font': { ...untitled, theme: 'dark' },
   };
 
 
   test.each(READING_WORLDS)('$label', async ({ id, spec }) => {
     const shows = SHOWS[id];
     await open(spec);
-    expect(await screen.findByRole('heading', { name: shows.heading })).toHaveStyle({ fontSize: shows.titleSize });
+    if (shows.heading === null) {
+      expect(await screen.findByText(shows.body!)).toBeOnTheScreen();
+      expect(screen.queryAllByRole('heading')).toHaveLength(0);
+    } else expect(await screen.findByRole('heading', { name: shows.heading })).toHaveStyle({ fontSize: shows.titleSize });
     if (shows.body) expect(screen.getByText(shows.body)).toBeOnTheScreen();
     expect(screen.queryAllByText(/isn’t shown here\./)).toHaveLength(shows.omittedLines);
     expect(screen.queryAllByTestId('block-code')).toHaveLength(shows.code);

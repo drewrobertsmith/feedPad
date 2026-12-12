@@ -253,6 +253,14 @@ export const READING_WORLDS = [
     label: 'Reading, largest font size',
     spec: { colorScheme: 'dark', section: 'article', fontScale: 2 },
   },
+  // An untitled post (FEED-180): no headline, its photo, then its words and a link.
+  { id: 'reading-untitled', label: 'A post with no title, dark', spec: { colorScheme: 'dark', section: 'article', article: 'untitled' } },
+  { id: 'reading-untitled-light', label: 'A post with no title, light', spec: { colorScheme: 'light', section: 'article', article: 'untitled' } },
+  {
+    id: 'reading-untitled-largest-font',
+    label: 'A post with no title, largest font size',
+    spec: { colorScheme: 'dark', section: 'article', article: 'untitled', fontScale: 2 },
+  },
 ] as const satisfies readonly CatalogWorld[];
 
 export type ReadingWorldId = (typeof READING_WORLDS)[number]['id'];

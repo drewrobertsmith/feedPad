@@ -403,7 +403,7 @@ export const FIXTURE_SOCIAL_ROWS: ArticleRow[] = [
   { id: 's5', text: 'Tea, a window, and a long article. That’s the plan for the afternoon.', ...MASTODON_FACE, publishedAt: Date.UTC(2026, 10, 20, 15), read: false },
 ];
 
-/** The first post opened (FEED-179): no title, so no headline; its words are its text. */
+/** The first post opened (FEED-179): no title, so no headline; its words are its text, with a link (FEED-180). */
 export const FIXTURE_UNTITLED_ARTICLE: ReadingArticle = {
   feedId: 'fm',
   feedTitle: 'Jane Example',
@@ -411,7 +411,10 @@ export const FIXTURE_UNTITLED_ARTICLE: ReadingArticle = {
   link: 'https://social.example/@jane/1002',
   imageUrl: FRAME_PHOTO,
   omitted: [],
-  blocks: [{ type: 'paragraph', spans: [{ text: 'The garden is finally coloured for autumn: the maple by the gate went red overnight.' }] }],
+  blocks: [
+    { type: 'paragraph', spans: [{ text: 'The garden is finally coloured for autumn: the maple by the gate went red overnight.' }] },
+    { type: 'paragraph', spans: [{ text: 'More photos at ' }, { text: 'garden.example/autumn', href: 'https://garden.example/autumn' }] },
+  ],
 };
 
 /** The two accounts' chips, after the sites' (FEED-179). */

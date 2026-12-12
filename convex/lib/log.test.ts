@@ -23,6 +23,9 @@ describe('the scrubber removes anything URL-shaped (Q9, FEE-113)', () => {
     ['a handle', 'looking up @jane@social.example', `looking up ${HANDLE_PLACEHOLDER}`],
     ['a handle without its first @', 'looking up jane@social.example', `looking up ${HANDLE_PLACEHOLDER}`],
     ['an acct: resource', 'resource=acct:Jane.Doe@Social.Example failed', `resource=acct:${HANDLE_PLACEHOLDER} failed`],
+    // A Bluesky handle is a domain after one @ (FEED-182).
+    ['a Bluesky handle', 'looking up @Jane.Bsky.Social now', `looking up ${HANDLE_PLACEHOLDER} now`],
+    ['a custom-domain Bluesky handle', '"@jane.example.com"', `"${HANDLE_PLACEHOLDER}"`],
   ])('%s', (_, input, expected) => {
     expect(scrub(input)).toBe(expected);
   });

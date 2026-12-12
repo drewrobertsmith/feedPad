@@ -2,7 +2,7 @@ import { Logger } from 'effect';
 
 /**
  * How the server logs (FEE-113, T45): one JSON line per entry, with everything URL-shaped removed
- * first, so a Feed URL can never reach the logs whatever a program logs (Q9); fediverse handles too (FEED-181).
+ * first, so a Feed URL can never reach the logs whatever a program logs (Q9); fediverse and Bluesky handles too (FEED-181, FEED-182).
  * Server Effect programs log only through `ServerLogs`; this is the one place on the server that writes to the console.
  */
 
@@ -20,6 +20,8 @@ const URL_SHAPES = [
 export const HANDLE_PLACEHOLDER = '[handle]';
 /** A fediverse handle, `@user@host` or `user@host`: it names a person (FEED-181, Q9). */
 const HANDLE_SHAPE = /@?\b[a-z0-9_.-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi;
+/** A Bluesky handle, `@` and a domain (FEED-182): it names a person too. */
+const AT_HANDLE_SHAPE = /@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b/gi;
 /** A string longer than this is cut before it's scrubbed, which also bounds the scrubber's cost. */
 const MAX_STRING = 2_000;
 /** Nesting deeper than this is summarised, not walked. */
@@ -28,7 +30,7 @@ const MAX_DEPTH = 8;
 function scrubString(text: string): string {
   // Cut first, then drop the token the cut split, so half a URL can't slip past the patterns.
   const cut = text.length > MAX_STRING ? `${text.slice(0, MAX_STRING).replace(/\S*$/, '')}…` : text;
-  return URL_SHAPES.reduce((out, shape) => out.replace(shape, URL_PLACEHOLDER), cut).replace(HANDLE_SHAPE, HANDLE_PLACEHOLDER);
+  return URL_SHAPES.reduce((out, shape) => out.replace(shape, URL_PLACEHOLDER), cut).replace(HANDLE_SHAPE, HANDLE_PLACEHOLDER).replace(AT_HANDLE_SHAPE, HANDLE_PLACEHOLDER);
 }
 
 /** `value` with every string in it scrubbed of URLs, walked to a bounded depth. Never throws. */

@@ -929,6 +929,100 @@ describe('an account is named after its person, and a fediverse handle adds it (
       vi.restoreAllMocks();
     });
   });
+
+  describe('typing a Bluesky handle (FEED-182)', () => {
+    const DID_FEED = 'https://bsky.app/profile/did:plc:abcdefghijklmnopqrstuvwx/rss';
+    /** Jane's Bluesky profile, as bsky.app serves it for a handle: her feed, addressed by her DID. */
+    const BSKY_JANE = (handle: string) => ({
+      [`https://bsky.app/profile/${handle}`]: () => new Response(profile('Bluesky Social', DID_FEED)),
+      [DID_FEED]: () => new Response(bluesky),
+    });
+
+    test.each([
+      ['a handle with a path', '@jane.bsky.social/feed'],
+      ['a handle with a query', '@jane.bsky.social?x=1'],
+      ['a handle with a port', '@jane.bsky.social:8080'],
+      ['a handle on a local name', '@localhost'],
+    ])("%s isn't a Bluesky handle: bsky.app is never asked", async (_, typed) => {
+      const { a } = await setup();
+      route({});
+      await a.action(api.feeds.add, { url: typed });
+      expect(fetched().filter((url) => url.startsWith('https://bsky.app/'))).toEqual([]);
+    });
+
+    test.each([['@jane.bsky.social'], ['  @Jane.Bsky.Social  '], ['@jane.example.com']])(
+      '%j adds the same Feed as pasting the profile address, stored by its DID',
+      async (typed) => {
+        const handle = typed.trim().slice(1).toLowerCase();
+        const { t, a } = await setup();
+        route(BSKY_JANE(handle));
+        expect(await a.action(api.feeds.add, { url: typed })).toMatchObject({ ok: true });
+        // One spelling per account: the profile is asked for lower-cased.
+        expect(fetched()[0]).toBe(`https://bsky.app/profile/${handle}`);
+        const [feed] = await feeds(t);
+        expect(feed).toMatchObject({ url: DID_FEED, title: 'Jane Example' });
+      },
+    );
+
+    test.each([
+      ['by its profile address', 'https://bsky.app/profile/jane.bsky.social'],
+      ['by its handle', '@jane.bsky.social'],
+    ])('an account already followed %s is recognised by its handle, and nothing is added', async (_, first) => {
+      const { t, a } = await setup();
+      route(BSKY_JANE('jane.bsky.social'));
+      await a.action(api.feeds.add, { url: first });
+      const [feed] = await feeds(t);
+      expect(await a.action(api.feeds.add, { url: '@jane.bsky.social' })).toEqual({ ok: false, reason: 'already-added', title: 'Jane Example', feedId: feed._id });
+      expect(await feeds(t)).toHaveLength(1);
+    });
+
+    test('a profile with no feed: handle-not-found, recorded by bsky.app alone, with no guessing', async () => {
+      const { t, a } = await setup();
+      route({ 'https://bsky.app/profile/nobody.bsky.social': () => new Response('<html><head></head><body></body></html>') });
+      expect(await a.action(api.feeds.add, { url: '@nobody.bsky.social' })).toEqual({ ok: false, reason: 'handle-not-found' });
+      expect(await failures(t)).toEqual([{ host: 'bsky.app', reason: 'handle-not-found' }]);
+      expect(fetched()).toEqual(['https://bsky.app/profile/nobody.bsky.social']);
+    });
+
+    test.each([401, 403])('a %i is unreachable to the app, and recorded as blocked', async (status) => {
+      const { t, a } = await setup();
+      route({ 'https://bsky.app/profile/jane.bsky.social': () => new Response('No', { status }) });
+      expect(await a.action(api.feeds.add, { url: '@jane.bsky.social' })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await failures(t)).toEqual([{ host: 'bsky.app', reason: 'blocked' }]);
+    });
+
+    test('a profile that times out is unreachable', { timeout: 20_000 }, async () => {
+      const { t, a } = await setup();
+      route({ 'https://bsky.app/profile/jane.bsky.social': () => new Promise<Response>(() => {}) });
+      expect(await a.action(api.feeds.add, { url: '@jane.bsky.social' })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await failures(t)).toEqual([{ host: 'bsky.app', reason: 'unreachable' }]);
+    });
+
+    test('each add by handle spends the allowance once (T60)', async () => {
+      const { a } = await setup();
+      route({});
+      for (let i = 0; i < GUESSES_PER_HOUR; i++) await a.action(api.feeds.add, { url: `@nobody${i}.bsky.social` });
+      network.mockClear();
+      expect(await a.action(api.feeds.add, { url: '@jane.bsky.social' })).toEqual({ ok: false, reason: 'limited' });
+      expect(network).not.toHaveBeenCalled();
+    });
+
+    test('no log line ever holds the handle (Q9)', async () => {
+      const lines: string[] = [];
+      for (const level of ['log', 'warn', 'error', 'info', 'debug'] as const) {
+        vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args.map(String).join(' ')));
+      }
+      const { a } = await setup();
+      let blips = 0;
+      const jane = BSKY_JANE('jane.bsky.social');
+      route({ ...jane, 'https://bsky.app/profile/jane.bsky.social': () => (blips++ < 2 ? new Response('busy', { status: 502 }) : jane['https://bsky.app/profile/jane.bsky.social']()) });
+      await a.action(api.feeds.add, { url: '@jane.bsky.social' });
+      await a.action(api.feeds.add, { url: '@nobody.bsky.social' });
+      expect(lines.some((line) => line.includes('retrying'))).toBe(true);
+      expect(lines.filter((line) => /jane|nobody/i.test(line))).toEqual([]);
+      vi.restoreAllMocks();
+    });
+  });
 });
 
 describe('previewing a Feed before adding it (FEED-208)', () => {

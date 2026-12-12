@@ -1,6 +1,6 @@
 import { DEPTH_LEVELS, depth, depthStyle, rippleColor } from '@/theme/depth';
 import { googleButton } from '@/theme/google';
-import { CODE_ROLES, codeThemes, contrastRatio, palette, TEXT_ROLES, SURFACE_ROLES, themes } from '@/theme/tokens';
+import { CODE_ROLES, codeThemes, contrastRatio, menuFace, palette, TEXT_ROLES, SURFACE_ROLES, themes } from '@/theme/tokens';
 
 describe('contrastRatio', () => {
   test('matches known WCAG ratios', () => {
@@ -165,5 +165,20 @@ describe.each(['dark', 'light'] as const)('code in the %s theme', (scheme) => {
   });
   test('the code surface sets the block apart from the page', () => {
     expect(code.surface).not.toBe(themes[scheme].background);
+  });
+});
+
+describe.each(['dark', 'light'] as const)("a menu's tone, %s (FEED-210)", (scheme) => {
+  test('over a sheet, it is lighter than the sheet, and its words read at 4.5:1 (Q14)', () => {
+    const face = menuFace(scheme, 'sheet');
+    expect(face.background).not.toBe(themes[scheme].surface);
+    expect(contrastRatio(face.background, '#FFFFFF')).toBeLessThan(contrastRatio(themes[scheme].surface, '#FFFFFF'));
+    expect(contrastRatio(face.text, face.background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("over the page, it is the theme's surface, where Remove's brick still reads at 4.5:1 (Q14, D19)", () => {
+    const face = menuFace(scheme, 'page');
+    expect(face.background).toBe(themes[scheme].surface);
+    expect(contrastRatio(face.destructive, face.background)).toBeGreaterThanOrEqual(4.5);
   });
 });

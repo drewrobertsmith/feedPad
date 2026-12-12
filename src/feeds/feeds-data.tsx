@@ -102,12 +102,14 @@ export type AddOutcome =
 /**
  * A form that takes an address: where it's up to, and `add`, which resolves to what happened. One that previews first
  * (FEED-208) also has `look`, which finds the Feed as adding would but adds nothing: it resolves to `stay` with the
- * preview, choices or error in the view, or to `already` for a Feed the User follows.
+ * preview, choices or error in the view, or to `already` for a Feed the User follows. With one of a site's several feeds
+ * previewed, `pick` previews another of them in its place (FEED-210), resolving as `look` does.
  */
 export type AddressForm = {
   view: AddFeedView;
   add: (typed: string) => Promise<AddOutcome>;
   look?: (typed: string) => Promise<AddOutcome>;
+  pick?: (url: string) => Promise<AddOutcome>;
 };
 
 /** One of a previewed Feed's newest Articles (FEED-208): its title, or an untitled Article's first words (T75). */
@@ -127,12 +129,21 @@ export type FeedPreview = {
 /** A feed a site advertises, to choose from (T21). */
 export type FeedChoice = { url: string; title: string };
 
+/**
+ * A site's several feeds, with one previewed (FEED-210): which, by its address in `choices`; one on its way
+ * (`picking`); or why the last pick failed, while the preview before it stays.
+ */
+export type SiteFeeds = { choices: FeedChoice[]; chosen: string; picking?: string; failed?: AddFeedReason };
+
 export type AddFeedView =
   | { status: 'idle' }
   /** Finding the Feed to preview (FEED-208). */
   | { status: 'looking' }
-  /** A Feed found for `typed`, the text looked up: editing the field leaves it behind (FEED-208). */
-  | { status: 'preview'; typed: string; preview: FeedPreview }
+  /**
+   * A Feed found for `typed`, the text looked up: editing the field leaves it behind (FEED-208). One of a site's
+   * several feeds also has the site's feeds (FEED-210).
+   */
+  | { status: 'preview'; typed: string; preview: FeedPreview; site?: SiteFeeds }
   /** Adding a Feed. */
   | { status: 'busy' }
   | { status: 'error'; reason: AddFeedReason }

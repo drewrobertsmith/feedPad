@@ -59,7 +59,7 @@ export const GALLERY: readonly GalleryEntry[] = [
     render: (spec) => <FeedsScreen startAtOffset={typeof spec.place === 'object' ? spec.place.listOffset : undefined} />,
   },
   // The add sheet over Feeds, open (FEE-45).
-  { screen: 'Add a Feed', worlds: ADD_FEED_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} />, start: () => ({ sheet: 'add-feed' }) },
+  { screen: 'Add a Feed', worlds: ADD_FEED_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} />, start: (spec) => ({ sheet: 'add-feed', siteMenu: spec.siteMenu }) },
   { screen: 'Reading view', worlds: READING_WORLDS, render: () => <ReadingScreen id={FIXTURE_ROWS[0].id} /> },
   // A Feed that has stopped updating: its chip's badge (FEE-126).
   { screen: 'Not updating', worlds: NOT_UPDATING_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} /> },

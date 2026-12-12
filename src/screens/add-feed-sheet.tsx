@@ -1,15 +1,17 @@
 import { useState, type ReactNode } from 'react';
-import { ScrollView, ToastAndroid, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, ToastAndroid, useWindowDimensions, View } from 'react-native';
 
 import { AppButton } from '@/components/app-button';
 import { AppSymbol } from '@/components/app-symbol';
 import { AppText } from '@/components/app-text';
+import { NativeMenu } from '@/components/native-menu';
 import { NativeSheet } from '@/components/native-sheet';
 import { NativeTextField } from '@/components/native-text-field';
 import { DepthPressable } from '@/components/depth-pressable';
 import { FeedIcon } from '@/components/feed-icon';
 import { useEnvironment } from '@/environment';
-import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice, type FeedPreview, type PreviewArticle } from '@/feeds/feeds-data';
+import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice, type FeedPreview, type PreviewArticle, type SiteFeeds } from '@/feeds/feeds-data';
+import { useStartState } from '@/navigation/start-state';
 import { publishedAgo } from '@/feeds/format';
 import { themes } from '@/theme/tokens';
 import { typeScale } from '@/theme/type';
@@ -125,28 +127,99 @@ function PreviewRow({ article, now }: { article: PreviewArticle; now: number }) 
   );
 }
 
+/** The ▾ after a site's feed's name, which opens its menu (FEED-210): Material's drop-down arrow. */
+const MENU_ARROW = 24;
+
+/** A previewed Feed's icon, name and line under it: where it lives, and for one of a site's feeds, which of them. */
+function PreviewFace({ preview, line, arrow }: { preview: FeedPreview; line: string; arrow?: boolean }) {
+  const { colorScheme } = useEnvironment();
+  return (
+    <>
+      {/* No icon at all for a Feed without one: a bare initial reads as noise here (owner's call). */}
+      {preview.iconUrl ? <FeedIcon key={preview.iconUrl} url={preview.iconUrl} title={preview.title} size={PREVIEW_ICON} /> : null}
+      <View className="shrink">
+        <View className="flex-row items-center gap-inside">
+          <AppText variant="action" className="shrink text-text" accessible={false}>
+            {preview.title}
+          </AppText>
+          {arrow ? (
+            <AppSymbol
+              name={{ ios: 'chevron.down', android: 'arrow_drop_down' }}
+              size={MENU_ARROW}
+              tintColor={themes[colorScheme].text}
+              style={{ flexShrink: 0 }}
+              importantForAccessibility="no-hide-descendants"
+            />
+          ) : null}
+        </View>
+        <AppText variant="label" className="text-text-muted" accessible={false}>
+          {line}
+        </AppText>
+      </View>
+    </>
+  );
+}
+
+/**
+ * One of a site's several feeds, previewed (FEED-210): its name says which of them it is and opens Android's menu of
+ * them all, the current one checked, a tone lighter than the sheet. Picking another previews it in place; the one shown
+ * looks nothing up. TalkBack hears the name, the site and which of how many, and what pressing does.
+ */
+function SiteFeedHeader({ preview, site, onPick }: { preview: FeedPreview; site: SiteFeeds; onPick: (url: string) => void }) {
+  const [open, setOpen] = useState(useStartState().siteMenu === true);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const at = site.choices.findIndex((choice) => choice.url === site.chosen) + 1;
+  const line = `${hostOf(preview)} · ${at} of ${site.choices.length} feeds on this site`;
+  const { colorScheme } = useEnvironment();
+  return (
+    <View onLayout={(event) => setBox({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height })}>
+      <Pressable
+        role="button"
+        aria-label={`${preview.title}, ${hostOf(preview)}, ${at} of ${site.choices.length} feeds on this site`}
+        accessibilityHint="Shows the site’s other feeds"
+        onPress={() => setOpen(true)}
+        android_ripple={{ color: themes[colorScheme].background }}
+        className="flex-row items-center gap-related"
+      >
+        <PreviewFace preview={preview} line={line} arrow />
+      </Pressable>
+      {/* The menu anchors to an empty box laid over the name, as a chip's does (FEE-97); the box never takes a touch. */}
+      <View className="absolute left-0 top-0" pointerEvents="box-none">
+        <NativeMenu
+          open={open}
+          onClose={() => setOpen(false)}
+          over="sheet"
+          actions={site.choices.map((choice) => ({
+            label: choice.title,
+            selected: choice.url === site.chosen,
+            onPress: () => choice.url !== site.chosen && onPick(choice.url),
+          }))}
+        >
+          <View style={box} />
+        </NativeMenu>
+      </View>
+    </View>
+  );
+}
+
 /**
  * A Feed found but not yet added (FEED-208): its icon, name and site, then its newest Articles, or "No posts yet".
- * TalkBack reads the name and site, then the Articles in order.
+ * TalkBack reads the name and site, then the Articles in order. One of a site's several feeds names which, and its
+ * name opens the site's menu (FEED-210).
  */
-function PreviewView({ preview }: { preview: FeedPreview }) {
+function PreviewView({ preview, site, onPick }: { preview: FeedPreview; site?: SiteFeeds; onPick: (url: string) => void }) {
   const { now } = useEnvironment();
   const host = hostOf(preview);
   const at = now();
   return (
     <View testID="feed-preview" className="gap-group">
-      <View accessible aria-label={`${preview.title}, ${host}`} className="flex-row items-center gap-related">
-        {/* No icon at all for a Feed without one: a bare initial reads as noise here (owner's call). */}
-        {preview.iconUrl ? <FeedIcon key={preview.iconUrl} url={preview.iconUrl} title={preview.title} size={PREVIEW_ICON} /> : null}
-        <View className="shrink">
-          <AppText variant="action" className="text-text">
-            {preview.title}
-          </AppText>
-          <AppText variant="label" className="text-text-muted">
-            {host}
-          </AppText>
+      {site ? (
+        <SiteFeedHeader preview={preview} site={site} onPick={onPick} />
+      ) : (
+        <View accessible aria-label={`${preview.title}, ${host}`} className="flex-row items-center gap-related">
+          <PreviewFace preview={preview} line={host} />
         </View>
-      </View>
+      )}
       {preview.articles.length === 0 ? (
         <AppText variant="label" aria-label="No posts yet" className="text-text-muted">
           No posts yet
@@ -166,9 +239,10 @@ function PreviewView({ preview }: { preview: FeedPreview }) {
  * or added, closes the sheet on its chip with a quiet note (T22); one added empties the field for next time.
  */
 function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFeed: (feedId: string) => void; onAdded: () => void }) {
-  const { view, add, look } = form;
+  const { view, add, look, pick } = form;
   const adding = view.status === 'busy';
-  const looking = view.status === 'looking';
+  // Another of a site's feeds on its way looks as the first did (FEED-210).
+  const looking = view.status === 'looking' || (view.status === 'preview' && view.site?.picking !== undefined);
   // The preview shows only while the field still holds what was looked up: editing it drops the preview.
   const preview = view.status === 'preview' && view.typed === typed.trim() ? view.preview : null;
 
@@ -192,9 +266,16 @@ function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFe
     if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
   };
   const submit = () => (preview ? addFrom(preview.feedUrl) : look ? lookFrom(look) : addFrom(typed));
+  /** Another of a site's feeds (FEED-210): a Feed already followed closes on its chip, as looking does (T22). */
+  const pickFrom = async (url: string) => {
+    if (!pick || looking || adding) return;
+    const outcome = await pick(url);
+    if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
+  };
   // Nothing typed and no answer showing: the sheet's idle content may show (FEED-207).
   const resting = (view.status === 'idle' || view.status === 'preview') && !typed.trim();
-  return { adding, looking, preview, previews: look !== undefined, resting, submit, choose: addFrom };
+  const site = preview && view.status === 'preview' ? view.site : undefined;
+  return { adding, looking, preview, site, previews: look !== undefined, resting, submit, choose: addFrom, pickFrom };
 }
 
 /**
@@ -220,7 +301,7 @@ function SheetButton({
   return (
     <AppButton
       label={adding || looking ? busy : resting}
-      accessibleName={previewed === undefined || adding ? undefined : `Add ${previewed}`}
+      accessibleName={previewed === undefined || adding || looking ? undefined : `Add ${previewed}`}
       onPress={onPress}
       busy={adding || looking}
       disabled={disabled}
@@ -267,8 +348,10 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
       setAdds((count) => count + 1);
     },
   });
-  const { adding, looking, preview, resting, submit, choose } = flow;
-  const error = view.status === 'error' ? ERRORS[view.reason] : null;
+  const { adding, looking, preview, site, resting, submit, choose, pickFrom } = flow;
+  // A site's feed that failed to come leaves the one shown, and says why (FEED-210).
+  const reason = view.status === 'error' ? view.reason : site?.failed;
+  const error = reason ? ERRORS[reason] : null;
 
   return (
     <NativeSheet open={open} onClose={onClose}>
@@ -309,7 +392,7 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
                 ))}
               </View>
             ) : null}
-            {preview ? <PreviewView preview={preview} /> : null}
+            {preview ? <PreviewView preview={preview} site={site} onPick={(url) => void pickFrom(url)} /> : null}
             {preview ? null : <SheetButton labels={labels} state={flow} disabled={!typed.trim()} onPress={() => void submit()} />}
             {resting ? idle : null}
           </View>

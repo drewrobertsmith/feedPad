@@ -22,6 +22,8 @@ export const palette = {
   paper: '#F9F5EC',
   /** Lighter still: the face of a raised control on cream. */
   paperRaised: '#FDFBF6',
+  /** A step lighter than Navy: a menu over a sheet, which sits higher than the sheet (FEED-210). */
+  navyRaised: '#3D4870',
   /** What a shadow is made of on Midnight. */
   black: '#000000',
   slate: '#4A5468',
@@ -124,4 +126,14 @@ function relativeLuminance(hex: string): number {
 export function contrastRatio(a: string, b: string): number {
   const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * A menu's colours (FEED-210): a tone a step lighter than what it sits over, since it sits higher (owner's rule). Over
+ * the page, the theme's surface, where brick stays readable for Remove; over a sheet, Navy Raised or paper.
+ */
+export function menuFace(scheme: ThemeName, over: 'page' | 'sheet'): { background: string; text: string; destructive: string } {
+  const theme = themes[scheme];
+  const background = over === 'page' ? theme.surface : scheme === 'dark' ? palette.navyRaised : palette.paper;
+  return { background, text: theme.text, destructive: theme.destructive };
 }

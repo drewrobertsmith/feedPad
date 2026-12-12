@@ -15,6 +15,7 @@ import {
   FIXTURE_ARRIVED_ROWS,
   FIXTURE_CHIPS,
   FIXTURE_CHOICES,
+  FIXTURE_SITE_PREVIEWS,
   FIXTURE_LAST_UPDATED_AGO,
   FIXTURE_EXTRACTING_ARTICLE,
   FIXTURE_LONG_FEED_ARTICLE,
@@ -85,10 +86,14 @@ export type WorldSpec = {
   /**
    * Where adding a Feed is up to. Defaults to idle, where previewing finds Kottke and adding it succeeds. `looking`:
    * the preview on its way. `preview`, `preview-untitled`, `preview-empty`: a site's, an account's or an empty Feed's
-   * preview showing, as typed (FEED-208). `choose`: a site with several feeds. `already`: previewing finds The Verge,
-   * already followed. Any other is that error.
+   * preview showing, as typed (FEED-208). `site`: The Verge's first of three feeds previewed (FEED-210); `site-other`:
+   * its second, chosen from its menu; `site-picking`: its third on its way, never arriving; `site-failed`: the third
+   * failed, the first still shown. `choose`: a site's feeds as a list. `already`: previewing finds The Verge, already
+   * followed. Any other is that error.
    */
-  addFeed?: 'idle' | 'looking' | 'busy' | 'choose' | 'already' | PreviewWorld | AddFeedReason;
+  addFeed?: 'idle' | 'looking' | 'busy' | 'choose' | 'already' | PreviewWorld | SiteWorld | AddFeedReason;
+  /** A site's menu of its feeds starts open (FEED-210; the state gallery; tests press the feed's name). */
+  siteMenu?: true;
   /**
    * A fetch brings new Articles while the screen is open (FEE-102): `later` adds them when the world's
    * `arrive` is called (tests call it; the state gallery calls it a moment after the world opens).
@@ -227,11 +232,26 @@ const PREVIEWS: Record<PreviewWorld, { typed: string; preview: FeedPreview }> = 
 };
 const isPreviewWorld = (state: string): state is PreviewWorld => state in PREVIEWS;
 
+/** The Verge's three feeds, one previewed (FEED-210): the first, the second, the third on its way, or the third failed. */
+type SiteWorld = 'site' | 'site-other' | 'site-picking' | 'site-failed';
+const [SITE_FIRST, SITE_SECOND, SITE_THIRD] = FIXTURE_CHOICES.map(({ url }) => url);
+const SITES: Record<SiteWorld, { chosen: string; picking?: string; failed?: AddFeedReason }> = {
+  site: { chosen: SITE_FIRST },
+  'site-other': { chosen: SITE_SECOND },
+  'site-picking': { chosen: SITE_FIRST, picking: SITE_THIRD },
+  'site-failed': { chosen: SITE_FIRST, failed: 'not-a-feed' },
+};
+const isSiteWorld = (state: string): state is SiteWorld => state in SITES;
+
 /** Where adding a Feed, or giving one a new address, starts in a world. */
 function addressView(state: NonNullable<WorldSpec['addFeed']>): AddFeedView {
   if (state === 'idle' || state === 'already') return { status: 'idle' };
   if (state === 'looking') return { status: 'looking' };
   if (isPreviewWorld(state)) return { status: 'preview', ...PREVIEWS[state] };
+  if (isSiteWorld(state)) {
+    const site = SITES[state];
+    return { status: 'preview', typed: 'theverge.com', preview: FIXTURE_SITE_PREVIEWS[site.chosen], site: { choices: FIXTURE_CHOICES, ...site } };
+  }
   if (state === 'busy') return { status: 'busy' };
   if (state === 'choose') return { status: 'choose', choices: FIXTURE_CHOICES };
   return { status: 'error', reason: state };
@@ -268,7 +288,22 @@ function useAddress(start: AddFeedView, send: (url: string) => Promise<AddOutcom
     setView(answer);
     return { kind: 'stay' };
   };
-  return { view, add, look };
+  /** Another of a site's feeds (FEED-210): the shown preview stays while it comes, and stays, saying why, if it fails. */
+  const shown = view.status === 'preview' && view.site ? view : null;
+  if (!shown) return { view, add, look };
+  const site = { choices: shown.site!.choices, chosen: shown.site!.chosen };
+  const pick = async (url: string): Promise<AddOutcome> => {
+    setView({ ...shown, site: { ...site, picking: url } });
+    const answer = await find(url);
+    if ('kind' in answer) {
+      setView({ ...shown, site });
+      return answer;
+    }
+    if (answer.status === 'preview') setView({ ...shown, preview: answer.preview, site: { ...site, chosen: url } });
+    else setView({ ...shown, site: { ...site, failed: answer.status === 'error' ? answer.reason : 'unreachable' } });
+    return { kind: 'stay' };
+  };
+  return { view, add, look, pick };
 }
 
 /** A world's Feeds and Articles: fixture data, and a log of what it's asked. */
@@ -455,7 +490,7 @@ export function worldFeeds(
           log.added.push(url);
           // Busy stays busy; an error stays on the screen; idle and a preview add the Feed.
           if (addFeed === 'busy') return new Promise(() => {});
-          if (addFeed === 'idle' || isPreviewWorld(addFeed)) {
+          if (addFeed === 'idle' || isPreviewWorld(addFeed) || isSiteWorld(addFeed)) {
             addChip(FIXTURE_ADDED_CHIP);
             return Promise.resolve({ kind: 'added', feedId: FIXTURE_ADDED_CHIP.id });
           }
@@ -468,6 +503,13 @@ export function worldFeeds(
           if (addFeed === 'already') return Promise.resolve({ kind: 'already', title: 'The Verge', feedId: 'f1' });
           if (addFeed === 'idle') return Promise.resolve({ status: 'preview', typed, preview: FIXTURE_PREVIEW });
           if (isPreviewWorld(addFeed)) return Promise.resolve({ status: 'preview', typed, preview: PREVIEWS[addFeed].preview });
+          // A site's other feeds (FEED-210): the third never comes while picking, and fails in the failed world.
+          if (isSiteWorld(addFeed)) {
+            if (addFeed === 'site-picking' && typed === SITE_THIRD) return new Promise(() => {});
+            if (addFeed === 'site-failed' && typed === SITE_THIRD) return Promise.resolve({ status: 'error', reason: 'not-a-feed' });
+            const preview = FIXTURE_SITE_PREVIEWS[typed];
+            if (preview) return Promise.resolve({ status: 'preview', typed, preview });
+          }
           return Promise.resolve(addView);
         },
       ),

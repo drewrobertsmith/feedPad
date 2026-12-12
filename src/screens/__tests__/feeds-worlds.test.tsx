@@ -7,6 +7,7 @@ import { AccessibilityInfo, Animated, AppState, Dimensions, ScrollView, StyleShe
 import * as WebBrowser from 'expo-web-browser';
 import { Uniwind } from 'uniwind';
 
+import { NativeMenu } from '@/components/native-menu';
 import { NativeSheet } from '@/components/native-sheet';
 import { READ_IMAGE_OPACITY } from '@/components/article-row-style';
 import { publishedAgo, publishedDate } from '@/feeds/format';
@@ -37,6 +38,7 @@ import {
   FIXTURE_CHOICES,
   FIXTURE_PREVIEW,
   FIXTURE_PREVIEW_EMPTY,
+  FIXTURE_SITE_PREVIEWS,
   FIXTURE_PREVIEW_UNTITLED,
   FIXTURE_EXTRACTING_ARTICLE,
   FIXTURE_NOW,
@@ -628,7 +630,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     'A newsletter, the feed address Kill the Newsletter gives you',
   ];
   /** What a preview world shows (FEED-208): the Feed's name and site, then its Articles' words, in TalkBack's order. */
-  type PreviewShows = { name: string; site: string; articles: string[] };
+  type PreviewShows = { name: string; site: string; articles: string[]; of?: { at: number; count: number } };
   const previewShows = ({ title, articles }: FeedPreview, site: string): PreviewShows => ({
     name: title,
     site,
@@ -636,6 +638,8 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
   });
   type Shows = {
     button: 'Preview' | 'Looking…' | 'Adding…' | `Add ${string}`;
+    /** A site's menu of its feeds, open (FEED-210): its items, the current one first marked. */
+    menu?: boolean;
     preview: PreviewShows | null;
     error: string | null;
     choices: number;
@@ -646,6 +650,11 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
   };
   const base = { error: null, choices: 0, titleSize: 24, kinds: false, preview: null } as const;
   const kottke = previewShows(FIXTURE_PREVIEW, 'kottke.org');
+  /** The Verge's feed at `at` in its menu (FEED-210), read with which of its three it is. */
+  const verge = (at: number): PreviewShows => ({
+    ...previewShows(FIXTURE_SITE_PREVIEWS[FIXTURE_CHOICES[at].url], 'theverge.com'),
+    of: { at: at + 1, count: FIXTURE_CHOICES.length },
+  });
   const SHOWS: Record<AddFeedWorldId, Shows> = {
     'add-idle': { ...base, button: 'Preview', theme: 'dark', kinds: true },
     'add-idle-largest-font': { ...base, button: 'Preview', titleSize: 48, theme: 'dark', kinds: true },
@@ -656,20 +665,28 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     'add-preview-empty': { ...base, button: 'Add Money Stuff', preview: { ...previewShows(FIXTURE_PREVIEW_EMPTY, 'kill-the-newsletter.example'), articles: ['No posts yet'] }, theme: 'light' },
     'add-preview-largest-font': { ...base, button: 'Add Kottke', preview: kottke, titleSize: 48, theme: 'dark' },
     'add-busy': { ...base, button: 'Adding…', theme: 'dark' },
-    'add-choose': { ...base, button: 'Preview', choices: FIXTURE_CHOICES.length, theme: 'dark' },
+    'add-site': { ...base, button: 'Add The Verge', preview: verge(0), theme: 'dark' },
+    'add-site-light': { ...base, button: 'Add The Verge', preview: verge(0), theme: 'light' },
+    'add-site-other': { ...base, button: 'Add The Verge – Reviews', preview: verge(1), theme: 'dark' },
+    'add-site-picking': { ...base, button: 'Looking…', preview: verge(0), theme: 'dark' },
+    'add-site-failed': { ...base, button: 'Add The Verge', preview: verge(0), error: ERRORS['not-a-feed'], theme: 'light' },
+    'add-site-menu': { ...base, button: 'Add The Verge', preview: verge(0), menu: true, theme: 'dark' },
+    'add-site-menu-light': { ...base, button: 'Add The Verge', preview: verge(0), menu: true, theme: 'light' },
     'add-no-feed': { ...base, button: 'Preview', error: ERRORS['no-feed-found'], theme: 'light' },
     'add-not-a-feed': { ...base, button: 'Preview', error: ERRORS['not-a-feed'], theme: 'dark' },
     'add-unreachable': { ...base, button: 'Preview', error: ERRORS.unreachable, theme: 'light' },
     'add-invalid': { ...base, button: 'Preview', error: ERRORS['invalid-url'], theme: 'dark' },
     'add-limited': { ...base, button: 'Preview', error: ERRORS.limited, theme: 'light' },
     'add-handle-not-found': { ...base, button: 'Preview', error: ERRORS['handle-not-found'], theme: 'dark' },
-    'add-largest-font': { ...base, button: 'Preview', choices: FIXTURE_CHOICES.length, titleSize: 48, theme: 'dark' },
+    'add-site-largest-font': { ...base, button: 'Add The Verge', preview: verge(0), titleSize: 48, theme: 'dark' },
   };
 
   test.each(ADD_FEED_WORLDS)('$label', async ({ id, spec }) => {
     const shows = SHOWS[id];
     await openSheet(spec);
     sheetOpen(true);
+    // The gallery opens a site's menu at once; here it's opened by its feed's name, as a person would.
+    if ('siteMenu' in spec) await userEvent.press(screen.getByRole('button', { name: /feeds on this site$/ }));
     expect(within(sheet()).getByRole('heading', { name: 'Add a Feed' })).toHaveStyle({ fontSize: shows.titleSize });
     const field = screen.getByLabelText(FIELD);
     const button = screen.getByRole('button', { name: shows.button });
@@ -682,15 +699,35 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     // A preview (FEED-208): read as the Feed's name and site, then its Articles in order, none of them pressable.
     const preview = screen.queryByTestId('feed-preview');
     if (shows.preview) {
-      const read = within(preview!).getAllByLabelText(/./).map((node) => node.props['aria-label'] as string);
-      expect(read[0]).toBe(`${shows.preview.name}, ${shows.preview.site}`);
+      const read = within(preview!)
+        .getAllByLabelText(/./)
+        // A site's menu, open, isn't part of the preview's reading (FEED-210).
+        .filter((node) => node.props.role !== 'menuitem')
+        .map((node) => (node.props['aria-label'] ?? node.props.accessibilityLabel) as string);
+      const { of } = shows.preview;
+      // One of a site's feeds is heard with which of how many it is (FEED-210).
+      expect(read[0]).toBe(`${shows.preview.name}, ${shows.preview.site}${of ? `, ${of.at} of ${of.count} feeds on this site` : ''}`);
       expect(read.slice(1).map((label) => label.split(', ')[0])).toEqual(shows.preview.articles.map((words) => words.split(', ')[0]));
-      expect(within(preview!).queryAllByRole('button')).toEqual([]);
+      // Only a site's feed's name is pressed: it opens the site's menu, a tone lighter than the sheet (FEED-210).
+      expect(within(preview!).queryAllByRole('button').map((node) => node.props['aria-label'] ?? node.props.accessibilityLabel)).toEqual(of ? [read[0]] : []);
+      if (of) expect(jest.mocked(NativeMenu)).toHaveBeenLastCalledWith(expect.objectContaining({ over: 'sheet' }), undefined);
       expect(within(preview!).queryAllByRole('link')).toEqual([]);
       // The preview's field holds what was looked up.
       expect(field).toHaveDisplayValue(/\S/);
     } else {
       expect(preview).not.toBeOnTheScreen();
+    }
+    const items = screen.queryAllByRole('menuitem');
+    if (shows.menu) {
+      expect(items).toHaveLength(FIXTURE_CHOICES.length);
+      FIXTURE_CHOICES.forEach(({ title }, i) => {
+        expect(items[i]).toHaveAccessibleName(title);
+        // The feed shown is the one checked, and TalkBack hears it as selected.
+        if (i === 0) expect(items[i]).toBeSelected();
+        else expect(items[i]).not.toBeSelected();
+      });
+    } else {
+      expect(items).toEqual([]);
     }
     if (shows.error) expect(screen.getByRole('alert')).toHaveTextContent(shows.error);
     else expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
@@ -764,13 +801,29 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     });
   });
 
-  test('a site with several feeds lists them, each named and placed for TalkBack, and choosing one adds it', async () => {
+  test("a site's feed name opens its menu; picking another previews it in place, and Add Feed adds that one (FEED-210)", async () => {
     const user = userEvent.setup();
-    const w = await openSheet({ colorScheme: 'dark', addFeed: 'choose' });
-    expect(await screen.findByText('This site has more than one feed. Choose one.')).toBeOnTheScreen();
-    const [first] = FIXTURE_CHOICES;
-    await user.press(screen.getByRole('button', { name: `${first.title}, theverge.com` }));
-    expect(w.feedsLog.added).toEqual([first.url]);
+    const w = await openSheet({ colorScheme: 'dark', feeds: 'some', addFeed: 'site' });
+    const name = await screen.findByRole('button', { name: 'The Verge, theverge.com, 1 of 3 feeds on this site' });
+    // TalkBack hears what pressing it does.
+    expect(name).toHaveProp('accessibilityHint', 'Shows the site’s other feeds');
+    await user.press(name);
+    await user.press(screen.getByRole('menuitem', { name: 'The Verge – Reviews' }));
+    expect(w.feedsLog.looked).toEqual([FIXTURE_CHOICES[1].url]);
+    expect(screen.queryAllByRole('menuitem')).toEqual([]);
+    expect(await screen.findByRole('button', { name: 'The Verge – Reviews, theverge.com, 2 of 3 feeds on this site' })).toBeOnTheScreen();
+    expect(screen.getByLabelText(FIELD)).toHaveDisplayValue('theverge.com');
+    await user.press(screen.getByRole('button', { name: 'Add The Verge – Reviews' }));
+    expect(w.feedsLog.added).toEqual([FIXTURE_CHOICES[1].url]);
+    sheetOpen(false);
+  });
+
+  test('picking the feed already shown looks nothing up (FEED-210)', async () => {
+    const user = userEvent.setup();
+    const w = await openSheet({ colorScheme: 'dark', addFeed: 'site' });
+    await user.press(await screen.findByRole('button', { name: /1 of 3 feeds on this site$/ }));
+    await user.press(screen.getByRole('menuitem', { name: 'The Verge' }));
+    expect(w.feedsLog.looked).toEqual([]);
   });
 
   test('Preview waits for an address', async () => {

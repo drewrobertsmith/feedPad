@@ -1013,21 +1013,80 @@ describe('previewing a Feed before adding it (FEED-208)', () => {
     expect(network).not.toHaveBeenCalled();
   });
 
-  test('a site with several feeds offers them to choose from', async () => {
-    const { a } = await setup();
-    route({
-      [SITE]: () =>
-        new Response(
-          '<html><head><link rel="alternate" type="application/rss+xml" title="All posts" href="/rss.xml"><link rel="alternate" type="application/atom+xml" title="Reviews" href="/reviews.atom"></head></html>',
-        ),
+  describe("a site with several feeds previews its first that works (FEED-210)", () => {
+    const TWO_FEEDS = () =>
+      new Response(
+        '<html><head><link rel="alternate" type="application/rss+xml" title="All posts" href="/rss.xml"><link rel="alternate" type="application/atom+xml" title="Reviews" href="/reviews.atom"></head></html>',
+      );
+    const SITE_FEEDS = [
+      { url: 'https://site.example.com/rss.xml', title: 'All posts' },
+      { url: 'https://site.example.com/reviews.atom', title: 'Reviews' },
+    ];
+    const ok = (title: string) => () => new Response(`<rss version="2.0"><channel><title>${title}</title><link>https://site.example.com/</link></channel></rss>`);
+    const allowanceLeft = (t: Awaited<ReturnType<typeof setup>>['t'], userId: Id<'users'>) =>
+      t.run(async (ctx) => {
+        let left = 0;
+        while (left < GUESSES_PER_HOUR && (await rateLimiter.check(ctx, 'guessingSearch', { key: userId, count: left + 1 })).ok) left++;
+        return left;
+      });
+
+    test("its first feed's preview, with the site's feeds and which it is, for one add; adding it then is free", async () => {
+      const { t, a, aId } = await setup();
+      route({ [SITE]: TWO_FEEDS, 'https://site.example.com/rss.xml': ok('All posts'), 'https://site.example.com/reviews.atom': ok('Reviews') });
+      const answer = await a.action(api.feeds.preview, { url: SITE });
+      expect(answer).toMatchObject({
+        ok: true,
+        preview: { feedUrl: 'https://site.example.com/rss.xml', title: 'All posts' },
+        site: { choices: SITE_FEEDS, chosen: 'https://site.example.com/rss.xml' },
+      });
+      expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+      expect(await a.action(api.feeds.add, { url: 'https://site.example.com/rss.xml' })).toMatchObject({ ok: true });
+      expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+      expect(await stored(t)).toMatchObject({ feeds: [{ url: 'https://site.example.com/rss.xml' }] });
     });
-    expect(await a.action(api.feeds.preview, { url: SITE })).toEqual({
-      ok: false,
-      reason: 'choose',
-      choices: [
-        { url: 'https://site.example.com/rss.xml', title: 'All posts' },
-        { url: 'https://site.example.com/reviews.atom', title: 'Reviews' },
-      ],
+
+    test('a first feed that fails is passed over for the next', async () => {
+      const { t, a } = await setup();
+      route({ [SITE]: TWO_FEEDS, 'https://site.example.com/reviews.atom': ok('Reviews') });
+      expect(await a.action(api.feeds.preview, { url: SITE })).toMatchObject({
+        ok: true,
+        preview: { feedUrl: 'https://site.example.com/reviews.atom', title: 'Reviews' },
+        site: { choices: SITE_FEEDS, chosen: 'https://site.example.com/reviews.atom' },
+      });
+      expect(await failures(t)).toEqual([]);
+    });
+
+    test('a feed already followed is passed over for the next', async () => {
+      const { a } = await setup();
+      route({ [SITE]: TWO_FEEDS, 'https://site.example.com/rss.xml': ok('All posts'), 'https://site.example.com/reviews.atom': ok('Reviews') });
+      await a.action(api.feeds.add, { url: 'https://site.example.com/rss.xml' });
+      expect(await a.action(api.feeds.preview, { url: SITE })).toMatchObject({
+        ok: true,
+        site: { chosen: 'https://site.example.com/reviews.atom' },
+      });
+    });
+
+    test("when every feed is followed, it answers the first as already added", async () => {
+      const { a } = await setup();
+      route({ [SITE]: TWO_FEEDS, 'https://site.example.com/rss.xml': ok('All posts'), 'https://site.example.com/reviews.atom': ok('Reviews') });
+      await a.action(api.feeds.add, { url: 'https://site.example.com/rss.xml' });
+      await a.action(api.feeds.add, { url: 'https://site.example.com/reviews.atom' });
+      expect(await a.action(api.feeds.preview, { url: SITE })).toMatchObject({ ok: false, reason: 'already-added', title: 'All posts' });
+    });
+
+    test("when none works, it answers the first's failure, recorded once by its host", async () => {
+      const { t, a } = await setup();
+      route({ [SITE]: TWO_FEEDS });
+      expect(await a.action(api.feeds.preview, { url: SITE })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await failures(t)).toEqual([{ host: 'site.example.com', reason: 'unreachable' }]);
+    });
+
+    test('previewing one of the feeds by its address answers it alone', async () => {
+      const { a } = await setup();
+      route({ 'https://site.example.com/reviews.atom': ok('Reviews') });
+      const answer = await a.action(api.feeds.preview, { url: 'https://site.example.com/reviews.atom' });
+      expect(answer).toMatchObject({ ok: true, preview: { title: 'Reviews' } });
+      expect(answer).not.toHaveProperty('site');
     });
   });
 

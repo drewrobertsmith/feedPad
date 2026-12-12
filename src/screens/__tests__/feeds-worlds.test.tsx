@@ -1740,12 +1740,14 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
   const sheetOpen = (isOpen: boolean) =>
     expect(jest.mocked(NativeSheet)).toHaveBeenLastCalledWith(expect.objectContaining({ open: isOpen }), undefined);
   beforeEach(() => jest.mocked(NativeSheet).mockClear());
-  type Shows = { button: 'Use this address' | 'Checking…'; error: string | null; choices: number; titleSize: number };
-  const base = { button: 'Use this address', error: null, choices: 0, titleSize: 24 } as const;
+  type Shows = { button: 'Preview' | 'Use this address' | 'Moving…'; typed: string; preview: boolean; error: string | null; choices: number; titleSize: number };
+  const base = { button: 'Preview', typed: '', preview: false, error: null, choices: 0, titleSize: 24 } as const;
   const SHOWS: Record<NewAddressWorldId, Shows> = {
     'new-address': base,
     'new-address-light': base,
-    'new-address-busy': { ...base, button: 'Checking…' },
+    // The feed found at the new address, to check before moving (FEED-211); what's typed is the new address, never the old (Q9).
+    'new-address-preview': { ...base, button: 'Use this address', typed: 'kottke.org', preview: true },
+    'new-address-busy': { ...base, button: 'Moving…' },
     'new-address-choose': { ...base, choices: FIXTURE_CHOICES.length },
     'new-address-not-a-feed': { ...base, error: 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.' },
     'new-address-already': base,
@@ -1760,10 +1762,12 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     expect(screen.getByText('Its name and Articles stay.')).toBeOnTheScreen();
     // It starts empty, with nothing that could read as the old address (Q9).
     const field = screen.getByLabelText(FIELD);
-    expect(field).toHaveDisplayValue('');
+    expect(field).toHaveDisplayValue(shows.typed);
     expect(field.props.placeholder).toBeUndefined();
     const button = screen.getByRole('button', { name: shows.button });
-    if (shows.button === 'Checking…') expect(button).toBeDisabled();
+    if (shows.button === 'Moving…') expect(button).toBeDisabled();
+    if (shows.preview) expect(within(screen.getByTestId('feed-preview')).getByLabelText(`${FIXTURE_PREVIEW.title}, kottke.org`)).toBeOnTheScreen();
+    else expect(screen.queryByTestId('feed-preview')).not.toBeOnTheScreen();
     if (shows.error) expect(screen.getByRole('alert')).toHaveTextContent(shows.error);
     else expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
     expect(screen.queryAllByRole('button', { name: /, theverge\.com$/ })).toHaveLength(shows.choices);
@@ -1771,12 +1775,17 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     expect(screen.queryByText('You can add')).not.toBeOnTheScreen();
   });
 
-  test('a working address closes the sheet onto the Feed’s page: same Feed, no notice, no badge', async () => {
+  test('Preview shows the feed found and moves nothing; Use this address moves the Feed to the feed previewed (FEED-211)', async () => {
     const user = userEvent.setup();
     const w = await openSheet({ colorScheme: 'dark' });
-    await user.type(screen.getByLabelText(FIELD), 'theverge.com/rss');
+    await user.type(screen.getByLabelText(FIELD), 'kottke.org');
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
+    expect(w.feedsLog.looked).toEqual(['kottke.org']);
+    expect(await screen.findByTestId('feed-preview')).toBeOnTheScreen();
+    expect(w.feedsLog.moved).toEqual([]);
     await user.press(screen.getByRole('button', { name: 'Use this address' }));
-    expect(w.feedsLog.moved).toEqual([{ id: 'f1', url: 'theverge.com/rss' }]);
+    // The feed the preview found, never the text typed.
+    expect(w.feedsLog.moved).toEqual([{ id: 'f1', url: FIXTURE_PREVIEW.feedUrl }]);
     sheetOpen(false);
     expect(await screen.findByRole('tab', { name: 'The Verge', selected: true })).toBeOnTheScreen();
     expect(screen.queryByText(/Not updating/)).not.toBeOnTheScreen();
@@ -1797,7 +1806,7 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     const user = userEvent.setup();
     await openSheet({ colorScheme: 'dark', newAddress: 'already' });
     await user.type(screen.getByLabelText(FIELD), 'calmnotes.example');
-    await user.press(screen.getByRole('button', { name: 'Use this address' }));
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
     expect(toast).toHaveBeenCalledWith('You already follow Calm Notes.', ToastAndroid.SHORT);
     sheetOpen(false);
     expect(await screen.findByRole('tab', { name: 'Calm Notes', selected: true })).toBeOnTheScreen();
@@ -1809,7 +1818,7 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     const user = userEvent.setup();
     await openSheet({ colorScheme: 'dark', newAddress: 'not-a-feed' });
     await user.type(screen.getByLabelText(FIELD), 'example.com');
-    await user.press(screen.getByRole('button', { name: 'Use this address' }));
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
     sheetOpen(true);
     expect(screen.getByLabelText(FIELD)).toHaveDisplayValue('example.com');
     expect(screen.getByText(/Not updating since/)).toBeOnTheScreen();
@@ -1830,7 +1839,7 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     const user = userEvent.setup();
     const w = await openSheet({ colorScheme: 'dark' });
     await user.type(screen.getByLabelText(FIELD), 'the verge');
-    await user.press(screen.getByRole('button', { name: 'Use this address' }));
+    await user.press(screen.getByRole('button', { name: 'Preview' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter an address or a Handle, like theverge.com or @jane@mastodon.social.');
     expect(w.feedsLog.moved).toEqual([]);
   });

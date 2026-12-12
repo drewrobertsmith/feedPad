@@ -1263,4 +1263,50 @@ describe('a preview pass: previewing then adding a Feed costs one add (FEED-209)
     expect(lines.filter((line) => /site\.example\.com/i.test(line))).toEqual([]);
     vi.restoreAllMocks();
   });
+
+  describe('New address previews before it moves a Feed (FEED-211)', () => {
+    /** A's Feed at OTHER, to be given a new address, and the allowance left once it's added. */
+    const moving = async () => {
+      const s = await setup();
+      const added = await s.a.action(api.feeds.add, { url: OTHER });
+      const feedId = (added as Extract<typeof added, { ok: true }>).feedId;
+      return { ...s, feedId, left: await allowanceLeft(s.t, s.aId) };
+    };
+
+    test("another User's Feed previews nothing: not-found, nothing fetched or spent (Q10)", async () => {
+      const { t, b, bId, feedId } = await moving();
+      network.mockClear();
+      expect(await b.action(api.feeds.preview, { url: FEED, id: feedId })).toEqual({ ok: false, reason: 'not-found' });
+      expect(network).not.toHaveBeenCalled();
+      expect(await allowanceLeft(t, bId)).toBe(GUESSES_PER_HOUR);
+      expect(await passes(t)).toEqual([]);
+    });
+
+    test('preview then Use this address spends one allowance in total, uses the pass up, and moves the Feed', async () => {
+      const { t, a, aId, feedId, left } = await moving();
+      const answer = await a.action(api.feeds.preview, { url: 'site.example.com/rss.xml', id: feedId });
+      const { feedUrl } = (answer as Extract<typeof answer, { ok: true }>).preview;
+      expect(await a.action(api.feeds.newAddress, { id: feedId, url: feedUrl })).toEqual({ ok: true, feedId });
+      expect(await allowanceLeft(t, aId)).toBe(left - 1);
+      expect(await passes(t)).toEqual([]);
+      const feed = await t.run((ctx) => ctx.db.get(feedId as Id<'feeds'>));
+      expect(feed).toMatchObject({ url: FEED, title: 'Other' });
+    });
+
+    test("the Feed's own address previews it, rather than saying it's already followed", async () => {
+      const { a, feedId } = await moving();
+      expect(await a.action(api.feeds.preview, { url: OTHER, id: feedId })).toMatchObject({ ok: true, preview: { feedUrl: OTHER } });
+    });
+
+    test("another of the User's Feeds' address answers with that Feed (T22)", async () => {
+      const { a, feedId } = await moving();
+      const other = await a.action(api.feeds.add, { url: FEED });
+      expect(await a.action(api.feeds.preview, { url: FEED, id: feedId })).toEqual({
+        ok: false,
+        reason: 'already-added',
+        title: 'Site',
+        feedId: (other as Extract<typeof other, { ok: true }>).feedId,
+      });
+    });
+  });
 });

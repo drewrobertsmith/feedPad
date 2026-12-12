@@ -176,8 +176,9 @@ export type FeedsData = {
    */
   useAddFeed: () => AddressForm;
   /**
-   * Giving a Feed a new address (FEE-129), found as adding finds one: `added` with this Feed's id once it has it,
-   * `already` with another Feed that uses it, or stay. The Feed keeps its name and Articles.
+   * Giving a Feed a new address (FEE-129): `look` previews the feed there as adding does (FEED-211), and `add` moves the
+   * Feed to it: `added` with this Feed's id once it has it, `already` with another Feed that uses it, or stay. The Feed
+   * keeps its name and Articles.
    */
   useNewAddress: (feedId: string) => AddressForm;
   /** Pulling down: fetches every Feed now, on the server (P15, Q21). */

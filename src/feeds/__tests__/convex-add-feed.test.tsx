@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
 import { ConvexFeeds } from '@/feeds/convex-feeds';
-import { useAddFeed } from '@/feeds/feeds-data';
+import { useAddFeed, useNewAddress } from '@/feeds/feeds-data';
 
 /**
  * The fake backend: `feeds.add` answers from `mockAnswers` by URL, else adds; `feeds.preview` answers from
@@ -10,6 +10,8 @@ import { useAddFeed } from '@/feeds/feeds-data';
  */
 const mockAdded: string[] = [];
 const mockLooked: string[] = [];
+/** The Feed each preview was for, when it was for a new address (FEED-211). */
+const mockLookedFor: (string | undefined)[] = [];
 const mockOtherCalls: string[] = [];
 let mockAnswers: Record<string, unknown> = {};
 let mockPreviews: Record<string, unknown> = {};
@@ -30,8 +32,9 @@ jest.mock('convex/react', () => ({
   useMutation: () => Object.assign(async () => null, { withOptimisticUpdate: () => async () => null }),
   useAction: (fn: unknown) => {
     if (String(fn) === 'feeds:preview') {
-      return async ({ url }: { url: string }) => {
+      return async ({ url, id }: { url: string; id?: string }) => {
         mockLooked.push(url);
+        mockLookedFor.push(id);
         // A miss rejects: the call itself failed (no connection).
         if (mockPreviews[url] === 'throw') throw new Error('offline');
         return mockPreviews[url] ?? { ok: true, preview: PREVIEW };
@@ -57,6 +60,7 @@ const wrapper = ({ children }: { children: ReactNode }) => <ConvexFeeds>{childre
 beforeEach(() => {
   mockAdded.length = 0;
   mockLooked.length = 0;
+  mockLookedFor.length = 0;
   mockOtherCalls.length = 0;
   mockAnswers = {};
   mockPreviews = {};
@@ -176,6 +180,27 @@ describe('previewing before adding (FEED-208)', () => {
     mockPreviews = { 'theverge.com': 'throw' };
     const { result } = await renderHook(() => useAddFeed(), { wrapper });
     await act(async () => void (await result.current.look!('theverge.com')));
+    expect(result.current.view).toEqual({ status: 'error', reason: 'unreachable' });
+  });
+});
+
+describe('New address previews first (FEED-211)', () => {
+  test('an address previews the feed there for this Feed, moving nothing', async () => {
+    const { result } = await renderHook(() => useNewAddress('f1'), { wrapper });
+    await act(async () => {
+      expect(await result.current.look!(' theverge.com ')).toEqual({ kind: 'stay' });
+    });
+    expect(mockLooked).toEqual(['theverge.com']);
+    expect(mockLookedFor).toEqual(['f1']);
+    expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: PREVIEW });
+  });
+
+  test('a Feed that is no longer the User’s can’t be reached at any address', async () => {
+    mockPreviews = { 'theverge.com': { ok: false, reason: 'not-found' } };
+    const { result } = await renderHook(() => useNewAddress('gone'), { wrapper });
+    await act(async () => {
+      await result.current.look!('theverge.com');
+    });
     expect(result.current.view).toEqual({ status: 'error', reason: 'unreachable' });
   });
 });

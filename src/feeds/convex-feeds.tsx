@@ -243,7 +243,9 @@ function useAddFeed(): AddressForm {
 
 function useNewAddress(feedId: string): AddressForm {
   const newAddress = useAction(api.feeds.newAddress);
-  return useAddressForm((url) => newAddress({ id: feedId, url }), 'feed.new-address', feedId);
+  const preview = useAction(api.feeds.preview);
+  // Previewed first (FEED-211), with the Feed named so its own address isn't "already followed".
+  return useAddressForm((url) => newAddress({ id: feedId, url }), 'feed.new-address', feedId, (url) => preview({ url, id: feedId }));
 }
 
 function useRefresh() {

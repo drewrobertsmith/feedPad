@@ -355,6 +355,8 @@ const MOVING = { feeds: 'some', failing: 'day', feed: 'f1' } as const;
 export const NEW_ADDRESS_WORLDS = [
   { id: 'new-address', label: 'New address', spec: { colorScheme: 'dark', ...MOVING } },
   { id: 'new-address-light', label: 'New address, light', spec: { colorScheme: 'light', ...MOVING } },
+  // The feed found at the new address, to check before moving it there (FEED-211).
+  { id: 'new-address-preview', label: 'The feed found, previewed', spec: { colorScheme: 'dark', ...MOVING, newAddress: 'preview' } },
   { id: 'new-address-busy', label: 'Checking', spec: { colorScheme: 'dark', ...MOVING, newAddress: 'busy' } },
   { id: 'new-address-choose', label: 'Choose a feed', spec: { colorScheme: 'dark', ...MOVING, newAddress: 'choose' } },
   { id: 'new-address-not-a-feed', label: 'Not a feed', spec: { colorScheme: 'light', ...MOVING, newAddress: 'not-a-feed' } },

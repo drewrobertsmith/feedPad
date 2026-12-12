@@ -102,7 +102,7 @@ const FAILURE_RETENTION = 90 * 24 * 60 * 60 * 1000;
 
 /**
  * The User's store as finding a Feed asks it (FEE-168): `self`, the Feed being given a new address, doesn't count
- * (FEE-129). Only adding uses the User's preview passes (FEED-209): a preview or a new address always spends.
+ * (FEE-129). Adding and New address use the User's preview passes (FEED-209, FEED-211); a preview always spends.
  */
 function bookOf(ctx: ActionCtx, userId: Id<'users'>, { self, usePasses = false }: { self?: Id<'feeds'>; usePasses?: boolean } = {}): Book {
   return {
@@ -154,17 +154,23 @@ export const add = action({
  * spending one of their allowance (T60), but no Feed or Article is stored. Answers adding's misses unchanged, a failure
  * recorded by its host alone (T59), or the Feed's name, picture, site and newest Articles, leaving a preview pass so
  * adding the feed found spends nothing more (FEED-209). The address is never logged (Q9).
+ *
+ * Given `id`, it previews a new address for that Feed (FEED-211): its own address doesn't count as followed, and an id
+ * that isn't one of the User's Feeds answers not-found with nothing fetched or spent (Q10).
  */
 export const preview = action({
-  args: { url: v.string() },
+  args: { url: v.string(), id: v.optional(v.string()) },
   returns: v.union(
     // One of a site's several feeds says which, and lists them all (FEED-210).
     v.object({ ok: v.literal(true), preview: vPreview, site: v.optional(v.object({ choices: v.array(vFeedChoice), chosen: v.string() })) }),
     ...vAddResult.members.slice(1),
+    v.object({ ok: v.literal(false), reason: v.literal('not-found') }),
   ),
-  handler: async (ctx, { url }): Promise<{ ok: true; preview: Preview; site?: Site } | AddAnswer> => {
+  handler: async (ctx, { url, id }): Promise<{ ok: true; preview: Preview; site?: Site } | AddAnswer | { ok: false; reason: 'not-found' }> => {
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
-    const found = await Effect.runPromise(findFeedToPreview(url, bookOf(ctx, userId)).pipe(Effect.provide(ServerLayer)));
+    const self = id === undefined ? undefined : await ctx.runQuery(internal.feeds.owned, { userId, id });
+    if (self === null) return { ok: false, reason: 'not-found' };
+    const found = await Effect.runPromise(findFeedToPreview(url, bookOf(ctx, userId, { self })).pipe(Effect.provide(ServerLayer)));
     if (!found.ok) {
       if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
       return found.answer;
@@ -189,7 +195,7 @@ export const newAddress = action({
     if (!feedId) return { ok: false, reason: 'not-found' };
     // The Articles the Feed gains have their images sized; those it holds were sized when first stored (FEE-166).
     const found: Found | Miss = await Effect.runPromise(
-      findFeed(url, bookOf(ctx, userId, { self: feedId })).pipe(
+      findFeed(url, bookOf(ctx, userId, { self: feedId, usePasses: true })).pipe(
         Effect.flatMap((result): Effect.Effect<Found | Miss, never, FeedHttp> =>
           result.ok
             ? withNewSizes(ctx, feedId, result.outcome.articles).pipe(Effect.map((articles) => ({ ...result, outcome: { ...result.outcome, articles } })))

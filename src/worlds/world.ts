@@ -123,7 +123,7 @@ export type WorldSpec = {
    * New address on the failing Feed's page (FEE-129), as `addFeed` for adding: idle works, and the Feed works again;
    * `already`: Calm Notes uses that address.
    */
-  newAddress?: 'idle' | 'busy' | 'choose' | 'already' | AddFeedReason;
+  newAddress?: 'idle' | 'busy' | 'choose' | 'already' | 'preview' | AddFeedReason;
   /** The place the phone held when the app started (FEE-130): as stored, or any text, to test what's untrusted. */
   place?: Place | string;
   /** The connection to the server (FEE-32): offline from the start; tests change it with the world's `setNetwork`. */
@@ -514,17 +514,26 @@ export function worldFeeds(
         },
       ),
     useNewAddress: (feedId) =>
-      useAddress(addressView(newAddress), (url) => {
-        log.moved.push({ id: feedId, url });
-        if (newAddress === 'busy') return new Promise(() => {});
-        // Idle finds a working feed: the Feed keeps its name and Articles and works again, as the server records it.
-        if (newAddress === 'idle') {
-          recover();
-          return Promise.resolve({ kind: 'added', feedId });
-        }
-        if (newAddress === 'already') return Promise.resolve({ kind: 'already', title: 'Calm Notes', feedId: 'f2' });
-        return Promise.resolve({ kind: 'stay' });
-      }),
+      useAddress(
+        addressView(newAddress),
+        (url) => {
+          log.moved.push({ id: feedId, url });
+          if (newAddress === 'busy') return new Promise(() => {});
+          // Idle and a preview find a working feed: the Feed keeps its name and Articles and works again, as the server records it.
+          if (newAddress === 'idle' || newAddress === 'preview') {
+            recover();
+            return Promise.resolve({ kind: 'added', feedId });
+          }
+          return Promise.resolve({ kind: 'stay' });
+        },
+        (typed) => {
+          log.looked.push(typed);
+          // Previewing first (FEED-211): idle finds Kottke; another Feed's address is that Feed (T22); the rest answer as they start.
+          if (newAddress === 'idle' || newAddress === 'preview') return Promise.resolve({ status: 'preview', typed, preview: FIXTURE_PREVIEW });
+          if (newAddress === 'already') return Promise.resolve({ kind: 'already', title: 'Calm Notes', feedId: 'f2' });
+          return Promise.resolve(addressView(newAddress));
+        },
+      ),
     useMarkRead: () => (id) => {
       log.read.push(id);
     },

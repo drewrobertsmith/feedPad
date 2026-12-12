@@ -278,9 +278,12 @@ function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFe
   return { adding, looking, preview, site, previews: look !== undefined, resting, submit, choose: addFrom, pickFrom };
 }
 
+/** The sheet's button's words; `heard`, what TalkBack hears it as under a preview of the Feed named. */
+type SubmitLabels = { label: string; busyLabel: string; heard?: (title: string) => string };
+
 /**
  * The sheet's button: Preview (Looking…) in a form that previews, else the form's own label (FEED-208); Adding… or
- * the form's busy label while it sends. Under a preview it's Add Feed, heard with the Feed's name.
+ * the form's busy label while it sends. Under a preview it's the form's label: Add Feed is heard with the Feed's name.
  */
 function SheetButton({
   labels,
@@ -289,7 +292,7 @@ function SheetButton({
   disabled,
   onPress,
 }: {
-  labels: { label: string; busyLabel: string };
+  labels: SubmitLabels;
   state: { adding: boolean; looking: boolean; previews: boolean };
   previewed?: string;
   disabled?: boolean;
@@ -301,7 +304,7 @@ function SheetButton({
   return (
     <AppButton
       label={adding || looking ? busy : resting}
-      accessibleName={previewed === undefined || adding || looking ? undefined : `Add ${previewed}`}
+      accessibleName={previewed === undefined || adding || looking ? undefined : labels.heard?.(previewed)}
       onPress={onPress}
       busy={adding || looking}
       disabled={disabled}
@@ -325,7 +328,7 @@ type AddressSheetProps = {
   placeholder?: string;
   /** Shown under the button while nothing is typed and no answer shows (FEED-207). */
   idle?: ReactNode;
-  submit: { label: string; busyLabel: string };
+  submit: SubmitLabels;
   testID: string;
 };
 
@@ -419,15 +422,16 @@ export function AddFeedSheet(props: SheetProps) {
       heading="Add a Feed"
       placeholder="theverge.com"
       idle={<AddableKinds />}
-      submit={{ label: 'Add Feed', busyLabel: 'Adding…' }}
+      submit={{ label: 'Add Feed', busyLabel: 'Adding…', heard: (title) => `Add ${title}` }}
       testID="add-feed-sheet"
     />
   );
 }
 
 /**
- * A not-updating Feed's new address (FEE-129), found as adding finds one; the Feed keeps its name and Articles. It
- * starts empty and suggests nothing, so nothing in it reads as the old address (Q9).
+ * A not-updating Feed's new address (FEE-129), previewed as Add a Feed previews (FEED-211), then moved to the feed the
+ * preview found; the Feed keeps its name and Articles. It starts empty and suggests nothing, so nothing in it reads as
+ * the old address (Q9).
  */
 export function NewAddressSheet({ feed, ...props }: SheetProps & { feed: { id: string; title: string } }) {
   return (
@@ -436,7 +440,7 @@ export function NewAddressSheet({ feed, ...props }: SheetProps & { feed: { id: s
       form={useNewAddress(feed.id)}
       heading={`New address for ${feed.title}`}
       hint="Its name and Articles stay."
-      submit={{ label: 'Use this address', busyLabel: 'Checking…' }}
+      submit={{ label: 'Use this address', busyLabel: 'Moving…' }}
       testID="new-address-sheet"
     />
   );

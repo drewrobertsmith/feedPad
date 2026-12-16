@@ -78,10 +78,11 @@ test('a hash is stored only while the Article still has that lead image and no h
     const article = (guid: string, extra = {}) => ctx.db.insert('articles', { userId, feedId, guid, title: guid, publishedAt: 0, imageUrl: `https://s.example.com/img/${guid}.png`, ...extra });
     return Promise.all([article('same'), article('moved'), article('hashed', { thumbhash: 'KEPT' })]);
   });
-  const put = (articleId: Id<'articles'>, imageUrl: string) => t.mutation(internal.thumbhashStore.setThumbhash, { articleId, imageUrl, thumbhash: 'NEW' });
-  await put(same, 'https://s.example.com/img/same.png');
-  await put(moved, 'https://s.example.com/img/older.png');
-  await put(hashed, 'https://s.example.com/img/hashed.png');
+  // A run's hashes are written together, so the screens re-run once per run, not once per image (FEED-213).
+  const put = (articleId: Id<'articles'>, imageUrl: string) => ({ articleId, imageUrl, thumbhash: 'NEW' });
+  await t.mutation(internal.thumbhashStore.setThumbhashes, {
+    hashes: [put(same, 'https://s.example.com/img/same.png'), put(moved, 'https://s.example.com/img/older.png'), put(hashed, 'https://s.example.com/img/hashed.png')],
+  });
   expect(await t.run(async (ctx) => [(await ctx.db.get(same))!.thumbhash ?? null, (await ctx.db.get(moved))!.thumbhash ?? null, (await ctx.db.get(hashed))!.thumbhash ?? null])).toEqual([
     'NEW',
     null,

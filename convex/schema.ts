@@ -38,6 +38,11 @@ export default defineSchema({
      */
     failingSince: v.optional(v.number()),
     failure: v.optional(vFetchFailure),
+    /**
+     * The post its Return starts from (FEE-156): when it was published and stored, kept here so the chip row never
+     * reads Articles (FEED-213). Absent when it has no Return; `isLive` says whether one hasn't run out yet.
+     */
+    returnPost: v.optional(v.object({ publishedAt: v.number(), storedAt: v.number() })),
   }).index('by_user_url', ['userId', 'url']),
   /**
    * When each Feed is next fetched, and what its last fetch learned (T19, FEE-54). Kept apart from

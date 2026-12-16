@@ -5,6 +5,7 @@ import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
 import { ownFeed } from './feeds';
 import { faviconOf } from './lib/feed/face';
+import { endsReturn } from './lib/feed/returns';
 import { RETENTION } from './lib/feed/record';
 import { type ReadingPage, vBlock, vImageSize, vOmittedKind, vReadingPage } from './lib/feed/validators';
 
@@ -185,7 +186,11 @@ export const markRead = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const article = await ownArticle(ctx, userId, args.id);
-    if (article && article.readAt === undefined) await ctx.db.patch(article._id, { readAt: Date.now() });
+    if (!article || article.readAt !== undefined) return null;
+    await ctx.db.patch(article._id, { readAt: Date.now() });
+    // Opening any post from its Feed's Return onwards ends the Return (FEE-156), kept on the Feed (FEED-213).
+    const feed = await ctx.db.get(article.feedId);
+    if (feed && endsReturn(feed.returnPost, article.publishedAt)) await ctx.db.patch(feed._id, { returnPost: undefined });
     return null;
   },
 });

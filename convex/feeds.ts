@@ -13,7 +13,7 @@ import { feedName, feedPicture } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { markWorking, scheduleOf, storeNewArticles } from './lib/feed/record';
-import { returnOf } from './lib/feed/returns';
+import { isLive } from './lib/feed/returns';
 import { vAddFailure, vAddFeedReason, vFeedChoice, vFetchFailure, vStoredArticle, vValidators, type AddFailure, type AddFeedReason, type FetchFailure } from './lib/feed/validators';
 import { PREVIEW_PASS_TTL, rateLimiter } from './rateLimits';
 import { refreshFeedEffect, withNewSizes } from './refresh';
@@ -427,8 +427,8 @@ export const chips = query({
       .withIndex('by_user_url', (q) => q.eq('userId', userId))
       .take(CHIP_LIMIT);
     const now = Date.now();
-    const returns = await Promise.all(feeds.map((feed) => returnOf(ctx, feed, now)));
-    const ranked = feeds.map((feed, i) => ({ feed, back: returns[i]?.storedAt }));
+    // Each Return is kept on its Feed (FEED-213): the chip row reads no Articles, so storing or opening one re-runs it only when a Return changes.
+    const ranked = feeds.map((feed) => ({ feed, back: feed.returnPost && isLive(feed.returnPost, feed.usualGap, now) ? feed.returnPost.storedAt : undefined }));
     // Returns first, newest arrival first; then quiet Feeds, rarest first. Ties keep their stored order (stable sort).
     const order = (x: (typeof ranked)[number], y: (typeof ranked)[number]) => {
       if (x.back !== undefined || y.back !== undefined) return (y.back ?? -1) - (x.back ?? -1);

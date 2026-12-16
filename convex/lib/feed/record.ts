@@ -1,6 +1,7 @@
 import { internal } from '../../_generated/api';
 import type { Doc, Id } from '../../_generated/dataModel';
 import type { MutationCtx, QueryCtx } from '../../_generated/server';
+import { newestPosts, updateReturn } from './returns';
 import type { Validators } from './http';
 import { afterLimit, backoff, LONGEST_WAIT, nextCheckIn, PACE_WINDOW, withMaxAge } from './pace';
 import { bringFetchForward } from './timer';
@@ -14,8 +15,6 @@ export const RETENTION = 30 * 24 * 60 * 60_000;
 export const KEEP_NEWEST = 5;
 /** Enough of a Feed's recent Articles to judge its pace; busier Feeds sit at the floor anyway. */
 const PACE_SAMPLE = 700;
-/** A Feed's usual gap is judged from this many of its newest stored posts (FEE-155). */
-const GAP_SAMPLE = 51;
 
 /** The median gap between consecutive posts, by publish date; none with fewer than two posts (FEE-155). */
 export function usualGapOf(publishedAts: number[]): number | undefined {
@@ -29,13 +28,10 @@ export function usualGapOf(publishedAts: number[]): number | undefined {
 /**
  * Works a Feed's usual gap between posts out again from its newest stored Articles (FEE-155), and writes it only
  * when it changes: the chip row reads the Feed. Kept on the Feed, not its schedule, which no screen reads (T27).
+ * `newest` saves the read when the caller has it.
  */
-export async function updateUsualGap(ctx: MutationCtx, feed: Doc<'feeds'>) {
-  const newest = await ctx.db
-    .query('articles')
-    .withIndex('by_feed_published', (q) => q.eq('feedId', feed._id))
-    .order('desc')
-    .take(GAP_SAMPLE);
+export async function updateUsualGap(ctx: MutationCtx, feed: Doc<'feeds'>, newest?: Doc<'articles'>[]) {
+  newest ??= await newestPosts(ctx, feed._id);
   const usualGap = usualGapOf(newest.filter((article) => !article.undated).map((article) => article.publishedAt));
   if (usualGap !== feed.usualGap) await ctx.db.patch(feed._id, { usualGap });
 }
@@ -150,9 +146,13 @@ export async function storeNewArticles(
   if (stored.includes('to-read') && !reading.some(Boolean)) await ctx.scheduler.runAfter(0, internal.extractPages.run, { feedId });
   // Their rows' placeholders are made in the background, from the lead images (FEE-167).
   if (toHash.length > 0) await ctx.scheduler.runAfter(0, internal.thumbhashes.make, { articleIds: toHash });
-  // Only new posts can change the usual gap (FEE-155).
+  // Only new posts can change the usual gap (FEE-155) or the Return (FEE-156): both come from one read.
   const feed = stored.some((outcome) => outcome !== 'skipped') ? await ctx.db.get(feedId) : null;
-  if (feed) await updateUsualGap(ctx, feed);
+  if (feed) {
+    const newest = await newestPosts(ctx, feedId);
+    await updateUsualGap(ctx, feed, newest);
+    await updateReturn(ctx, feed, newest);
+  }
 }
 
 /** A Feed's fetch schedule (FEE-54), or null for a Feed stored before schedules existed. */

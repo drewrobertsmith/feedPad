@@ -4,6 +4,7 @@ import { internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { internalMutation } from './_generated/server';
 import { updateUsualGap } from './lib/feed/record';
+import { newestPosts, updateReturn } from './lib/feed/returns';
 
 const BATCH = 100;
 
@@ -68,17 +69,23 @@ export const rereadCode = internalMutation({
 const GAP_BATCH = 50;
 
 /**
- * FEE-155: gives every existing Feed its usual gap between posts, so chips sit rarest first from the start. Writes a
- * Feed only when its gap changes. Safe to run more than once. Run once on each deployment after the deploy that adds
- * it: `bunx convex run migrations:fillUsualGaps`.
+ * FEE-155, FEED-213: gives every existing Feed its usual gap between posts and its Return, so chips sit in order from
+ * the start. Writes a Feed only when either changes. Safe to run more than once. Run once on each deployment after the
+ * deploy that adds it: `bunx convex run migrations:fillGapsAndReturns`.
  */
-export const fillUsualGaps = internalMutation({
+export const fillGapsAndReturns = internalMutation({
   args: { cursor: v.optional(v.union(v.string(), v.null())) },
   returns: v.null(),
   handler: async (ctx, { cursor }) => {
     const page = await ctx.db.query('feeds').paginate({ cursor: cursor ?? null, numItems: GAP_BATCH });
-    await Promise.all(page.page.map((feed) => updateUsualGap(ctx, feed)));
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.fillUsualGaps, { cursor: page.continueCursor });
+    await Promise.all(
+      page.page.map(async (feed) => {
+        const newest = await newestPosts(ctx, feed._id);
+        await updateUsualGap(ctx, feed, newest);
+        await updateReturn(ctx, feed, newest);
+      }),
+    );
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.migrations.fillGapsAndReturns, { cursor: page.continueCursor });
     return null;
   },
 });

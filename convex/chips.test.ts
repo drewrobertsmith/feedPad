@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
+import { updateReturn } from './lib/feed/returns';
 import schema from './schema';
 
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -32,6 +33,8 @@ async function setup(feeds: { title: string; ago: number }[]) {
         siteUrl: `https://f${i}.example.com`,
       });
       await ctx.db.insert('articles', { userId: a, feedId, guid: `g${i}`, title: `${title} news`, publishedAt: NOW - ago });
+      // Stored as a fetch stores it: the Feed's Return is worked out with it (FEED-213).
+      await updateReturn(ctx, (await ctx.db.get(feedId))!);
       feedIds.push(feedId);
     }
     return { a, b, feedIds };
@@ -56,11 +59,11 @@ const fetched = (s: Awaited<ReturnType<typeof setup>>, i: number, gap: number, c
     })),
   });
 const feedDoc = (s: Awaited<ReturnType<typeof setup>>, i: number) => s.t.run((ctx) => ctx.db.get(s.feedIds[i]));
-/** Every stored post is Read, so no Feed has a live Return and chips sit in their quiet order (FEE-156). */
-const readAll = (s: Awaited<ReturnType<typeof setup>>) =>
-  s.t.run(async (ctx) => {
-    for (const article of await ctx.db.query('articles').take(500)) await ctx.db.patch(article._id, { readAt: NOW });
-  });
+/** Every stored post is opened, so no Feed has a live Return and chips sit in their quiet order (FEE-156). */
+const readAll = async (s: Awaited<ReturnType<typeof setup>>) => {
+  const ids = await s.t.run(async (ctx) => (await ctx.db.query('articles').take(500)).map((article) => article._id));
+  for (const id of ids) await s.a.mutation(api.articles.markRead, { id });
+};
 
 describe('quiet chips sit rarest first (FEE-155)', () => {
   test('Feeds come back by their usual gap between posts, longest first', async () => {
@@ -146,7 +149,7 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
           await ctx.db.insert('articles', { userId, feedId, guid: `m${i}-${k}`, title: 'x', publishedAt: NOW - k * (i + 1) * HOUR });
       }
     });
-    await s.t.mutation(internal.migrations.fillUsualGaps, {});
+    await s.t.mutation(internal.migrations.fillGapsAndReturns, {});
     await s.t.finishAllScheduledFunctions(vi.runAllTimers);
     vi.useRealTimers();
     const feeds = await s.t.run((ctx) => ctx.db.query('feeds').take(100));
@@ -154,6 +157,8 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
     for (const feed of feeds) {
       const i = Number(feed.title.slice(1));
       expect(feed.usualGap).toBe(i === 0 ? undefined : (i + 1) * HOUR);
+      // Its only post, or a post after a day or more of silence, is its Return (FEED-213).
+      expect(feed.returnPost !== undefined).toBe(i === 0 || i + 1 >= 24);
     }
   });
 });
@@ -169,7 +174,9 @@ describe('a Return brings its chip to the front (FEE-156)', () => {
   const post = (s: Awaited<ReturnType<typeof setup>>, i: number, publishedAt: number, guid = `p${i}-${publishedAt}`) =>
     s.t.run(async (ctx) => {
       const feed = (await ctx.db.get(s.feedIds[i]))!;
-      return ctx.db.insert('articles', { userId: feed.userId, feedId: feed._id, guid, title: guid, publishedAt });
+      const id = await ctx.db.insert('articles', { userId: feed.userId, feedId: feed._id, guid, title: guid, publishedAt });
+      await updateReturn(ctx, feed);
+      return id;
     });
   const chips = async (s: Awaited<ReturnType<typeof setup>>) =>
     (await s.a.query(api.feeds.chips, {})).map((chip) => `${chip.title}${chip.returned ? ' (returned)' : ''}`);
@@ -270,6 +277,37 @@ describe('a Return brings its chip to the front (FEE-156)', () => {
       articles: [40, 80].map((days) => ({ guid: `r${days}`, title: `R${days}`, publishedAt: NOW - days * DAY, blocks: [], omitted: [] })),
     });
     expect(await chips(s)).toEqual(['Rare (returned)', 'Busy']);
+  });
+
+  test('a fetch that stores a post after a day of silence makes it a Return', async () => {
+    const s = await setup([{ title: 'Rare', ago: 3 * DAY }]);
+    await readAll(s);
+    expect(await chips(s)).toEqual(['Rare']);
+    await s.t.mutation(internal.refresh.recordFetch, {
+      feedId: s.feedIds[0],
+      now: NOW,
+      articles: [{ guid: 'back', title: 'Back', publishedAt: NOW - HOUR, blocks: [], omitted: [] }],
+    });
+    expect(await chips(s)).toEqual(['Rare (returned)']);
+  });
+
+  test('the chip row reads the Return from the Feed, not its Articles (FEED-213)', async () => {
+    const s = await setup([{ title: 'Rare', ago: 3 * DAY }]);
+    // Gone from under it without the Feed knowing: the chip row still answers from the Feed alone.
+    await s.t.run(async (ctx) => {
+      for (const article of await ctx.db.query('articles').take(10)) await ctx.db.delete(article._id);
+    });
+    expect(await chips(s)).toEqual(['Rare (returned)']);
+  });
+
+  test('cleanup that takes away the silence a Return ended ends it, as reading the Articles would', async () => {
+    const s = await setup([{ title: 'Rare', ago: 40 * DAY }]);
+    // Six posts today, then the 40-day-old one: the oldest of today's ends the silence.
+    for (let k = 0; k < 6; k++) await post(s, 0, NOW - (k + 1) * MINUTE);
+    expect(await chips(s)).toEqual(['Rare (returned)']);
+    // The old post is past retention and not among the newest few, so cleanup deletes it.
+    await s.t.mutation(internal.refresh.cleanupFeed, { feedId: s.feedIds[0], cursor: null });
+    expect(await chips(s)).toEqual(['Rare']);
   });
 
   test("another User sees none of it, and can't end it", async () => {

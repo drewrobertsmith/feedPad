@@ -122,10 +122,14 @@ export async function storeNewArticles(
   const published: number[] = [];
   /** Articles that now have a lead image to hash (FEE-167). */
   const toHash: Id<'articles'>[] = [];
+  const held = await Promise.all(articles.map((article) => heldArticle(ctx, feedId, article, shared)));
+  // An undated post after one the Feed holds, in parsed order, is old: skipped on add, or since cleaned up (FEED-214).
+  const firstHeld = held.findIndex(Boolean);
   const stored = await Promise.all(
-    articles.map(async ({ blocks, omitted, extraction, ...fields }) => {
+    articles.map(async ({ blocks, omitted, extraction, ...fields }, i) => {
       if (fields.publishedAt < now - RETENTION && !newest.has(fields.guid)) return 'skipped';
-      const existing = await heldArticle(ctx, feedId, fields, shared);
+      const existing = held[i];
+      if (!existing && !added && fetched[i].publishedAt === undefined && firstHeld >= 0 && i > firstHeld) return 'skipped';
       if (existing) {
         // Stored before lead images or authors were kept: fill them in, and nothing else changes.
         const backfill = {

@@ -1271,16 +1271,16 @@ describe('the "Updated" line changes with the rows, never ahead (FEE-103)', () =
   /** The line, as TalkBack hears it: one line, though it's drawn in parts (FEE-104). */
   const line = () => screen.getByTestId('updated-line');
 
-  test('a background fetch: "Updated just now" comes with the last of its rows to stream in (FEED-219)', async () => {
+  test('a background fetch: "Updating…" while its rows stream in, "Updated just now" with the last (FEED-219, FEED-221)', async () => {
     await open({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later' });
     await screen.findAllByRole('link');
     expect(line()).toHaveAccessibleName('Updated 5 min ago');
     await act(async () => world!.feeds.arrive());
     await layOutList('all-list');
-    // The older is in; the newest, last to stream in, isn't yet, and the line waits for it.
+    // The older is in; the newest, last to stream in, isn't yet, and the line says they're coming (FEED-221).
     expect(screen.getByText(FIXTURE_ARRIVED_ROWS[1].title)).toBeOnTheScreen();
     expect(screen.queryByText(NEW_TITLE)).not.toBeOnTheScreen();
-    expect(line()).toHaveAccessibleName('Updated 5 min ago');
+    expect(line()).toHaveAccessibleName('Updating…');
     expect(await screen.findByText(NEW_TITLE)).toBeOnTheScreen();
     expect(line()).toHaveAccessibleName('Updated just now');
   });
@@ -1296,9 +1296,9 @@ describe('the "Updated" line changes with the rows, never ahead (FEE-103)', () =
   const SHOWS: Record<PullWorldId, Shows> = {
     // The pull answered first: "Updating…" holds, never showing the old time, until its results are in.
     'pull-results-late': { answered: 'Updating…', rowsWhenAnswered: false, spinning: true },
-    // The results came first and are streaming in (FEED-219): the spinner stops, and the line keeps the time it had
-    // when they began, until the newest is in.
-    'pull-results-early': { answered: 'Updated 5 min ago', rowsWhenAnswered: false, spinning: false },
+    // The results came first and are streaming in (FEED-219): the spinner stops, and the line says "Updating…" until
+    // the newest is in (FEED-221).
+    'pull-results-early': { answered: 'Updating…', rowsWhenAnswered: false, spinning: false },
   };
 
   test.each(PULL_WORLDS)('$label', async ({ id, spec }) => {
@@ -1333,14 +1333,14 @@ describe('the "Updated" line changes with the rows, never ahead (FEE-103)', () =
 
 describe('the "Updated" line moves only where it changes (FEE-104)', () => {
   test('it is drawn in two parts: "Updated" stays, only the time changes, and TalkBack hears one line', async () => {
-    await open({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later' });
+    // With Remove animations, new Articles arrive at once, with no "Updating…" between (FEED-221): only the time changes.
+    await open({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later', reduceMotion: true });
     await screen.findAllByRole('link');
     const line = screen.getByTestId('updated-line');
     const still = within(line).getByText('Updated');
     expect(within(line).getByText('5 min ago')).toBeOnTheScreen();
     await act(async () => world!.feeds.arrive());
-    // The time changes once the stream's last Article is in (FEED-219).
-    expect(await within(screen.getByTestId('updated-line')).findByText('just now')).toBeOnTheScreen();
+    expect(within(screen.getByTestId('updated-line')).getByText('just now')).toBeOnTheScreen();
     expect(within(screen.getByTestId('updated-line')).getByText('Updated')).toBe(still);
     expect(within(screen.getByTestId('updated-line')).queryByText('5 min ago')).not.toBeOnTheScreen();
     expect(screen.getByTestId('updated-line')).toHaveAccessibleName('Updated just now');
@@ -1391,6 +1391,8 @@ describe('at the top, a batch streams in one Article at a time (FEED-219)', () =
   /** The batch's titles on screen, newest first. */
   const batchListed = () => BATCH.filter((title) => screen.queryByText(title) !== null);
   const line = () => screen.getByTestId('updated-line');
+  /** The pulsing dot beside the line while a stream runs (FEED-221): drawn, but hidden from TalkBack. */
+  const dot = () => screen.queryByTestId('live-dot', { includeHiddenElements: true });
   const arrive = async () => {
     await act(async () => world!.feeds.arrive());
     await layOutList('all-list');
@@ -1423,24 +1425,31 @@ describe('at the top, a batch streams in one Article at a time (FEED-219)', () =
   test.each(STREAM_WORLDS)('$label', async ({ id, spec }) => {
     await openAt(spec);
     expect(line()).toHaveAccessibleName('Updated 5 min ago');
+    expect(dot()).toBeNull();
     await arrive();
     if (SHOWS[id].streams) {
       // The oldest is in at once; each later one lands on top of it, so the newest is last.
       const seen: string[][] = [batchListed()];
       expect(seen[0]).toEqual([BATCH.at(-1)]);
-      // The line waits for the last row (D46).
-      expect(line()).toHaveAccessibleName('Updated 5 min ago');
-      // A big batch is all in within a few seconds, one Article at a time.
+      // While they stream in, the line says so, with the dot beside it (FEED-221); TalkBack hears only the words.
+      expect(line()).toHaveAccessibleName('Updating…');
+      expect(dot()).not.toBeNull();
+      // A big batch is all in within a few seconds, one Article at a time, and the line says "Updating…" until then.
       await wait(inAll + apart, () => {
         const now = batchListed();
         if (now.length !== seen.at(-1)!.length) seen.push(now);
+        if (now.length < BATCH.length) {
+          expect(line()).toHaveAccessibleName('Updating…');
+          expect(dot()).not.toBeNull();
+        }
       });
       seen.forEach((titles, i) => expect(titles).toEqual(BATCH.slice(BATCH.length - 1 - i)));
       expect(seen).toHaveLength(BATCH.length);
     }
-    // In the end, the whole batch on top, newest first, and the line catches up.
+    // In the end, the whole batch on top, newest first, and the line catches up, its dot gone.
     expect(batchListed()).toEqual(BATCH);
     expect(line()).toHaveAccessibleName('Updated just now');
+    expect(dot()).toBeNull();
     // Nothing waits above: you're at the top.
     expect(within(screen.getByTestId('floating-button')).getByRole('button')).toHaveAccessibleName('Add a Feed');
   });
@@ -1452,6 +1461,8 @@ describe('at the top, a batch streams in one Article at a time (FEED-219)', () =
     await layOutList('all-list');
     await wait(1000);
     expect(batchListed()).toEqual(BATCH);
+    expect(dot()).toBeNull();
+    expect(line()).toHaveAccessibleName('Updated just now');
   });
 
   test('scrolling away mid-stream lets the rest in at once, above you, and the button says New Articles', async () => {
@@ -1462,6 +1473,10 @@ describe('at the top, a batch streams in one Article at a time (FEED-219)', () =
     expect(batchListed().length).toBeLessThan(BATCH.length);
     await scrollTo(600);
     expect(within(screen.getByTestId('floating-button')).getByRole('button')).toHaveAccessibleName('New Articles, back to top');
+    // Nothing is arriving in view any more: the line says when, without the dot.
+    await wait(500);
+    expect(dot()).toBeNull();
+    expect(line()).toHaveAccessibleName('Updated just now');
     // Nothing more streams: back at the top, the whole batch is there at once.
     await scrollTo(0);
     expect(batchListed()).toEqual(BATCH);

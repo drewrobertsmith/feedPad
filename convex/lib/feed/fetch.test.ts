@@ -55,3 +55,19 @@ test("one fetch asks Vimeo for at most MAX_THUMBNAILS thumbnails, across all its
   const thumbnails = outcome.articles.flatMap((article) => article.blocks).filter((block) => block.type === 'video' && block.kind === 'vimeo' && block.thumbnail);
   expect(thumbnails).toHaveLength(MAX_THUMBNAILS);
 });
+
+const hFeedPage =
+  '<html><body><div class="h-feed"><div class="h-entry"><a class="u-url p-name" href="/posts/one">One</a><time class="dt-published" datetime="2026-12-01T00:00:00Z"></time></div></div></body></html>';
+
+test('a page marked up as an h-feed is a page, unless the Feed reads h-feeds (FEED-164)', async () => {
+  const { layer } = on(async () => new Response(hFeedPage, { headers: { etag: '"v1"' } }));
+  const plain = await Effect.runPromise(fetchFeedEffect('https://a.example.com/').pipe(Effect.provide(layer)));
+  expect(plain._tag).toBe('Page');
+  const read = await Effect.runPromise(fetchFeedEffect('https://a.example.com/', undefined, { hFeed: true }).pipe(Effect.provide(layer)));
+  expect(read).toMatchObject({
+    _tag: 'Fetched',
+    siteUrl: 'https://a.example.com',
+    articles: [{ guid: 'https://a.example.com/posts/one', title: 'One', link: 'https://a.example.com/posts/one' }],
+    validators: { etag: '"v1"' },
+  });
+});

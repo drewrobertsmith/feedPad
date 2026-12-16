@@ -54,7 +54,8 @@ const fetchAndRecord = Effect.fnUntraced(function* (
   feedId: Id<'feeds'>,
   feed: { url: string; etag?: string; lastModified?: string },
 ): Effect.fn.Return<Recorded, never, FeedHttp> {
-  const outcome = yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified });
+  // A Feed at a page reads the page's h-feed (FEED-164); a feed is read as it always was.
+  const outcome = yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified }, { hFeed: true });
   if (outcome._tag === 'Fetched') {
     const articles = yield* withNewSizes(ctx, feedId, outcome.articles);
     const now = Date.now();

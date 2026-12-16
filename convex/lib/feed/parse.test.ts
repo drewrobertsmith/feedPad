@@ -4,10 +4,13 @@ import { describe, expect, test } from 'vitest';
 
 import atom from './fixtures/atom.xml?raw';
 import bluesky from './fixtures/bluesky.xml?raw';
+import hentries from './fixtures/hentries.html?raw';
+import hfeed from './fixtures/hfeed.html?raw';
+import hfeedMalformed from './fixtures/hfeed-malformed.html?raw';
 import mastodon from './fixtures/mastodon.xml?raw';
 import verge from './fixtures/verge.xml?raw';
 import { readDate } from './dates';
-import { MAX_ARTICLES, parseFeed } from './parse';
+import { MAX_ARTICLES, parseFeed, parseHFeed } from './parse';
 import { cpuMs } from '../../../test/cpu-time';
 
 const NOW = Date.parse('2026-11-21T12:00:00Z');
@@ -343,5 +346,80 @@ describe("a feed's own picture: an account's avatar (FEED-181)", () => {
     ['too long', `<rss version="2.0"><channel><title>T</title><image><url>https://x.example.com/${'a'.repeat(3000)}.png</url></image></channel></rss>`],
   ])('a picture that is %s is none', (_, xml) => {
     expect(parse(xml)).not.toHaveProperty('imageUrl');
+  });
+});
+
+describe('a feed marked up in the page: h-feed (FEED-164)', () => {
+  const read = (html: string, pageUrl: string) => Effect.runSync(parseHFeed(html, pageUrl));
+  const fails = (html: string) => Exit.isFailure(Effect.runSyncExit(parseHFeed(html, 'https://site.example.com/')));
+
+  test("reads each h-entry with a link, a title and a date as an Article, newest first, its excerpt its Subtitle", () => {
+    const feed = read(hfeed, 'https://jane.example.com/');
+    expect(feed.title).toBe("Jane's Notes");
+    expect(feed.siteUrl).toBe('https://jane.example.com');
+    expect(feed.articles).toEqual([
+      { guid: 'https://jane.example.com/posts/two', link: 'https://jane.example.com/posts/two', title: 'Post two', publishedAt: Date.parse('2026-12-03T08:30:00Z') },
+      {
+        guid: 'https://jane.example.com/posts/one',
+        link: 'https://jane.example.com/posts/one',
+        title: 'Post one',
+        subtitle: "The first post's excerpt.",
+        publishedAt: Date.parse('2026-12-01T10:00:00Z'),
+      },
+    ]);
+  });
+
+  test("never takes a nested author's or reply's properties as the entry's, nor a reply as a post", () => {
+    const titles = read(hfeed, 'https://jane.example.com/').articles.map((article) => article.title);
+    expect(titles).not.toContain('Jane Doe');
+    expect(titles).not.toContain('A reply, not a post');
+  });
+
+  test('skips entries without a link, a title or a date, and links that are not https', () => {
+    const links = read(hfeed, 'https://jane.example.com/').articles.map((article) => article.link);
+    expect(links).toEqual(['https://jane.example.com/posts/two', 'https://jane.example.com/posts/one']);
+  });
+
+  test("reads a page's h-entries without an h-feed wrapper, named by the page's title", () => {
+    const feed = read(hentries, 'https://bob.example.com/');
+    expect(feed.title).toBe("Bob's Blog | Notes and links");
+    expect(feed.articles.map(({ link, title, subtitle }) => ({ link, title, subtitle }))).toEqual([
+      { link: 'https://bob.example.com/2026/12/hello', title: 'Hello again', subtitle: undefined },
+      { link: 'https://bob.example.com/2026/11/first', title: 'First post', subtitle: 'Where it started.' },
+    ]);
+  });
+
+  test('reads what it can of malformed markup, and only entries with a link, a title and a date', () => {
+    const feed = read(hfeedMalformed, 'https://broken.example.com/');
+    expect(feed.articles.map((article) => article.link)).toContain('https://broken.example.com/a');
+    for (const article of feed.articles) {
+      expect(article.link).toMatch(/^https:\/\/broken\.example\.com\//);
+      expect(article.title).toBeTruthy();
+      expect(article.publishedAt).toEqual(expect.any(Number));
+    }
+  });
+
+  test.each([
+    ['a page with no microformats', '<html><head><title>Plain</title></head><body><p>Hello</p></body></html>'],
+    ['an h-feed with no entry it can read', '<div class="h-feed"><div class="h-entry"><span class="p-name">Only a name</span></div></div>'],
+    ['an empty body', ''],
+  ])('%s is not a feed', (_, html) => {
+    expect(fails(html)).toBe(true);
+  });
+
+  test('caps the Articles it keeps, and the title of each', () => {
+    const entry = (i: number) =>
+      `<div class="h-entry"><a class="u-url p-name" href="/p/${i}">${'T'.repeat(1000)}</a><time class="dt-published" datetime="2026-11-01T00:00:${String(i % 60).padStart(2, '0')}Z"></time></div>`;
+    const feed = read(Array.from({ length: MAX_ARTICLES + 50 }, (_, i) => entry(i)).join(''), 'https://site.example.com/');
+    expect(feed.articles).toHaveLength(MAX_ARTICLES);
+    expect(feed.articles[0].title!.length).toBeLessThanOrEqual(300);
+  });
+
+  test('a page nested 50,000 deep is read in a blink (FEE-57, Q8)', () => {
+    const entry = '<div class="h-entry"><a class="u-url p-name" href="/p">Post</a><time class="dt-published" datetime="2026-12-01"></time></div>';
+    const html = `<div class="h-feed">${entry}${'<div>'.repeat(50_000)}deep${'</div>'.repeat(50_000)}</div>`;
+    let feed: ReturnType<typeof read> | undefined;
+    expect(cpuMs(() => (feed = read(html, 'https://site.example.com/')))).toBeLessThan(250);
+    expect(feed!.articles).toHaveLength(1);
   });
 });

@@ -21,13 +21,20 @@ export const leadToHash = internalQuery({
   },
 });
 
-/** Stores a hash made from `imageUrl`, only while that's still the Article's lead image and it has no hash. */
-export const setThumbhash = internalMutation({
-  args: { articleId: v.id('articles'), imageUrl: v.string(), thumbhash: v.string() },
+/**
+ * Stores a run's hashes together, so All re-runs once per run, not once per image (FEED-213). Each only while `imageUrl`
+ * is still its Article's lead image and it has no hash.
+ */
+export const setThumbhashes = internalMutation({
+  args: { hashes: v.array(v.object({ articleId: v.id('articles'), imageUrl: v.string(), thumbhash: v.string() })) },
   returns: v.null(),
-  handler: async (ctx, { articleId, imageUrl, thumbhash }) => {
-    const article = await ctx.db.get(articleId);
-    if (article && article.imageUrl === imageUrl && !article.thumbhash) await ctx.db.patch(articleId, { thumbhash });
+  handler: async (ctx, { hashes }) => {
+    await Promise.all(
+      hashes.map(async ({ articleId, imageUrl, thumbhash }) => {
+        const article = await ctx.db.get(articleId);
+        if (article && article.imageUrl === imageUrl && !article.thumbhash) await ctx.db.patch(articleId, { thumbhash });
+      }),
+    );
     return null;
   },
 });

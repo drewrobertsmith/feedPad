@@ -21,19 +21,21 @@ import { HASHES_PER_RUN } from './thumbhashStore';
 
 const Live = Layer.mergeAll(ServerLayer, ImageDecoderLive);
 
-/** Hashes these Articles' lead images, one after another; how many got a hash. Logs counts, never an address (Q9). */
+/**
+ * Hashes these Articles' lead images, one after another, and stores them together (FEED-213); how many got a hash.
+ * Logs counts, never an address (Q9).
+ */
 const hashLeads = Effect.fnUntraced(function* (ctx: ActionCtx, articleIds: Id<'articles'>[]): Effect.fn.Return<number, never, FeedHttp | ImageDecoder> {
-  let hashed = 0;
+  const hashes: { articleId: Id<'articles'>; imageUrl: string; thumbhash: string }[] = [];
   for (const articleId of articleIds) {
     const imageUrl = yield* Effect.promise(() => ctx.runQuery(internal.thumbhashStore.leadToHash, { articleId }));
     if (!imageUrl) continue;
     const thumbhash = yield* thumbhashOf(imageUrl);
-    if (!thumbhash) continue;
-    yield* Effect.promise(() => ctx.runMutation(internal.thumbhashStore.setThumbhash, { articleId, imageUrl, thumbhash }));
-    hashed++;
+    if (thumbhash) hashes.push({ articleId, imageUrl, thumbhash });
   }
-  yield* Effect.logInfo('thumbhashes').pipe(Effect.annotateLogs({ asked: articleIds.length, hashed }));
-  return hashed;
+  if (hashes.length > 0) yield* Effect.promise(() => ctx.runMutation(internal.thumbhashStore.setThumbhashes, { hashes }));
+  yield* Effect.logInfo('thumbhashes').pipe(Effect.annotateLogs({ asked: articleIds.length, hashed: hashes.length }));
+  return hashes.length;
 });
 
 /** Hashes the first `HASHES_PER_RUN` of these Articles' lead images, and schedules a run for the rest. */

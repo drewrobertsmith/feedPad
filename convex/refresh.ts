@@ -11,6 +11,7 @@ import { withImageSizes } from './lib/feed/sizes';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
 import { heldArticle, KEEP_NEWEST, markFailing, markLimited, markWorking, RETENTION, scheduleOf, sharedLinks, storeNewArticles } from './lib/feed/record';
+import { updateReturn } from './lib/feed/returns';
 import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
 import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
 import { feedName, nameFromTitle } from './lib/feed/name';
@@ -305,10 +306,11 @@ export const cleanupFeed = internalMutation({
       .query('articles')
       .withIndex('by_feed_published', (q) => q.eq('feedId', feedId).lt('publishedAt', Date.now() - RETENTION))
       .paginate({ cursor, numItems: DELETE_BATCH });
-    await deleteArticles(
-      ctx,
-      page.page.filter((article) => !keep.has(article._id)),
-    );
+    const gone = page.page.filter((article) => !keep.has(article._id));
+    await deleteArticles(ctx, gone);
+    // The posts a Return is judged from may have gone with them (FEE-156, FEED-213).
+    const feed = gone.length > 0 ? await ctx.db.get(feedId) : null;
+    if (feed) await updateReturn(ctx, feed);
     if (!page.isDone) await ctx.scheduler.runAfter(0, internal.refresh.cleanupFeed, { feedId, cursor: page.continueCursor });
     return null;
   },

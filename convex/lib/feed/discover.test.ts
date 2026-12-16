@@ -22,7 +22,11 @@ describe("a page's feed links (T21)", () => {
   test("one feed in two formats is one feed: Atom, with its RSS twin noted (FEE-133)", () => {
     // React Native's blog, as served: unquoted attributes, RSS listed first, a JSON Feed beside them.
     expect(findFeedLinks(twins, 'https://reactnative.dev/blog')).toEqual([
-      { url: 'https://reactnative.dev/blog/atom.xml', title: 'React Native Atom Feed', twins: ['https://reactnative.dev/blog/rss.xml'] },
+      {
+        url: 'https://reactnative.dev/blog/atom.xml',
+        title: 'React Native Atom Feed',
+        twins: ['https://reactnative.dev/blog/rss.xml', 'https://reactnative.dev/blog/feed.json'],
+      },
     ]);
   });
 
@@ -48,6 +52,16 @@ describe("a page's feed links (T21)", () => {
     expect(findFeedLinks(all, PAGE)).toEqual([
       { url: 'https://www.example.com/blog/atom.xml', title: 'Atom', twins: ['https://www.example.com/blog/rss.xml', 'https://www.example.com/blog/feed.json'] },
     ]);
+  });
+
+  test("a plain application/json link is a JSON Feed only when it's named like one, never WordPress's REST API", () => {
+    const named = head('<link rel="alternate" type="application/json" title="Posts" href="/blog/feed.json">');
+    expect(findFeedLinks(named, PAGE)).toEqual([{ url: 'https://www.example.com/blog/feed.json', title: 'Posts' }]);
+    const wordpress = head(`
+      <link rel="alternate" type="application/rss+xml" title="Site » Feed" href="/feed/">
+      <link rel="alternate" type="application/json" href="/wp-json/wp/v2/pages/123">
+      <link rel="alternate" type="application/json" href="/wp-json/">`);
+    expect(findFeedLinks(wordpress, PAGE)).toEqual([{ url: 'https://www.example.com/feed/', title: 'Site » Feed' }]);
   });
 
   test('RSS and Atom in different folders, or two of one format, are different feeds (FEE-133)', () => {

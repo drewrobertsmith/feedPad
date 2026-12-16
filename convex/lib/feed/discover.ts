@@ -16,7 +16,7 @@ const MAX_HEAD = 256 * 1024;
 const MAX_DEPTH = 32;
 
 /** The feed formats a page may advertise, in the order one feed's twins are preferred (FEE-133, FEED-175). */
-const FEED_TYPES = ['application/atom+xml', 'application/rss+xml', 'application/feed+json'];
+const FEED_TYPES = ['application/atom+xml', 'application/rss+xml', 'application/feed+json', 'application/json'];
 
 /**
  * A feed a page advertises. `twins`: the same feed's addresses in other formats (FEE-133), so following any of them
@@ -66,13 +66,15 @@ export function findFeedLinks(html: string, pageUrl: string): FeedLink[] {
   for (const link of heads(html).links) {
     if (found.size >= MAX_FEED_LINKS) break;
     const type = (link.attribs.type ?? '').toLowerCase();
-    const rank = FEED_TYPES.indexOf(type);
-    if (!rels(link).has('alternate') || rank < 0) continue;
+    if (!rels(link).has('alternate') || !FEED_TYPES.includes(type)) continue;
     const url = safeUrl(link.attribs.href ?? '', pageUrl);
     if (!url || url.href.length > MAX_FEED_URL || found.has(url.href)) continue;
     const title = plain(link.attribs.title, MAX_TITLE) ?? `${url.host}${url.pathname}`.slice(0, MAX_TITLE);
     const slash = url.pathname.lastIndexOf('/') + 1;
     const name = url.pathname.slice(slash).replace(/\.[a-z0-9]+$/i, '').toLowerCase();
+    // Plain JSON is a JSON Feed only when named like a feed (React Native's `feed.json`): WordPress's REST API is too.
+    if (type === 'application/json' && !GENERIC_NAMES.has(name)) continue;
+    const rank = FEED_TYPES.indexOf(type === 'application/json' ? 'application/feed+json' : type);
     // Only a feed named for its format can have a twin in another format; "reviews.atom" is a feed of its own.
     const folder = GENERIC_NAMES.has(name) ? `${url.host}${url.pathname.slice(0, slash)}` : url.href;
     found.set(url.href, { url: url.href, title, rank, folder });

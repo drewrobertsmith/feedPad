@@ -2,7 +2,7 @@ import { Cause, Effect, Option, Schema } from 'effect';
 
 import type { Id } from '../../_generated/dataModel';
 import { findFeedLinks, siteMeta, type FeedLink, type SiteMeta } from './discover';
-import { fetchFeedEffect, type FetchOutcome } from './fetch';
+import { fetchFeedEffect, readPage, type FetchOutcome } from './fetch';
 import { commonFeedUrls } from './find';
 import { FeedHttp, safeUrl } from './http';
 import { withImageSizes } from './sizes';
@@ -128,6 +128,12 @@ const guessFeed = Effect.fnUntraced(function* (pageUrl: string): Effect.fn.Retur
   return Option.getOrNull(yield* guessing.pipe(Effect.timeoutOption(GUESS_DEADLINE)));
 });
 
+/** The posts a page marks up as an h-feed, as the Feed at the page itself (FEED-164), or null. */
+const markedUp = Effect.fnUntraced(function* (page: { body: string; url: string }): Effect.fn.Return<{ url: string; outcome: Fetched } | null, never, FeedHttp> {
+  const read = yield* readPage(page);
+  return read && { url: page.url, outcome: read };
+});
+
 /**
  * Finding the feed at an address already spelled one way (`typed`), failures recorded by its host alone (T9). Without
  * `guess`, a page with no feed, or one refused, is answered as it is, with no common paths tried (FEED-182).
@@ -165,8 +171,9 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
     if (links.length > 1) return { ok: false, answer: { ok: false, reason: 'choose', choices: links.map(({ url, title }) => ({ url, title })) } };
     meta = siteMeta(outcome.body, outcome.url);
     if (links.length === 0) {
-      // None advertised: a feed at a common address is still the site's (FEE-162).
-      const guessed = guess ? yield* guessFeed(outcome.url) : null;
+      // None advertised: a feed at a common address is still the site's (FEE-162), and failing that, the posts the
+      // page marks up as an h-feed, read at the page itself on every check (FEED-164).
+      const guessed = guess ? ((yield* guessFeed(outcome.url)) ?? (yield* markedUp(outcome))) : null;
       if (!guessed) return fail('no-feed-found');
       ({ url: feedUrl, outcome } = guessed);
       const followingGuess = yield* followedAt(feedUrl);

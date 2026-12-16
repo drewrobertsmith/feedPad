@@ -251,6 +251,28 @@ describe('a post dated in the future (FEED-215)', () => {
   });
 });
 
+describe("a page's h-feed (FEED-164)", () => {
+  /** A page marking up these posts as an h-feed, `ago` milliseconds before now. */
+  const hFeedPage = (posts: { slug: string; ago: number }[]) =>
+    `<html><head><title>Marked</title></head><body><main class="h-feed">${posts
+      .map(({ slug, ago }) => `<article class="h-entry"><a class="u-url p-name" href="/${slug}">${slug}</a><time class="dt-published" datetime="${new Date(Date.now() - ago).toISOString()}"></time></article>`)
+      .join('')}</main></body></html>`;
+
+  test('a page added for its h-feed is followed at the page, and each check reads its new posts into All', async () => {
+    const s = await setup();
+    let posts = [{ slug: 'first', ago: 2 * HOUR }];
+    network.mockImplementation(async (url) => (url === 'https://marked.example.com/' ? new Response(hFeedPage(posts)) : new Response('', { status: 404 })));
+    expect(await s.a.action(api.feeds.add, { url: 'marked.example.com' })).toMatchObject({ ok: true });
+    const feed = await s.t.run(async (ctx) => (await ctx.db.query('feeds').first())!);
+    expect(feed).toMatchObject({ url: 'https://marked.example.com/', title: 'Marked' });
+
+    posts = [{ slug: 'second', ago: 10 * MINUTE }, ...posts];
+    await refresh(s, feed._id);
+    expect((await s.a.query(api.articles.all, {})).map((r) => r.title)).toEqual(['second', 'first']);
+    expect(await feedOf(s, feed._id)).toMatchObject({ status: 'working', failures: 0 });
+  });
+});
+
 describe('conditional requests (T19)', () => {
   test("sends back the Feed's validators; a 304 keeps everything and sets the next check", async () => {
     const s = await setup();

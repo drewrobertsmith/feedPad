@@ -1,10 +1,10 @@
 import { Effect, Fiber, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { ServerLogs } from '../log';
 import { findFeed, type Book } from './add';
-import { Unreachable } from './errors';
+import { NotFound, Unreachable } from './errors';
 import { FeedHttp } from './http';
 
 const PAGE = '<!doctype html><html><head></head><body><p>Home, with no feed advertised.</p></body></html>';
@@ -64,4 +64,41 @@ test('a bug while finding a Feed is logged by host, never by URL, and answered a
   expect(JSON.parse(line)).toMatchObject({ level: 'ERROR', message: 'defect while finding a Feed', annotations: { host: 'site.example.com' } });
   expect(line).not.toContain('SECRET');
   expect(line).not.toContain('/private');
+});
+
+/** A site on a fake network: `pages` by address, anything else a 404. */
+const site = (pages: Record<string, string>) =>
+  Layer.succeed(
+    FeedHttp,
+    FeedHttp.of({
+      get: (url) => (url in pages ? Effect.succeed({ _tag: 'Fetched' as const, body: pages[url], url }) : Effect.fail(new NotFound())),
+      head: () => Effect.fail(new Unreachable()),
+      image: () => Effect.fail(new Unreachable()),
+    }),
+  );
+const H_FEED = '<div class="h-feed"><div class="h-entry"><a class="u-url p-name" href="/posts/one">One</a><time class="dt-published" datetime="2026-12-01T00:00:00Z"></time></div></div>';
+const RSS = '<rss version="2.0"><channel><title>Feed</title><link>https://marked.example.com/</link><item><title>From RSS</title><link>https://marked.example.com/rss-post</link></item></channel></rss>';
+const findOn = (pages: Record<string, string>, url = 'marked.example.com') => Effect.runPromise(findFeed(url, book).pipe(Effect.provide(site(pages))));
+
+describe("a page's h-feed (FEED-164)", () => {
+  test('a page with no feed to find follows its h-feed, at the page itself', async () => {
+    const found = await findOn({ 'https://marked.example.com/': `<html><head><title>Marked</title></head><body>${H_FEED}</body></html>` });
+    expect(found).toMatchObject({ ok: true, feedUrl: 'https://marked.example.com/', outcome: { _tag: 'Fetched', articles: [{ title: 'One' }] }, meta: { name: 'Marked' } });
+  });
+
+  test("an advertised feed comes first: the page's h-feed is never read", async () => {
+    const page = `<html><head><link rel="alternate" type="application/rss+xml" href="/rss.xml"></head><body>${H_FEED}</body></html>`;
+    const found = await findOn({ 'https://marked.example.com/': page, 'https://marked.example.com/rss.xml': RSS });
+    expect(found).toMatchObject({ ok: true, feedUrl: 'https://marked.example.com/rss.xml', outcome: { articles: [{ title: 'From RSS' }] } });
+  });
+
+  test('a guessed feed comes first too', async () => {
+    const found = await findOn({ 'https://marked.example.com/': `<html><body>${H_FEED}</body></html>`, 'https://marked.example.com/feed': RSS });
+    expect(found).toMatchObject({ ok: true, feedUrl: 'https://marked.example.com/feed' });
+  });
+
+  test('a page with no h-feed either records the reason it always has', async () => {
+    const found = await findOn({ 'https://marked.example.com/': PAGE });
+    expect(found).toEqual({ ok: false, answer: { ok: false, reason: 'no-feed-found' }, failure: { host: 'marked.example.com', reason: 'no-feed-found' } });
+  });
 });

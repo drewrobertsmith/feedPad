@@ -1,4 +1,4 @@
-import { isTag, type Element } from 'domhandler';
+import { isTag, type ChildNode, type Element } from 'domhandler';
 import { Effect } from 'effect';
 import { DomUtils, parseDocument } from 'htmlparser2';
 
@@ -271,7 +271,62 @@ export const parseFeed = Effect.fnUntraced(function* (xml: string) {
   }
 
   if (!feed.imageUrl) delete feed.imageUrl;
+  return newestFirst(feed);
+});
+
+/** A Feed's newest Articles first, at most `MAX_ARTICLES`. */
+function newestFirst(feed: ParsedFeed): ParsedFeed {
   feed.articles.sort((a, b) => (b.publishedAt ?? -Infinity) - (a.publishedAt ?? -Infinity) || 0);
   feed.articles = feed.articles.slice(0, MAX_ARTICLES);
   return feed;
+}
+
+/** An element's class names. */
+const classesOf = (el: Element) => new Set((el.attribs.class ?? '').split(/\s+/).filter(Boolean));
+/** Whether an element is a microformat of its own (`h-entry`, `h-card`): what's inside it is its, not its parent's. */
+const isRoot = (el: Element) => [...classesOf(el)].some((name) => /^h-[a-z]+(?:-[a-z]+)*$/.test(name));
+
+/** The microformats among `nodes` that sit inside no other one. */
+function rootsIn(nodes: ChildNode[]): Element[] {
+  return nodes.flatMap((node) => (!isTag(node) ? [] : isRoot(node) ? [node] : rootsIn(node.children)));
+}
+
+/** A microformat's own property `name` (`p-name`, `u-url`): the first element carrying it, never inside a nested one. */
+function property(nodes: ChildNode[], name: string): Element | undefined {
+  for (const node of nodes) {
+    if (!isTag(node)) continue;
+    if (classesOf(node).has(name)) return node;
+    const found = isRoot(node) ? undefined : property(node.children, name);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** A `u-` property's address, as microformats2 reads it: a link's href, else the element's text. */
+const urlOf = (el: Element | undefined) => (el ? (el.attribs.href ?? text(el)) : undefined);
+/** A `dt-` property's date: a <time>'s datetime, else the element's text. */
+const dateOf = (el: Element | undefined) => (el ? (el.attribs.datetime ?? text(el)) : '');
+
+/**
+ * Reads the posts a web page marks up with microformats as a Feed (FEED-164): the entries of its h-feed, else its own
+ * h-entries. An entry is an Article only with a link (https), a title and a date; its excerpt is its Subtitle.
+ * Title-less entries wait on the rule for posts without a title (FEED-165). A page with none is not a feed.
+ */
+export const parseHFeed = Effect.fnUntraced(function* (html: string, pageUrl: string) {
+  // Hostile nesting is cut before parsing, as for a feed (FEE-57, Q8).
+  const document = parseDocument(boundNesting(html), { decodeEntities: true });
+  const roots = rootsIn(document.children);
+  const hFeed = roots.find((root) => classesOf(root).has('h-feed'));
+  const entries = (hFeed ? rootsIn(hFeed.children) : roots).filter((root) => classesOf(root).has('h-entry'));
+  const articles = entries.flatMap((entry) => {
+    const link = httpsUrl(urlOf(property(entry.children, 'u-url')), pageUrl);
+    const title = text(property(entry.children, 'p-name'));
+    const publishedAt = readDate(dateOf(property(entry.children, 'dt-published')));
+    if (!link || !title || publishedAt === undefined) return [];
+    return article({ guid: link, link, title, publishedAt, subtitle: text(property(entry.children, 'p-summary')) || undefined }) ?? [];
+  });
+  if (articles.length === 0) return yield* new NotAFeed();
+  const pageTitle = text(DomUtils.findOne((el) => el.name === 'title', document.children));
+  const title = (hFeed && text(property(hFeed.children, 'p-name'))) || pageTitle || new URL(pageUrl).hostname;
+  return newestFirst({ title: clip(title, MAX_FEED_TITLE), siteUrl: new URL(pageUrl).origin, articles });
 });

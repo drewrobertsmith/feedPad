@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
-import { parseFeed } from './parse';
+import { parseFeed, parseHFeed, type ParsedFeed } from './parse';
 import { MAX_THUMBNAILS, wantsThumbnail, withVideoThumbnails } from './thumbnails';
 import { articlesToStore } from './store';
 import type { FetchFailure, StoredArticle } from './validators';
@@ -45,41 +45,64 @@ export type FetchOutcome =
    */
   | { _tag: 'Failed'; reason: FetchFailure; blocked?: true; limited?: { retryAfterMs?: number } };
 
+type Fetched = Extract<FetchOutcome, { _tag: 'Fetched' }>;
+
+/** A read Feed as it's stored, with what its response said about freshness. */
+const fetched = Effect.fnUntraced(function* (
+  feed: ParsedFeed,
+  { etag, lastModified, maxAgeMs }: Validators & { maxAgeMs?: number },
+): Effect.fn.Return<Fetched, never, FeedHttp> {
+  // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).
+  let left = MAX_THUMBNAILS;
+  const articles: ReturnType<typeof articlesToStore> = [];
+  for (const article of articlesToStore(feed.articles)) {
+    const wanted = article.blocks.filter(wantsThumbnail).length;
+    if (wanted === 0 || left === 0) {
+      articles.push(article);
+      continue;
+    }
+    articles.push({ ...article, blocks: yield* withVideoThumbnails(article.blocks, left) });
+    left -= Math.min(wanted, left);
+  }
+  return {
+    _tag: 'Fetched',
+    title: feed.title,
+    siteUrl: feed.siteUrl,
+    ...(feed.imageUrl === undefined ? {} : { imageUrl: feed.imageUrl }),
+    ...(feed.ofOnePage ? { ofOnePage: feed.ofOnePage } : {}),
+    articles,
+    validators: { etag, lastModified },
+    ...(maxAgeMs === undefined ? {} : { maxAgeMs }),
+  };
+});
+
+/**
+ * The posts a fetched page marks up as an h-feed, as a Feed's fetch (FEED-164), or null when it marks up none.
+ * `freshness`: what the page's response said, when it's at hand.
+ */
+export const readPage = Effect.fnUntraced(function* (
+  page: { body: string; url: string },
+  freshness: Validators & { maxAgeMs?: number } = {},
+): Effect.fn.Return<Fetched | null, never, FeedHttp> {
+  const feed = yield* parseHFeed(page.body, page.url).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
+  return feed ? yield* fetched(feed, freshness) : null;
+});
+
 /**
  * Fetches a Feed under the fetch policy (T18), sending its validators (T19), and turns it
  * into what's stored. Every failure becomes a value: it never fails. Interrupting it aborts
- * the request still in flight (FEE-108).
+ * the request still in flight (FEE-108). `hFeed`: a page whose posts are marked up as an h-feed is read as the Feed,
+ * as each check of one does (FEED-164); adding reads one only when it finds no feed.
  */
 export const fetchFeedEffect = Effect.fn('fetchFeed')(
-  function* (url: string, validators?: Validators): Effect.fn.Return<FetchOutcome, FetchError, FeedHttp> {
+  function* (url: string, validators?: Validators, { hFeed = false } = {}): Effect.fn.Return<FetchOutcome, FetchError, FeedHttp> {
     const http = yield* FeedHttp;
     const response = yield* http.get(url, validators);
     if (response._tag === 'NotModified') return response;
     const feed = yield* parseFeed(response.body).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
-    if (!feed) return { _tag: 'Page', body: response.body, url: response.url };
-    const { etag, lastModified, maxAgeMs } = response;
-    // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).
-    let left = MAX_THUMBNAILS;
-    const articles: ReturnType<typeof articlesToStore> = [];
-    for (const article of articlesToStore(feed.articles)) {
-      const wanted = article.blocks.filter(wantsThumbnail).length;
-      if (wanted === 0 || left === 0) {
-        articles.push(article);
-        continue;
-      }
-      articles.push({ ...article, blocks: yield* withVideoThumbnails(article.blocks, left) });
-      left -= Math.min(wanted, left);
-    }
-    return {
-      _tag: 'Fetched',
-      title: feed.title,
-      siteUrl: feed.siteUrl,
-      ...(feed.imageUrl === undefined ? {} : { imageUrl: feed.imageUrl }),
-      ...(feed.ofOnePage ? { ofOnePage: feed.ofOnePage } : {}),
-      articles,
-      validators: { etag, lastModified },
-      ...(maxAgeMs === undefined ? {} : { maxAgeMs }),
-    };
+    if (feed) return yield* fetched(feed, response);
+    const page = { _tag: 'Page' as const, body: response.body, url: response.url };
+    return (hFeed ? yield* readPage(page, response) : null) ?? page;
   },
   Effect.catch((error): Effect.Effect<FetchOutcome> => {
     const failed = { _tag: 'Failed' as const, reason: REASONS[error._tag] };

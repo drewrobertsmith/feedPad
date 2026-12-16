@@ -473,6 +473,12 @@ export const remove = mutation({
     if (!feed) return { ok: false as const, reason: 'not-found' as const };
     const schedule = await scheduleOf(ctx, feed._id);
     if (schedule) await ctx.db.delete(schedule._id);
+    // Its pace goes with it (FEED-212, Q28).
+    const pace = await ctx.db
+      .query('feedPaces')
+      .withIndex('by_feed', (q) => q.eq('feedId', feed._id))
+      .unique();
+    if (pace) await ctx.db.delete(pace._id);
     await ctx.db.delete(feed._id);
     // Its page budget (T24) is keyed by the Feed, so it goes with it (Q28).
     await rateLimiter.reset(ctx, 'pageRead', { key: feed._id });

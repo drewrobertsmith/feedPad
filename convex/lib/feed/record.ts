@@ -118,6 +118,8 @@ export async function storeNewArticles(
       .map((article) => article.guid),
   );
   const shared = sharedLinks(articles);
+  /** When the newly stored Articles were published, for the Feed's pace (FEED-212). */
+  const published: number[] = [];
   /** Articles that now have a lead image to hash (FEE-167). */
   const toHash: Id<'articles'>[] = [];
   const stored = await Promise.all(
@@ -135,6 +137,7 @@ export async function storeNewArticles(
         return 'skipped';
       }
       const articleId = await ctx.db.insert('articles', { userId, feedId, ...fields });
+      published.push(fields.publishedAt);
       if (fields.imageUrl) toHash.push(articleId);
       await ctx.db.insert('articleBodies', { userId, articleId, blocks, omitted });
       if (extraction !== 'pending') return 'stored';
@@ -143,6 +146,9 @@ export async function storeNewArticles(
       return 'to-read';
     }),
   );
+  // A Feed with no pace row yet gets one from its Articles, these included, when it's next marked working.
+  const pace = published.length > 0 ? await paceOf(ctx, feedId) : null;
+  if (pace) await ctx.db.patch(pace._id, { publishedAts: paceDates([...pace.publishedAts, ...published], now) });
   if (stored.includes('to-read') && !reading.some(Boolean)) await ctx.scheduler.runAfter(0, internal.extractPages.run, { feedId });
   // Their rows' placeholders are made in the background, from the lead images (FEE-167).
   if (toHash.length > 0) await ctx.scheduler.runAfter(0, internal.thumbhashes.make, { articleIds: toHash });
@@ -153,6 +159,25 @@ export async function storeNewArticles(
     await updateUsualGap(ctx, feed, newest);
     await updateReturn(ctx, feed, newest);
   }
+}
+
+/** A Feed's recent publish dates (FEED-212), or null for a Feed stored before they were kept. */
+function paceOf(ctx: QueryCtx, feedId: Id<'feeds'>) {
+  return ctx.db
+    .query('feedPaces')
+    .withIndex('by_feed', (q) => q.eq('feedId', feedId))
+    .unique();
+}
+
+/**
+ * The dates a pace is judged from: those in the pace window, newest first, at most `PACE_SAMPLE`. Over that many in the
+ * window always paces at the floor, so which ones are kept doesn't change the answer.
+ */
+function paceDates(publishedAts: number[], now: number) {
+  return publishedAts
+    .filter((at) => at >= now - PACE_WINDOW)
+    .toSorted((x, y) => y - x)
+    .slice(0, PACE_SAMPLE);
 }
 
 /** A Feed's fetch schedule (FEE-54), or null for a Feed stored before schedules existed. */
@@ -193,21 +218,32 @@ async function setHealth(ctx: MutationCtx, feed: Doc<'feeds'>, health: { failing
 export async function markWorking(ctx: MutationCtx, feedId: Id<'feeds'>, now: number, { validators, maxAgeMs }: { validators?: Validators; maxAgeMs?: number } = {}) {
   const feed = await ctx.db.get(feedId);
   if (!feed) return;
-  const recent = await ctx.db
-    .query('articles')
-    .withIndex('by_feed_published', (q) => q.eq('feedId', feedId).gte('publishedAt', now - PACE_WINDOW))
-    .take(PACE_SAMPLE);
+  const publishedAts = (await paceOf(ctx, feedId))?.publishedAts ?? (await firstPace(ctx, feed, now));
   const schedule = await scheduleOf(ctx, feedId);
   await writeSchedule(ctx, feed, schedule, {
     failures: 0,
     lastFetchedAt: now,
-    nextFetchAt: now + withMaxAge(nextCheckIn(recent.map((a) => a.publishedAt), now), maxAgeMs),
+    nextFetchAt: now + withMaxAge(nextCheckIn(publishedAts, now), maxAgeMs),
     // A 304 brings no new validators: the ones the Feed gave last time still stand.
     etag: validators ? validators.etag : schedule?.etag,
     lastModified: validators ? validators.lastModified : schedule?.lastModified,
     limitedSince: undefined,
   });
   await setHealth(ctx, feed, { failing: false });
+}
+
+/** A Feed's pace row, from its Articles: once per Feed, the first time it's marked working (FEED-212). */
+async function firstPace(ctx: MutationCtx, feed: Doc<'feeds'>, now: number) {
+  const recent = await ctx.db
+    .query('articles')
+    .withIndex('by_feed_published', (q) => q.eq('feedId', feed._id).gte('publishedAt', now - PACE_WINDOW))
+    .take(PACE_SAMPLE);
+  const publishedAts = paceDates(
+    recent.map((article) => article.publishedAt),
+    now,
+  );
+  await ctx.db.insert('feedPaces', { feedId: feed._id, userId: feed.userId, publishedAts });
+  return publishedAts;
 }
 
 /** Marks a Feed failing and backs its next try off (Q7). Its Articles stay. */

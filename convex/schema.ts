@@ -69,6 +69,17 @@ export default defineSchema({
    * The fetch scheduler's one booked run (FEE-55): at most one row, holding the scheduled
    * `refresh.scheduleDue`, so it can be moved or cancelled instead of a second one piling up.
    */
+  /**
+   * A Feed's recent publish dates (the pace window, newest first, at most `PACE_SAMPLE`), so a fetch is paced without
+   * reading its Articles (FEED-212). One row per Feed, read by no screen.
+   */
+  feedPaces: defineTable({
+    feedId: v.id('feeds'),
+    userId: v.id('users'),
+    publishedAts: v.array(v.number()),
+  })
+    .index('by_feed', ['feedId'])
+    .index('by_user', ['userId']),
   fetchTimer: defineTable({
     scheduledId: v.id('_scheduled_functions'),
   }),

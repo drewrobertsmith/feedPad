@@ -1,7 +1,8 @@
 import { Effect, Exit, Fiber, Layer } from 'effect';
-import { expect, test, vi } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 import { fetchFeedEffect } from './fetch';
+import { latin } from './fixtures/latin';
 import { FeedHttp } from './http';
 import { MAX_THUMBNAILS } from './thumbnails';
 
@@ -69,5 +70,49 @@ test('a page marked up as an h-feed is a page, unless the Feed reads h-feeds (FE
     siteUrl: 'https://a.example.com',
     articles: [{ guid: 'https://a.example.com/posts/one', title: 'One', link: 'https://a.example.com/posts/one' }],
     validators: { etag: '"v1"' },
+  });
+});
+
+describe('a Feed in an older text encoding reads correctly (FEED-169)', () => {
+  const title = 'Café “Notes” — Renée’s';
+  const feed = (prolog = '') => `${prolog}<rss version="2.0"><channel><title>${title}</title><link>https://a.example.com/</link></channel></rss>`;
+  const titleOf = async (body: Uint8Array, headers: Record<string, string> = {}) => {
+    const { layer } = on(async () => new Response(body as BodyInit, { headers }));
+    const outcome = await Effect.runPromise(fetchFeedEffect('https://a.example.com/feed').pipe(Effect.provide(layer)));
+    return outcome._tag === 'Fetched' ? outcome.title : outcome;
+  };
+
+  test('Windows-1252, declared in its Content-Type', async () => {
+    expect(await titleOf(latin(feed()), { 'content-type': 'application/rss+xml; charset=windows-1252' })).toBe(title);
+  });
+
+  test('ISO-8859-1, declared only in its XML prolog', async () => {
+    const latinTitle = 'Café à la Renée';
+    const body = latin(`<?xml version="1.0" encoding="ISO-8859-1"?><rss version="2.0"><channel><title>${latinTitle}</title></channel></rss>`);
+    expect(await titleOf(body, { 'content-type': 'application/rss+xml' })).toBe(latinTitle);
+  });
+
+  test("the Content-Type's charset wins over the prolog", async () => {
+    const body = latin(feed('<?xml version="1.0" encoding="utf-8"?>'));
+    expect(await titleOf(body, { 'content-type': 'text/xml; charset="Windows-1252"' })).toBe(title);
+  });
+
+  test('a UTF-8 feed with a byte-order mark reads as UTF-8, the mark dropped, whatever it declares', async () => {
+    const body = new TextEncoder().encode(`\uFEFF${feed('<?xml version="1.0" encoding="windows-1252"?>')}`);
+    expect(await titleOf(body, { 'content-type': 'text/xml; charset=windows-1252' })).toBe(title);
+  });
+
+  test('an encoding the runtime doesn\'t know falls back to UTF-8, never fails the fetch', async () => {
+    const body = new TextEncoder().encode(feed('<?xml version="1.0" encoding="x-made-up"?>'));
+    expect(await titleOf(body, { 'content-type': 'text/xml; charset=x-made-up' })).toBe(title);
+  });
+
+  test('a prolog claiming UTF-16 over single-byte text reads as UTF-8, not as garble', async () => {
+    const body = new TextEncoder().encode(feed('<?xml version="1.0" encoding="UTF-16"?>'));
+    expect(await titleOf(body)).toBe(title);
+  });
+
+  test('with nothing declared, UTF-8, as before', async () => {
+    expect(await titleOf(new TextEncoder().encode(feed()))).toBe(title);
   });
 });

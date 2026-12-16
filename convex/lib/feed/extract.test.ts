@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest';
 import type { Block } from './blocks';
 import { Unreachable } from './errors';
 import { extractFromPage, fetchAndExtractEffect } from './extract';
+import { latin } from './fixtures/latin';
 import { pngHeader } from './fixtures/png';
 import { FeedHttp } from './http';
 import { revealStreamed } from './streamed';
@@ -295,4 +296,13 @@ describe("a page read sizes its images, so they keep their own shape (FEE-166)",
     expect(outcome.imageSize).toEqual({ width: 1600, height: 900 });
     expect(outcome.blocks.find((block) => block.type === 'image')).toMatchObject({ src: 'https://calmnotes.example/img/desk.jpg', width: 1200, height: 1600 });
   });
+});
+
+test("a Windows-1252 page declared by its <meta charset> reads correctly in the Reading view (FEED-169)", async () => {
+  const sentence = 'Renée’s café asks for “slow” reading — nothing more.';
+  const page = article.replace('<meta charset="utf-8">', '<meta charset="windows-1252">').replace('<p>Start small.', `<p>${sentence} Start small.`);
+  const http = Layer.succeed(FeedHttp, FeedHttp.make((async () => new Response(latin(page) as BodyInit, { headers: { 'content-type': 'text/html' } })) as unknown as typeof globalThis.fetch));
+  const outcome = await Effect.runPromise(fetchAndExtractEffect(URL).pipe(Effect.provide(http)));
+  if (outcome._tag !== 'Extracted') throw new Error('expected the page to be read');
+  expect(flatten(outcome.blocks)).toContain(sentence);
 });

@@ -89,4 +89,9 @@ export const motion = {
    * fading out fully before the new ones fade in, so two never share a place.
    */
   lineChange: { out: 100, in: 150 },
+  /**
+   * The dot beside "Updating…" while New Articles stream in (FEED-221, owner's look): it comes and goes with the
+   * line's words, then breathes, fading to `dim` and back every `pulse`, gently enough to sit under reading.
+   */
+  liveDot: { pulse: 700, dim: 0.35 },
 } as const;

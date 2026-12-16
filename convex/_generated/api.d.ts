@@ -33,6 +33,7 @@ import type * as lib_feed_extract from "../lib/feed/extract.js";
 import type * as lib_feed_face from "../lib/feed/face.js";
 import type * as lib_feed_fetch from "../lib/feed/fetch.js";
 import type * as lib_feed_find from "../lib/feed/find.js";
+import type * as lib_feed_fixtures_latin from "../lib/feed/fixtures/latin.js";
 import type * as lib_feed_fixtures_png from "../lib/feed/fixtures/png.js";
 import type * as lib_feed_http from "../lib/feed/http.js";
 import type * as lib_feed_name from "../lib/feed/name.js";
@@ -93,6 +94,7 @@ declare const fullApi: ApiFromModules<{
   "lib/feed/face": typeof lib_feed_face;
   "lib/feed/fetch": typeof lib_feed_fetch;
   "lib/feed/find": typeof lib_feed_find;
+  "lib/feed/fixtures/latin": typeof lib_feed_fixtures_latin;
   "lib/feed/fixtures/png": typeof lib_feed_fixtures_png;
   "lib/feed/http": typeof lib_feed_http;
   "lib/feed/name": typeof lib_feed_name;

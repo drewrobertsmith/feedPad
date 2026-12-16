@@ -72,11 +72,46 @@ const HEADERS = {
   'user-agent': USER_AGENT,
 };
 
-/** The body as text, or null when it's over the cap. */
+/** The body as text in the encoding it declares, or null when it's over the cap (counted in bytes). */
 async function readCapped(response: Response): Promise<string | null> {
   const bytes = await readCappedBytes(response);
-  return bytes === null ? null : new TextDecoder().decode(bytes);
+  return bytes === null ? null : decode(bytes, response.headers.get('content-type'));
 }
+
+/** How far into a body its XML prolog or `<meta charset>` is looked for. */
+const SNIFF_BYTES = 1024;
+
+/**
+ * `bytes` as text (FEED-169): a byte-order mark wins, then the Content-Type's charset, then an XML prolog's
+ * `encoding`, then a `<meta charset>` or `http-equiv` one, else UTF-8. A label the runtime doesn't know is UTF-8.
+ */
+function decode(bytes: Uint8Array, contentType: string | null): string {
+  // TextDecoder drops the mark when it matches the encoding.
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder().decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
+  let label = contentType?.match(/charset\s*=\s*["']?([^"';\s]+)/i)?.[1];
+  if (!label) {
+    const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, SNIFF_BYTES));
+    label = (head.match(/^\s*<\?xml[^>]*\sencoding\s*=\s*["']([^"']+)/i) ?? head.match(/<meta[^>]+charset\s*=\s*["']?([^"';\s/>]+)/i))?.[1];
+    // Text read as ASCII to find its label can't be UTF-16, whatever it says (as browsers do with a meta).
+    if (label && /^utf-16/i.test(label.trim())) label = undefined;
+  }
+  let decoder: TextDecoder;
+  try {
+    decoder = new TextDecoder(label?.trim() || 'utf-8');
+  } catch {
+    decoder = new TextDecoder();
+  }
+  const text = decoder.decode(bytes);
+  return decoder.encoding === 'windows-1252' ? text.replace(/[\u0080-\u009f]/g, (char) => WINDOWS_1252[char.charCodeAt(0) - 0x80]!) : text;
+}
+
+/**
+ * Windows-1252's characters for bytes 0x80–0x9F. Some Node versions (24.4, which Convex's Node runtime may run)
+ * decode it as ISO-8859-1, leaving control characters there; a correct decoder never does, so this changes nothing on it.
+ */
+const WINDOWS_1252 = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
 
 /** The body as bytes, or null when it's over the cap (FEE-167). */
 async function readCappedBytes(response: Response): Promise<Uint8Array | null> {

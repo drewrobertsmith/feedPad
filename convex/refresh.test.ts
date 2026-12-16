@@ -195,6 +195,32 @@ describe('Articles whose dates cannot be read (FEED-173)', () => {
     expect((await s.a.query(api.articles.all, {})).map((r) => r.title)).toEqual(['fresh', 'dated']);
     expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title)).toEqual(['fresh', 'u0', 'u1']);
   });
+
+  test('a later fetch never passes off the undated Articles skipped on add as new (FEED-214)', async () => {
+    const s = await setup();
+    const feedId = await followBoth(s, ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6']);
+    vi.setSystemTime(START + HOUR);
+    await refresh(s, feedId);
+    expect((await s.a.query(api.articles.all, {})).map((r) => r.title)).toEqual(['dated']);
+    expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title)).toEqual(['u0', 'u1', 'u2', 'u3', 'u4']);
+  });
+
+  test('the undated Articles kept on add, once cleaned up, never come back as new (FEED-214)', async () => {
+    const s = await setup();
+    const old = ['u0', 'u1', 'u2', 'u3', 'u4', 'u5', 'u6'];
+    // Stored by one fetch, they share its time: compared as a set.
+    const fresh = ['n4', 'n3', 'n2', 'n1', 'n0'];
+    const feedId = await followBoth(s, old);
+    network.mockImplementation(async () => new Response(undated([...fresh, ...old])));
+    vi.setSystemTime(START + HOUR);
+    await refresh(s, feedId);
+    // Five newer posts are its newest now, so the cleanup takes the kept undated ones.
+    await s.t.mutation(internal.refresh.cleanupFeed, { feedId, cursor: null });
+    expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title).toSorted()).toEqual(fresh.toSorted());
+    vi.setSystemTime(START + 2 * HOUR);
+    await refresh(s, feedId);
+    expect((await s.a.query(api.articles.all, { feedId })).map((r) => r.title).toSorted()).toEqual(fresh.toSorted());
+  });
 });
 
 describe('conditional requests (T19)', () => {

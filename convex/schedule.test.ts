@@ -7,6 +7,7 @@ import { runScheduledNow } from '../test/convex-scheduled';
 import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
+import { nextCheckIn } from './lib/feed/pace';
 import schema from './schema';
 
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -147,4 +148,65 @@ test("an add that finishes after its Account was deleted stores nothing (P18)", 
 
   expect(await t.run((ctx) => ctx.db.query('feeds').collect())).toEqual([]);
   expect(await t.run((ctx) => ctx.db.query('feedSchedules').collect())).toEqual([]);
+});
+
+describe("a Feed is paced from its stored publish dates, never its Articles (FEED-212)", () => {
+  const HOUR = 60 * MINUTE;
+  type T = Awaited<ReturnType<typeof setup>>['t'];
+  const paceRow = (t: T, feedId: Id<'feeds'>) =>
+    t.run((ctx) => ctx.db.query('feedPaces').withIndex('by_feed', (q) => q.eq('feedId', feedId)).unique());
+  const datesOf = (t: T, feedId: Id<'feeds'>) =>
+    t.run(async (ctx) =>
+      (await ctx.db.query('articles').withIndex('by_feed_published', (q) => q.eq('feedId', feedId)).take(1000)).map((article) => article.publishedAt),
+    );
+
+  test("adding a Feed keeps its posts' publish dates, and its first check is paced from them as before", async () => {
+    const { t, a, feedOf, scheduleOf } = await setup();
+    const feed = await feedOf(a);
+    const dates = await datesOf(t, feed._id);
+    expect((await paceRow(t, feed._id))!.publishedAts.toSorted()).toEqual(dates.toSorted());
+    expect((await scheduleOf(feed._id))!.nextFetchAt).toBe(START + nextCheckIn(dates, START));
+  });
+
+  test("a check that finds nothing new paces from the stored dates, even with the Articles gone", async () => {
+    const { t, a, feedOf, scheduleOf } = await setup();
+    const feed = await feedOf(a);
+    const dates = await datesOf(t, feed._id);
+    await t.run(async (ctx) => {
+      for (const article of await ctx.db.query('articles').take(100)) await ctx.db.delete(article._id);
+    });
+    const now = START + HOUR;
+    await t.mutation(internal.refresh.recordNotModified, { feedId: feed._id, now });
+    expect((await scheduleOf(feed._id))!.nextFetchAt).toBe(now + nextCheckIn(dates, now));
+  });
+
+  test('storing new posts adds their dates and drops dates older than the pace window', async () => {
+    const { t, a, feedOf } = await setup();
+    const feed = await feedOf(a);
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query('feedPaces').withIndex('by_feed', (q) => q.eq('feedId', feed._id)).unique();
+      await ctx.db.patch(row!._id, { publishedAts: [...row!.publishedAts, START - 20 * DAY] });
+    });
+    const now = START + HOUR;
+    await t.mutation(internal.refresh.recordFetch, {
+      feedId: feed._id,
+      now,
+      articles: [{ guid: 'three', title: 'Three', publishedAt: now - MINUTE, blocks: [], omitted: [] }],
+    });
+    const dates = (await paceRow(t, feed._id))!.publishedAts;
+    expect(dates).toContain(now - MINUTE);
+    expect(dates).not.toContain(START - 20 * DAY);
+    expect(dates.toSorted()).toEqual((await datesOf(t, feed._id)).toSorted());
+  });
+
+  test('a Feed stored before paces were kept gets its row from its Articles, once', async () => {
+    const { t, a, feedOf, scheduleOf } = await setup();
+    const feed = await feedOf(a);
+    await t.run(async (ctx) => ctx.db.delete((await ctx.db.query('feedPaces').withIndex('by_feed', (q) => q.eq('feedId', feed._id)).unique())!._id));
+    const dates = await datesOf(t, feed._id);
+    const now = START + HOUR;
+    await t.mutation(internal.refresh.recordNotModified, { feedId: feed._id, now });
+    expect((await paceRow(t, feed._id))!.publishedAts.toSorted()).toEqual(dates.toSorted());
+    expect((await scheduleOf(feed._id))!.nextFetchAt).toBe(now + nextCheckIn(dates, now));
+  });
 });

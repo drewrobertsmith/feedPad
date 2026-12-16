@@ -43,6 +43,12 @@ export const deleteAccount = mutation({
       .withIndex('by_user', (q) => q.eq('userId', userId))
       .collect();
     await Promise.all(schedules.map((schedule) => ctx.db.delete(schedule._id)));
+    // And its pace (FEED-212): one per Feed too.
+    const paces = await ctx.db
+      .query('feedPaces')
+      .withIndex('by_user', (q) => q.eq('userId', userId))
+      .collect();
+    await Promise.all(paces.map((pace) => ctx.db.delete(pace._id)));
 
     await ctx.runMutation(components.authGoogle.provider.deleteUser, { userId });
     const sessions = await ctx.runQuery(components.auth.public.listSessions, { userId });

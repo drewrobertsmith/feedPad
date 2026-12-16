@@ -41,6 +41,7 @@ async function setup(titles: string[], articlesEach = 2) {
         const articleId = await ctx.db.insert('articles', { userId: a, feedId, guid: `g${i}-${j}`, title: `${title} ${j}`, publishedAt: NOW - j });
         await ctx.db.insert('articleBodies', { userId: a, articleId, blocks: [], omitted: [] });
       }
+      await ctx.db.insert('feedPaces', { feedId, userId: a, publishedAts: [NOW] });
       feedIds.push(feedId);
     }
     return { a, b, feedIds };
@@ -56,6 +57,8 @@ describe('removing a Feed (T23)', () => {
     expect((await s.a.query(api.feeds.chips, {})).map((f) => f.title)).toEqual(['Stays']);
     expect((await s.a.query(api.articles.all, {})).map((r) => r.title)).toEqual(['Stays 0', 'Stays 1', 'Stays 2']);
     expect(await s.t.run((ctx) => ctx.db.query('articleBodies').take(100))).toHaveLength(3);
+    // Its pace goes with it (FEED-212, Q28).
+    expect((await s.t.run((ctx) => ctx.db.query('feedPaces').take(10))).map((row) => row.feedId)).toEqual([s.feedIds[1]]);
   });
 
   test("All never shows a removed Feed's Articles, even before they're all deleted", async () => {

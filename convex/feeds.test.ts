@@ -309,6 +309,31 @@ describe('finding a Feed from a website (T21)', () => {
     expect(row).toMatchObject({ title: 'Post', feedTitle: 'Site Example', faviconUrl: 'https://www.site.example.com/touch.png' });
   });
 
+  test("a site whose only feed is a JSON Feed adds it and shows its newest Articles (FEED-175)", async () => {
+    const { a } = await setup();
+    route({
+      'https://site.example.com/': () =>
+        html('<meta property="og:site_name" content="Site Example"><link rel="alternate" type="application/feed+json" title="Posts" href="/feed.json">'),
+      'https://site.example.com/feed.json': () =>
+        new Response(
+          JSON.stringify({
+            version: 'https://jsonfeed.org/version/1.1',
+            title: 'Site JSON',
+            home_page_url: 'https://site.example.com/',
+            items: [
+              { id: 'old', url: 'https://site.example.com/old', title: 'Old post', content_html: '<p>Old</p>', date_published: new Date(Date.now() - 86_400_000).toISOString() },
+              { id: 'new', url: 'https://site.example.com/new', title: 'New post', content_html: '<p>New</p>', date_published: new Date().toISOString(), authors: [{ name: 'Jane Doe' }] },
+            ],
+          }),
+          { headers: { 'content-type': 'application/feed+json' } },
+        ),
+    });
+    expect(await a.action(api.feeds.add, { url: 'site.example.com' })).toMatchObject({ ok: true });
+    const rows = await a.query(api.articles.all, {});
+    expect(rows.map((row) => row.title)).toEqual(['New post', 'Old post']);
+    expect(rows[0]).toMatchObject({ feedTitle: 'Site Example', authors: ['Jane Doe'] });
+  });
+
   test('a site with several feeds offers them to choose from, and adds nothing yet', async () => {
     const { t, a } = await setup();
     route({

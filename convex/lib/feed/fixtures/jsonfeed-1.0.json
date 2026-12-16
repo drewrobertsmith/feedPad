@@ -1,0 +1,16 @@
+{
+  "version": "https://jsonfeed.org/version/1",
+  "title": "Old JSON Feed",
+  "home_page_url": "https://old.example.com",
+  "items": [
+    {
+      "id": 42,
+      "url": "https://old.example.com/42",
+      "title": "Number id",
+      "content_html": "<p>Body</p>",
+      "image": "https://old.example.com/42.png",
+      "date_published": "2026-11-19T10:00:00Z",
+      "author": { "name": "Sam Roe" }
+    }
+  ]
+}

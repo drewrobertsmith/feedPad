@@ -7,10 +7,13 @@ import bluesky from './fixtures/bluesky.xml?raw';
 import hentries from './fixtures/hentries.html?raw';
 import hfeed from './fixtures/hfeed.html?raw';
 import hfeedMalformed from './fixtures/hfeed-malformed.html?raw';
+import jsonFeed10 from './fixtures/jsonfeed-1.0.json?raw';
+import jsonFeed11 from './fixtures/jsonfeed-1.1.json?raw';
 import mastodon from './fixtures/mastodon.xml?raw';
 import verge from './fixtures/verge.xml?raw';
 import { readDate } from './dates';
 import { MAX_ARTICLES, parseFeed, parseHFeed } from './parse';
+import { articlesToStore } from './store';
 import { cpuMs } from '../../../test/cpu-time';
 
 const NOW = Date.parse('2026-11-21T12:00:00Z');
@@ -421,5 +424,90 @@ describe('a feed marked up in the page: h-feed (FEED-164)', () => {
     let feed: ReturnType<typeof read> | undefined;
     expect(cpuMs(() => (feed = read(html, 'https://site.example.com/')))).toBeLessThan(250);
     expect(feed!.articles).toHaveLength(1);
+  });
+});
+
+describe('JSON Feed (FEED-175)', () => {
+  test('1.1: the Feed, its site and picture, and its items newest first', () => {
+    const feed = parse(jsonFeed11);
+    expect(feed).toMatchObject({ title: 'Example JSON Feed', siteUrl: 'https://json.example.com', imageUrl: 'https://json.example.com/icon.png' });
+    expect(feed.ofOnePage).toBeUndefined();
+    expect(feed.articles.map((a) => a.title)).toEqual(['Newer & better', 'Older post']);
+  });
+
+  test('1.1: id is the guid, url the link, summary the Subtitle, date_modified the date when unpublished, authors by name, image the lead image', () => {
+    const [newer, older] = parse(jsonFeed11).articles;
+    expect(newer).toEqual({
+      guid: 'post-2',
+      link: 'https://json.example.com/newer',
+      title: 'Newer & better',
+      subtitle: 'A short summary.',
+      publishedAt: Date.parse('2026-11-20T18:30:02Z'),
+      imageUrl: 'https://json.example.com/images/lead.jpg',
+      html: '<p>Hello <b>there</b>.</p>',
+      authors: ['Jane Doe', 'Ann Lee'],
+    });
+    // content_text is the body when there's no content_html: escaped, its paragraphs kept.
+    expect(older.html).toBe('<p>First paragraph.</p><p>Second &lt;one&gt;.</p>');
+    expect(older.publishedAt).toBe(Date.parse('2026-11-18T09:00:00Z'));
+  });
+
+  test("1.0: a number id, and author's name", () => {
+    const feed = parse(jsonFeed10);
+    expect(feed.title).toBe('Old JSON Feed');
+    expect(feed.articles).toEqual([
+      {
+        guid: '42',
+        link: 'https://old.example.com/42',
+        title: 'Number id',
+        publishedAt: Date.parse('2026-11-19T10:00:00Z'),
+        imageUrl: 'https://old.example.com/42.png',
+        html: '<p>Body</p>',
+        authors: ['Sam Roe'],
+      },
+    ]);
+  });
+
+  const json = (feed: object) => JSON.stringify({ version: 'https://jsonfeed.org/version/1.1', title: 'T', ...feed });
+
+  test.each([
+    ['JSON without a JSON Feed version', JSON.stringify({ title: 'T', items: [] })],
+    ['a title of the wrong type', json({ title: 7, items: [] })],
+    ['items that are not a list', json({ items: 'nope' })],
+    ['broken JSON', '{"version": "https://jsonfeed.org/version/1.1", "title": '],
+    ['a bare JSON array', '[1, 2, 3]'],
+  ])('%s is not a feed', (_case, body) => {
+    expect(failure(body)).toMatch(/NotAFeed/);
+  });
+
+  test('an item of the wrong shape or with a field of the wrong type is skipped, the rest kept; unsafe addresses are dropped', () => {
+    const feed = parse(
+      json({
+        items: [
+          'not an item',
+          { id: { nested: true }, title: 'Bad id' },
+          { id: '2', title: 'Bad date', date_published: 12 },
+          { id: '3', title: 'Bad authors', authors: 'Jane' },
+          { id: '1', title: 'Good', url: 'javascript:alert(1)', image: 'http://plain.example.com/a.png' },
+        ],
+      }),
+    );
+    expect(feed.articles).toEqual([{ guid: '1', title: 'Good' }]);
+  });
+
+  test("content_html's script is cleaned away before it's stored (Q8)", () => {
+    const feed = parse(json({ items: [{ id: '1', title: 'Hi', content_html: '<p>Safe</p><script>alert(1)</script><img src="x" onerror="alert(2)">' }] }));
+    const stored = JSON.stringify(articlesToStore(feed.articles));
+    expect(stored).toContain('Safe');
+    expect(stored).not.toMatch(/script|alert|onerror/);
+  });
+
+  test(`a huge JSON Feed is read quickly and keeps only the newest ${MAX_ARTICLES}`, () => {
+    const items = Array.from({ length: 5000 }, (_, i) => ({ id: String(i), title: 'T'.repeat(1000), date_published: new Date(NOW - i * 60_000).toISOString() }));
+    let feed: ReturnType<typeof parse> | undefined;
+    expect(cpuMs(() => (feed = parse(json({ items }))))).toBeLessThan(1000);
+    expect(feed!.articles).toHaveLength(MAX_ARTICLES);
+    expect(feed!.articles[0]).toMatchObject({ guid: '0' });
+    expect(feed!.articles[0].title!.length).toBeLessThanOrEqual(300);
   });
 });

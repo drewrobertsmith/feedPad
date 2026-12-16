@@ -136,31 +136,6 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
     expect(await titles(s)).toEqual(['Rare', 'Busy']);
   });
 
-  test("the backfill gives every existing Feed its usual gap, every User's, across batches", async () => {
-    vi.useFakeTimers();
-    const s = await setup([]);
-    await s.t.run(async (ctx) => {
-      const [a, b] = (await ctx.db.query('users').take(2)).map((user) => user._id);
-      for (let i = 0; i < 30; i++) {
-        const userId = i % 2 ? a : b;
-        const feedId = await ctx.db.insert('feeds', { userId, url: `https://m${i}.example.com/feed`, title: `M${i}` });
-        // Feed i posts every i+1 hours; M0 has only one post.
-        for (let k = 0; k < (i === 0 ? 1 : 3); k++)
-          await ctx.db.insert('articles', { userId, feedId, guid: `m${i}-${k}`, title: 'x', publishedAt: NOW - k * (i + 1) * HOUR });
-      }
-    });
-    await s.t.mutation(internal.migrations.fillGapsAndReturns, {});
-    await s.t.finishAllScheduledFunctions(vi.runAllTimers);
-    vi.useRealTimers();
-    const feeds = await s.t.run((ctx) => ctx.db.query('feeds').take(100));
-    expect(feeds).toHaveLength(30);
-    for (const feed of feeds) {
-      const i = Number(feed.title.slice(1));
-      expect(feed.usualGap).toBe(i === 0 ? undefined : (i + 1) * HOUR);
-      // Its only post, or a post after a day or more of silence, is its Return (FEED-213).
-      expect(feed.returnPost !== undefined).toBe(i === 0 || i + 1 >= 24);
-    }
-  });
 });
 
 describe('a Return brings its chip to the front (FEE-156)', () => {

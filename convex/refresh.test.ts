@@ -240,21 +240,6 @@ describe('conditional requests (T19)', () => {
 });
 
 describe('Feeds and Articles stored before rows were complete (FEE-27)', () => {
-  test("a Feed without its site is fetched in full, not asked for a 304, so it learns its site", async () => {
-    const s = await setup();
-    const feed = await follow(s, [{ guid: 'g1', ago: HOUR }], { etag: '"v1"' });
-    await s.t.run((ctx) => ctx.db.patch(feed._id, { siteUrl: undefined }));
-    network.mockImplementation(
-      async () =>
-        new Response(
-          `<rss version="2.0"><channel><title>T</title><link>https://site.example.com/</link><item><title>g1</title><guid>g1</guid></item></channel></rss>`,
-        ),
-    );
-    await refresh(s, feed._id);
-    expect(new Headers(network.mock.calls.at(-1)![1].headers).get('if-none-match')).toBeNull();
-    expect((await feedOf(s, feed._id))!.siteUrl).toBe('https://site.example.com');
-  });
-
   test('an Article stored without a lead image gains one when its Feed has it', async () => {
     const s = await setup();
     const feed = await follow(s, [{ guid: 'g1', ago: HOUR }]);

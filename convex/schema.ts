@@ -17,10 +17,7 @@ export default defineSchema({
     siteUrl: v.optional(v.string()),
     /** The icon the site names for itself (T21); else `/favicon.ico` on `siteUrl`. */
     iconUrl: v.optional(v.string()),
-    /**
-     * Set once its name has been checked against its site's page title (FEE-89), so a name that came whole
-     * from a long <title> is shortened once, on a fetch, and never checked again.
-     */
+    /** No longer read (FEED-183): three dev Feeds still hold it, so it stays until they're cleared. */
     nameChecked: v.optional(v.boolean()),
     /**
      * The median gap between its posts, in ms (FEE-155): chips sit longest first. Written only when it changes, when

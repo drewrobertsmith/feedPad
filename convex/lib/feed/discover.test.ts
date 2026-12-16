@@ -125,14 +125,11 @@ describe("a site's name and icon (T21)", () => {
   ])('a page-title name with %s', (_case, title, name) => {
     const meta = siteMeta(head(`<title>${title}</title>`), PAGE);
     expect(meta.name).toBe(name);
-    // What the whole title used to give, so a Feed named by it before can be recognised (and shortened once).
-    expect(meta.pageTitle).toBe(title.slice(0, 100));
   });
 
-  test("a name the site states itself is never cut, and isn't a page title", () => {
+  test('a name the site states itself is never cut', () => {
     const meta = siteMeta(head('<meta property="og:site_name" content="Stratechery by Ben Thompson"><title>Stratechery by Ben Thompson – On…</title>'), PAGE);
     expect(meta.name).toBe('Stratechery by Ben Thompson');
-    expect(meta.pageTitle).toBeUndefined();
     expect(siteMeta(head('<meta name="application-name" content="Notes: A Blog">'), PAGE).name).toBe('Notes: A Blog');
   });
 

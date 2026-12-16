@@ -8,6 +8,7 @@ import { AuthContext } from '@/auth/auth-context';
 import { EnvironmentProvider } from '@/environment';
 import { isShot, readyLine } from '@/screens/gallery/capture-ready';
 import { GALLERY, type GalleryEntry } from '@/screens/gallery/registry';
+import { motion } from '@/theme/motion';
 import { spacing } from '@/theme/spacing';
 import { memoryThemeChoiceStore, ThemeChoiceProvider } from '@/theme/theme-choice';
 import type { ThemeName } from '@/theme/tokens';
@@ -48,6 +49,9 @@ const NOWHERE = {};
 /** How long after a world opens its new Articles arrive (FEE-102). */
 const ARRIVAL_DELAY = 300;
 
+/** How long a batch takes to stream in and settle (FEED-219), before a capture says it's ready. */
+const STREAM_SETTLE = motion.rowsStream.within + motion.rowsArrive.duration + motion.rowsArrive.fadeIn;
+
 /**
  * Applies the world while the gallery is in front, and hands the theme back to the phone whenever it isn't: the
  * world's theme is set natively, for the whole app, so a screen opened over the gallery would keep it (FEED-186).
@@ -63,14 +67,15 @@ function WorldPreview({ entry, world, theme, shot }: { entry: GalleryEntry; worl
   // The world's own Theme choice, so choosing one here never reaches the phone's (FEED-191).
   const [themeChoice] = useState(() => memoryThemeChoiceStore(world.spec.theme ?? null));
   // A world whose new Articles arrive does so just after it opens (FEE-102); capture mode says ready only after.
-  const [arrived, setArrived] = useState(world.spec.arrivals !== 'later');
+  const [arrived, setArrived] = useState(world.spec.arrivals === undefined);
   useEffect(() => {
-    if (world.spec.arrivals !== 'later') return;
-    const timer = setTimeout(() => {
-      feeds.arrive();
-      setArrived(true);
-    }, ARRIVAL_DELAY);
-    return () => clearTimeout(timer);
+    if (world.spec.arrivals === undefined) return;
+    const timer = setTimeout(() => feeds.arrive(), ARRIVAL_DELAY);
+    const settled = setTimeout(() => setArrived(true), ARRIVAL_DELAY + STREAM_SETTLE);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(settled);
+    };
   }, [world, feeds]);
   useEffect(() => {
     if (shot === undefined || !arrived) return;

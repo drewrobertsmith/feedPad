@@ -9,6 +9,7 @@ import {
   ALL_WORLDS,
   FAR_DOWN_WORLDS,
   NEW_ARTICLES_WORLDS,
+  STREAM_WORLDS,
   NEW_ADDRESS_WORLDS,
   NOT_UPDATING_WORLDS,
   RETURN_WORLDS,
@@ -52,6 +53,8 @@ export const GALLERY: readonly GalleryEntry[] = [
     render: (spec) => <FeedsScreen feed={spec.feed} />,
     start: (spec) => ({ startAtRow: spec.scrolled ? SCROLLED_ROW : undefined }),
   },
+  // A big batch streaming in at the top a moment after the world opens (FEED-219).
+  { screen: 'New Articles, streamed', worlds: STREAM_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} /> },
   // Far down a long All, as after a restart (FEED-178): the floating button is Back to top.
   {
     screen: 'Far down',

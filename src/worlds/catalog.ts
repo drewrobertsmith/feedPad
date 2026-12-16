@@ -125,6 +125,26 @@ export const NEW_ARTICLES_WORLDS = [
 export type NewArticlesWorldId = (typeof NEW_ARTICLES_WORLDS)[number]['id'];
 
 /**
+ * A big batch arriving at the top (FEED-219): twelve Verge Articles stream in one at a time, oldest first, on All
+ * and on The Verge's page; with Remove animations they're all in at once.
+ */
+export const STREAM_WORLDS = [
+  { id: 'arrive-top-many', label: 'Many New Articles, at the top', spec: { colorScheme: 'dark', feeds: 'busy', arrivals: 'many' } },
+  {
+    id: 'arrive-feed-top-many',
+    label: "Many New Articles, at the top of a Feed's page",
+    spec: { colorScheme: 'dark', feeds: 'busy', feed: 'f1', arrivals: 'many' },
+  },
+  {
+    id: 'arrive-top-many-remove-animations',
+    label: 'Many New Articles, at the top, Remove animations',
+    spec: { colorScheme: 'dark', feeds: 'busy', arrivals: 'many', reduceMotion: true },
+  },
+] as const satisfies readonly CatalogWorld[];
+
+export type StreamWorldId = (typeof STREAM_WORLDS)[number]['id'];
+
+/**
  * Far down All, nothing new (FEED-178): the list opens past two screens, as it would after a restart, so the floating
  * button is Back to top.
  */

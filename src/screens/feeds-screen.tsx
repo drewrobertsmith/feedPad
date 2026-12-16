@@ -3,13 +3,14 @@ import { AnimatedLegendList } from '@legendapp/list/reanimated';
 import { useRouter } from 'expo-router';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { RefreshControl, ToastAndroid, useWindowDimensions, View } from 'react-native';
+import { Easing, LinearTransition } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { ChipSwitch, SlideRow, useChipSwitch } from '@/components/chip-switch';
 import { ArticleRow } from '@/components/article-row';
-import { ArrivalProvider, ArrivingRow, useArrival } from '@/components/arriving-row';
+import { ArrivalProvider, ArrivingRow } from '@/components/arriving-row';
 import { useScrollLine } from '@/components/scroll-line';
 import { StatusBarBacking } from '@/components/status-bar-backing';
 import { TopBar } from '@/components/top-bar';
@@ -30,7 +31,15 @@ import { FeedPageTop } from '@/screens/not-updating-notice';
 import { useBackToTop } from '@/screens/scroll-to-top';
 import { FeedsUpdatedLine } from '@/screens/updated-line';
 import { spacing } from '@/theme/spacing';
+import { motion } from '@/theme/motion';
 import { themes } from '@/theme/tokens';
+
+/**
+ * How the rows below make room for a New Article at the top (FEE-104, FEED-219): Legend List moves each row on the
+ * UI thread, eased on `motion.rowsArrive`, so a stream of arrivals never jumps. Remove animations moves nothing (Q17).
+ */
+const rowsMakeRoom = (reduceMotion: boolean) =>
+  reduceMotion ? undefined : LinearTransition.duration(motion.rowsArrive.duration).easing(Easing.bezier(...motion.rowsArrive.easing));
 
 /**
  * Removing a Feed (FEE-97, T23): Android's dialog asks first (Q32, FEE-49), saying its Articles go too. Once it's
@@ -197,9 +206,8 @@ export function FeedsScreen({
     }
     select(feedId);
   };
+  // At the top, a batch streams in one Article at a time (FEED-219): the list shows what's in so far.
   const newArticles = useNewArticles(order[shown.index] ?? '', shown.articles, atTop);
-  const shownIds = shown.articles.map((article) => article.id);
-  const arrival = useArrival(list, shownIds, newArticles.arrived);
   const backToTop = useBackToTop(list, reduceMotion);
   const goToTop = () => {
     newArticles.clear();
@@ -228,7 +236,7 @@ export function FeedsScreen({
     <View className="gap-group pb-related" style={{ paddingTop: insets.top + spacing.section }}>
       <TopBar
         title="Feeds"
-        summary={<FeedsUpdatedLine refreshing={refreshing} offline={offline} />}
+        summary={<FeedsUpdatedLine refreshing={refreshing} offline={offline} streaming={newArticles.streaming} />}
         trailing={<AccountButton />}
       />
       {chips.length > 0 ? (
@@ -266,14 +274,16 @@ export function FeedsScreen({
   return (
     <View className="flex-1 bg-background">
       <ChipSwitch index={shown.index} slide={slide}>
-        <ArrivalProvider value={arrival}>
+        <ArrivalProvider arrived={newArticles.arrived}>
         <AnimatedLegendList
           ref={list}
           // Back to top scrolls it on the UI thread, over rows already drawn (FEED-178).
           refScrollView={backToTop.scrollView}
           drawDistance={backToTop.drawDistance}
           testID="all-list"
-          data={shown.articles}
+          data={newArticles.articles}
+          // New Articles at the top push the rows below down on the UI thread (FEE-104, FEED-219).
+          itemLayoutAnimation={rowsMakeRoom(reduceMotion)}
           // Your place holds when Articles arrive above you; at the top they push in, in view (FEE-102).
           maintainVisibleContentPosition={{ data: !atTop }}
           initialScrollIndex={startAtRow}

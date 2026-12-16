@@ -13,6 +13,7 @@ import {
   FIXTURE_ARTICLE,
   FIXTURE_ADDED_CHIP,
   FIXTURE_ARRIVED_ROWS,
+  FIXTURE_MANY_ARRIVED_ROWS,
   FIXTURE_CHIPS,
   FIXTURE_CHOICES,
   FIXTURE_SITE_PREVIEWS,
@@ -96,9 +97,10 @@ export type WorldSpec = {
   siteMenu?: true;
   /**
    * A fetch brings new Articles while the screen is open (FEE-102): `later` adds them when the world's
-   * `arrive` is called (tests call it; the state gallery calls it a moment after the world opens).
+   * `arrive` is called (tests call it; the state gallery calls it a moment after the world opens); `many`
+   * brings a big batch the same way (FEED-219).
    */
-  arrivals?: 'later';
+  arrivals?: 'later' | 'many';
   /** The list starts scrolled down, past the header (FEE-102): the gallery opens it there; tests scroll. */
   scrolled?: boolean;
   /**
@@ -392,7 +394,7 @@ export function worldFeeds(
   /** When the world's Feeds were last fetched: a while ago, or just now once new Articles arrived (FEE-103). */
   const lastUpdatedAt = () => (feeds === 'none' ? null : arrived ? FIXTURE_NOW : FIXTURE_NOW - FIXTURE_LAST_UPDATED_AGO);
   const arrive = () => {
-    if (spec.arrivals !== 'later' || arrived) return;
+    if (spec.arrivals === undefined || arrived) return;
     arrived = true;
     articlesState = {};
     articleListeners.forEach((listener) => listener());
@@ -432,7 +434,7 @@ export function worldFeeds(
                 : feeds === 'images-loading'
                   ? FIXTURE_IMAGES_LOADING_ROWS
                   : [];
-        const recent = arrived ? [...FIXTURE_ARRIVED_ROWS, ...fetched] : fetched;
+        const recent = arrived ? [...(spec.arrivals === 'many' ? FIXTURE_MANY_ARRIVED_ROWS : FIXTURE_ARRIVED_ROWS), ...fetched] : fetched;
         const kept = feeds === 'some' || feeds === 'busy' || feeds === 'long' ? FIXTURE_KEPT_ROWS : [];
         const newestFirst = (list: ArticleRow[]) => [...list].sort((x, y) => y.publishedAt - x.publishedAt);
         const shown =

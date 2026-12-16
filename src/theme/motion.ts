@@ -74,11 +74,16 @@ export const motion = {
    */
   statusBarTint: { duration: 150, easing: [0.2, 0, 0, 1] },
   /**
-   * New Articles arriving at the top of Feeds (FEE-104): the rows below ease down together on Material's
-   * emphasized curve, then, once the space is open, the new rows fade in where they live, so nothing ever
+   * A New Article arriving at the top of Feeds (FEE-104, FEED-219): the rows below ease down on Material's
+   * emphasized curve, then, once the space is open, the new row fades in where it lives, so nothing ever
    * shares a place.
    */
   rowsArrive: { duration: 300, easing: [0.2, 0, 0, 1], fadeIn: 150 },
+  /**
+   * A batch at the top streams in one Article at a time (FEED-219, owner's look): `apart`, or closer for a
+   * big batch so it's all in `within`, the push-downs then rippling into each other.
+   */
+  rowsStream: { apart: 500, within: 3000 },
   /**
    * The "Updated" line, in the same moment (FEE-104): only the part whose words change moves, the old words
    * fading out fully before the new ones fade in, so two never share a place.

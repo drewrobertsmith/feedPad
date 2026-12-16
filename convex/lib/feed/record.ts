@@ -44,7 +44,8 @@ export async function updateUsualGap(ctx: MutationCtx, feed: Doc<'feeds'>, newes
 function dated(articles: StoredArticle[], now: number, added: boolean) {
   let undated = 0;
   return articles.map(({ publishedAt, ...fields }) => {
-    if (publishedAt !== undefined) return { ...fields, publishedAt };
+    // A date ahead of the fetch (a typo'd year, a missing time zone) would pin it atop All and outlive cleanup (FEED-215).
+    if (publishedAt !== undefined) return { ...fields, publishedAt: Math.min(publishedAt, now) };
     if (!added) return { ...fields, publishedAt: now };
     undated += 1;
     return { ...fields, publishedAt: now - RETENTION - undated * MINUTE, undated: true as const };

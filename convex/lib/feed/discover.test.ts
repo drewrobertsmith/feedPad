@@ -26,6 +26,30 @@ describe("a page's feed links (T21)", () => {
     ]);
   });
 
+  test('a JSON Feed alone is its feed; beside an RSS or Atom twin, the twin wins (FEED-175)', () => {
+    const jsonOnly = head('<link rel="alternate" type="application/feed+json" title="Posts" href="/feed.json">');
+    expect(findFeedLinks(jsonOnly, PAGE)).toEqual([{ url: 'https://www.example.com/feed.json', title: 'Posts' }]);
+    const withAtom = head(`
+      <link rel="alternate" type="application/feed+json" title="JSON" href="/blog/feed.json">
+      <link rel="alternate" type="application/atom+xml" title="Atom" href="/blog/atom.xml">`);
+    expect(findFeedLinks(withAtom, PAGE)).toEqual([
+      { url: 'https://www.example.com/blog/atom.xml', title: 'Atom', twins: ['https://www.example.com/blog/feed.json'] },
+    ]);
+    const withRss = head(`
+      <link rel="alternate" type="application/feed+json" title="JSON" href="/blog/feed.json">
+      <link rel="alternate" type="application/rss+xml" title="RSS" href="/blog/rss.xml">`);
+    expect(findFeedLinks(withRss, PAGE)).toEqual([
+      { url: 'https://www.example.com/blog/rss.xml', title: 'RSS', twins: ['https://www.example.com/blog/feed.json'] },
+    ]);
+    const all = head(`
+      <link rel="alternate" type="application/rss+xml" title="RSS" href="/blog/rss.xml">
+      <link rel="alternate" type="application/feed+json" title="JSON" href="/blog/feed.json">
+      <link rel="alternate" type="application/atom+xml" title="Atom" href="/blog/atom.xml">`);
+    expect(findFeedLinks(all, PAGE)).toEqual([
+      { url: 'https://www.example.com/blog/atom.xml', title: 'Atom', twins: ['https://www.example.com/blog/rss.xml', 'https://www.example.com/blog/feed.json'] },
+    ]);
+  });
+
   test('RSS and Atom in different folders, or two of one format, are different feeds (FEE-133)', () => {
     const folders = head(`
       <link rel="alternate" type="application/rss+xml" title="Posts" href="/posts/rss.xml">

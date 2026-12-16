@@ -22,7 +22,7 @@ const ERRORS: Record<AddFeedReason, string> = {
   unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
   timeout: 'That address took too long to answer. Try again in a moment.',
   'too-large': 'That feed is too large for feedPad.',
-  'not-a-feed': 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.',
+  'not-a-feed': 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed URL.',
   'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
   // A fediverse handle its instance has no account for (FEED-181).
   'handle-not-found': 'No account found for that handle. Check the spelling.',

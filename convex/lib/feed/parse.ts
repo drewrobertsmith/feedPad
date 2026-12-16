@@ -1,5 +1,5 @@
 import { isTag, type ChildNode, type Element } from 'domhandler';
-import { Effect } from 'effect';
+import { Effect, Option, Schema } from 'effect';
 import { DomUtils, parseDocument } from 'htmlparser2';
 
 import { httpsUrl, NO_BASE } from './blocks';
@@ -232,12 +232,80 @@ function atomArticle(entry: Element, base: string): ParsedArticle | undefined {
   });
 }
 
+const Author = Schema.Struct({ name: Schema.optionalKey(Schema.String) });
+const Text = Schema.optionalKey(Schema.String);
+/** A JSON Feed item (FEED-175): `_`-prefixed extension keys, like any key not named here, are ignored. */
+const decodeJsonItem = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.Union([Schema.String, Schema.Number]),
+    url: Text,
+    title: Text,
+    content_html: Text,
+    content_text: Text,
+    summary: Text,
+    image: Text,
+    date_published: Text,
+    date_modified: Text,
+    authors: Schema.optionalKey(Schema.Array(Author)),
+    author: Schema.optionalKey(Author),
+  }),
+);
+/** A JSON Feed, 1.0 or 1.1 (FEED-175); its items are decoded one by one, so one bad item costs only itself. */
+const decodeJsonFeed = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      version: Schema.String.check(Schema.isPattern(/^https:\/\/jsonfeed\.org\/version\//)),
+      title: Schema.String,
+      home_page_url: Text,
+      icon: Text,
+      items: Schema.Array(Schema.Unknown),
+    }),
+  ),
+);
+
+/** A JSON Feed as the same Feed RSS and Atom give (FEED-175), or undefined when it isn't one. */
+function jsonFeed(body: string): ParsedFeed | undefined {
+  const feed = Option.getOrUndefined(decodeJsonFeed(body));
+  if (!feed) return undefined;
+  const base = httpsUrl(feed.home_page_url, NO_BASE) ?? NO_BASE;
+  const articles = feed.items.flatMap((raw) => {
+    const item = Option.getOrUndefined(decodeJsonItem(raw));
+    if (!item) return [];
+    const authors = item.authors ?? (item.author ? [item.author] : []);
+    return (
+      article({
+        guid: String(item.id),
+        title: plain(item.title ?? ''),
+        link: httpsUrl(item.url, base),
+        subtitle: item.summary ? plain(item.summary) : undefined,
+        publishedAt: readDate(item.date_published ?? item.date_modified ?? ''),
+        imageUrl: imageUrl(item.image, base),
+        html: item.content_html || (item.content_text ? textToHtml(item.content_text) : undefined),
+        authors: authorNames(authors.flatMap((author) => author.name ?? [])),
+      }) ?? []
+    );
+  });
+  const picture = feedImage(feed.icon, base);
+  return {
+    title: clip(plain(feed.title), MAX_FEED_TITLE),
+    siteUrl: siteOrigin(feed.home_page_url),
+    ...(picture ? { imageUrl: picture } : {}),
+    ...(isOnePage(feed.home_page_url) ? { ofOnePage: true as const } : {}),
+    articles,
+  };
+}
+
 /**
- * Reads an RSS 2.0 or Atom document into a Feed and its newest Articles. Custom DOCTYPE
+ * Reads an RSS 2.0, Atom or JSON Feed document into a Feed and its newest Articles. Custom DOCTYPE
  * entities are never expanded, and every field is capped. Undated Articles follow the dated ones, in feed order:
  * storing them decides when they count from (FEED-173).
  */
 export const parseFeed = Effect.fnUntraced(function* (xml: string) {
+  const body = xml.trimStart();
+  if (body.startsWith('{')) {
+    const json = jsonFeed(body);
+    return json ? newestFirst(json) : yield* new NotAFeed();
+  }
   // Hostile nesting is cut before parsing, which costs the square of the depth (FEE-57, Q8).
   const document = parseDocument(boundNesting(xml, { xml: true }), { xmlMode: true, decodeEntities: true });
   const root = document.children.find(isTag);

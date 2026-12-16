@@ -637,7 +637,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(jest.mocked(NativeSheet)).toHaveBeenLastCalledWith(expect.objectContaining({ open }), undefined);
   beforeEach(() => jest.mocked(NativeSheet).mockClear());
   const ERRORS = {
-    'not-a-feed': 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.',
+    'not-a-feed': 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed URL.',
     unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
     'invalid-url': 'Enter an address or a Handle, like theverge.com or @jane@mastodon.social.',
     'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
@@ -1880,7 +1880,7 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     'new-address-preview': { ...base, button: 'Use this address', typed: 'kottke.org', preview: true },
     'new-address-busy': { ...base, button: 'Moving…' },
     'new-address-choose': { ...base, choices: FIXTURE_CHOICES.length },
-    'new-address-not-a-feed': { ...base, error: 'That address isn’t an RSS or Atom feed. Try the site’s feed URL.' },
+    'new-address-not-a-feed': { ...base, error: 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed URL.' },
     'new-address-already': base,
     'new-address-largest-font': { ...base, choices: FIXTURE_CHOICES.length, titleSize: 48 },
   };

@@ -172,9 +172,15 @@ describe('capture mode says when its world is ready to be captured (FEE-121)', (
     expect(readyLines()).toEqual([]);
     expect(screen.queryByText(FIXTURE_ARRIVED_ROWS[0].title)).not.toBeOnTheScreen();
 
-    await act(async () => jest.advanceTimersByTime(500));
+    // They stream in one at a time (FEED-219): ready only once the newest, last, is in and settled.
+    let readyBeforeNewest = false;
+    for (let passed = 0; passed < 5000; passed += 50) {
+      await act(async () => jest.advanceTimersByTime(50));
+      if (readyLines().length > 0 && screen.queryByText(FIXTURE_ARRIVED_ROWS[0].title) === null) readyBeforeNewest = true;
+    }
     await layOutList('all-list');
     expect(screen.getByText(FIXTURE_ARRIVED_ROWS[0].title)).toBeOnTheScreen();
+    expect(readyBeforeNewest).toBe(false);
     expect(readyLines()).toEqual([readyLine('3', 'arrive-top-dark')]);
   });
 

@@ -23,6 +23,7 @@ import {
   NOT_UPDATING_WORLDS,
   READING_WORLDS,
   RETURN_WORLDS,
+  STREAM_WORLDS,
   type AddFeedWorldId,
   type AllWorldId,
   type FarDownWorldId,
@@ -31,9 +32,11 @@ import {
   type NotUpdatingWorldId,
   type ReadingWorldId,
   type ReturnWorldId,
+  type StreamWorldId,
 } from '@/worlds/catalog';
 import {
   FIXTURE_ARRIVED_ROWS,
+  FIXTURE_MANY_ARRIVED_ROWS,
   FIXTURE_ARTICLE,
   FIXTURE_CHOICES,
   FIXTURE_PREVIEW,
@@ -1070,7 +1073,8 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     await openAndArrive(spec);
     // At the top the new Articles are in view; scrolled down they wait above, and the button says so.
     if (shows.button === ADD) {
-      for (const row of FIXTURE_ARRIVED_ROWS) expect(screen.getByText(row.title)).toBeOnTheScreen();
+      // They stream in one at a time (FEED-219), so the newest is last.
+      for (const row of FIXTURE_ARRIVED_ROWS) expect(await screen.findByText(row.title)).toBeOnTheScreen();
     }
     expect(shown()).toBe(shows.button);
     expectBacking(shows.theme, shows.backing);
@@ -1267,27 +1271,34 @@ describe('the "Updated" line changes with the rows, never ahead (FEE-103)', () =
   /** The line, as TalkBack hears it: one line, though it's drawn in parts (FEE-104). */
   const line = () => screen.getByTestId('updated-line');
 
-  test('a background fetch: the new rows and "Updated just now" arrive in the same render', async () => {
+  test('a background fetch: "Updated just now" comes with the last of its rows to stream in (FEED-219)', async () => {
     await open({ colorScheme: 'dark', feeds: 'busy', arrivals: 'later' });
     await screen.findAllByRole('link');
     expect(line()).toHaveAccessibleName('Updated 5 min ago');
     await act(async () => world!.feeds.arrive());
     await layOutList('all-list');
+    // The older is in; the newest, last to stream in, isn't yet, and the line waits for it.
+    expect(screen.getByText(FIXTURE_ARRIVED_ROWS[1].title)).toBeOnTheScreen();
+    expect(screen.queryByText(NEW_TITLE)).not.toBeOnTheScreen();
+    expect(line()).toHaveAccessibleName('Updated 5 min ago');
+    expect(await screen.findByText(NEW_TITLE)).toBeOnTheScreen();
     expect(line()).toHaveAccessibleName('Updated just now');
-    expect(screen.getByText(NEW_TITLE)).toBeOnTheScreen();
   });
 
   type Shows = {
     /** The line right after the pull answers. */
     answered: string;
-    /** Whether the pull's new Articles are on screen then. */
+    /** Whether the pull's newest Article is on screen then. */
     rowsWhenAnswered: boolean;
+    /** Whether the pull's spinner still turns then. */
+    spinning: boolean;
   };
   const SHOWS: Record<PullWorldId, Shows> = {
     // The pull answered first: "Updating…" holds, never showing the old time, until its results are in.
-    'pull-results-late': { answered: 'Updating…', rowsWhenAnswered: false },
-    // The results came first: as the pull answers, the line turns straight to "Updated just now".
-    'pull-results-early': { answered: 'Updated just now', rowsWhenAnswered: true },
+    'pull-results-late': { answered: 'Updating…', rowsWhenAnswered: false, spinning: true },
+    // The results came first and are streaming in (FEED-219): the spinner stops, and the line keeps the time it had
+    // when they began, until the newest is in.
+    'pull-results-early': { answered: 'Updated 5 min ago', rowsWhenAnswered: false, spinning: false },
   };
 
   test.each(PULL_WORLDS)('$label', async ({ id, spec }) => {
@@ -1299,12 +1310,12 @@ describe('the "Updated" line changes with the rows, never ahead (FEE-103)', () =
     await layOutList('all-list');
     expect(line()).toHaveAccessibleName(shows.answered);
     expect(screen.queryByText(NEW_TITLE) !== null).toBe(shows.rowsWhenAnswered);
-    expect(screen.getByTestId('all-list').props.refreshControl.props.refreshing).toBe(shows.answered === 'Updating…');
+    expect(screen.getByTestId('all-list').props.refreshControl.props.refreshing).toBe(shows.spinning);
     if (!shows.rowsWhenAnswered) {
       await act(async () => world!.feeds.arrive());
       await layOutList('all-list');
+      expect(await screen.findByText(NEW_TITLE)).toBeOnTheScreen();
       expect(line()).toHaveAccessibleName('Updated just now');
-      expect(screen.getByText(NEW_TITLE)).toBeOnTheScreen();
       expect(screen.getByTestId('all-list').props.refreshControl.props.refreshing).toBe(false);
     }
     // Never a count, only when (P7, D20).
@@ -1328,8 +1339,9 @@ describe('the "Updated" line moves only where it changes (FEE-104)', () => {
     const still = within(line).getByText('Updated');
     expect(within(line).getByText('5 min ago')).toBeOnTheScreen();
     await act(async () => world!.feeds.arrive());
+    // The time changes once the stream's last Article is in (FEED-219).
+    expect(await within(screen.getByTestId('updated-line')).findByText('just now')).toBeOnTheScreen();
     expect(within(screen.getByTestId('updated-line')).getByText('Updated')).toBe(still);
-    expect(within(screen.getByTestId('updated-line')).getByText('just now')).toBeOnTheScreen();
     expect(within(screen.getByTestId('updated-line')).queryByText('5 min ago')).not.toBeOnTheScreen();
     expect(screen.getByTestId('updated-line')).toHaveAccessibleName('Updated just now');
   });
@@ -1367,6 +1379,92 @@ describe('the "Updated" line moves only where it changes (FEE-104)', () => {
     await screen.findAllByRole('link');
     expect(within(screen.getByTestId('updated-line')).getByText('Updating…')).toBeOnTheScreen();
     expect(screen.getByTestId('updated-line')).toHaveAccessibleName('Updating…');
+  });
+});
+
+describe('at the top, a batch streams in one Article at a time (FEED-219)', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+  const { apart, within: inAll } = motion.rowsStream;
+  /** The batch's titles, newest first, as the list shows them. */
+  const BATCH = FIXTURE_MANY_ARRIVED_ROWS.map((row) => row.title);
+  /** The batch's titles on screen, newest first. */
+  const batchListed = () => BATCH.filter((title) => screen.queryByText(title) !== null);
+  const line = () => screen.getByTestId('updated-line');
+  const arrive = async () => {
+    await act(async () => world!.feeds.arrive());
+    await layOutList('all-list');
+  };
+  /** Lets `ms` pass in small steps, as a stream schedules each release after the last renders. */
+  const wait = async (ms: number, each?: () => void) => {
+    for (let passed = 0; passed < ms; passed += 50) {
+      await act(async () => jest.advanceTimersByTime(50));
+      each?.();
+    }
+  };
+  const openAt = async (spec: WorldSpec) => {
+    await open(spec);
+    await screen.findAllByRole('link');
+  };
+  /** Scrolls the list as a finger would. */
+  const scrollTo = async (y: number) => {
+    const nativeEvent = { contentOffset: { x: 0, y }, contentSize: { width: 412, height: 6000 }, layoutMeasurement: { width: 412, height: 915 } };
+    await act(async () => fireEvent.scroll(screen.getByTestId('all-list'), { nativeEvent }));
+    await layOutList('all-list');
+  };
+
+  type Shows = { streams: boolean };
+  const SHOWS: Record<StreamWorldId, Shows> = {
+    'arrive-top-many': { streams: true },
+    'arrive-feed-top-many': { streams: true },
+    'arrive-top-many-remove-animations': { streams: false },
+  };
+
+  test.each(STREAM_WORLDS)('$label', async ({ id, spec }) => {
+    await openAt(spec);
+    expect(line()).toHaveAccessibleName('Updated 5 min ago');
+    await arrive();
+    if (SHOWS[id].streams) {
+      // The oldest is in at once; each later one lands on top of it, so the newest is last.
+      const seen: string[][] = [batchListed()];
+      expect(seen[0]).toEqual([BATCH.at(-1)]);
+      // The line waits for the last row (D46).
+      expect(line()).toHaveAccessibleName('Updated 5 min ago');
+      // A big batch is all in within a few seconds, one Article at a time.
+      await wait(inAll + apart, () => {
+        const now = batchListed();
+        if (now.length !== seen.at(-1)!.length) seen.push(now);
+      });
+      seen.forEach((titles, i) => expect(titles).toEqual(BATCH.slice(BATCH.length - 1 - i)));
+      expect(seen).toHaveLength(BATCH.length);
+    }
+    // In the end, the whole batch on top, newest first, and the line catches up.
+    expect(batchListed()).toEqual(BATCH);
+    expect(line()).toHaveAccessibleName('Updated just now');
+    // Nothing waits above: you're at the top.
+    expect(within(screen.getByTestId('floating-button')).getByRole('button')).toHaveAccessibleName('Add a Feed');
+  });
+
+  test("choosing a chip mid-stream shows its list at once: a stream never carries over", async () => {
+    await openAt(STREAM_WORLDS[0].spec);
+    await arrive();
+    await userEvent.press(screen.getByRole('tab', { name: 'The Verge' }));
+    await layOutList('all-list');
+    await wait(1000);
+    expect(batchListed()).toEqual(BATCH);
+  });
+
+  test('scrolling away mid-stream lets the rest in at once, above you, and the button says New Articles', async () => {
+    await openAt(STREAM_WORLDS[0].spec);
+    await arrive();
+    await wait(apart);
+    expect(batchListed().length).toBeGreaterThan(1);
+    expect(batchListed().length).toBeLessThan(BATCH.length);
+    await scrollTo(600);
+    expect(within(screen.getByTestId('floating-button')).getByRole('button')).toHaveAccessibleName('New Articles, back to top');
+    // Nothing more streams: back at the top, the whole batch is there at once.
+    await scrollTo(0);
+    expect(batchListed()).toEqual(BATCH);
   });
 });
 

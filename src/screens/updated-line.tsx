@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AccessibilityInfo, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig } from 'react-native-reanimated';
 
@@ -47,9 +47,10 @@ export function UpdatedLine({ still, time }: Parts) {
  * Information, not a count (P7). Nothing until there's something to say: it draws no view then, so the top
  * bar has no gap under its title. "Updating…" lasts until a pull's results are on screen (FEE-103). It reads
  * the minute clock itself, so a minute passing renders only this line, not the Feeds screen (FEE-106). Offline,
- * it says so in place of the pull (FEE-32).
+ * it says so in place of the pull (FEE-32). While New Articles stream in, it stays as it was until the last is
+ * on screen (FEED-219).
  */
-export function FeedsUpdatedLine({ refreshing, offline }: { refreshing: boolean; offline: boolean }) {
+export function FeedsUpdatedLine({ refreshing, offline, streaming = false }: { refreshing: boolean; offline: boolean; streaming?: boolean }) {
   const lastUpdated = useLastUpdated();
   const now = useMinuteClock();
   // Going offline is said once, out loud, for TalkBack (FEE-32); the line itself isn't read on every change.
@@ -57,5 +58,8 @@ export function FeedsUpdatedLine({ refreshing, offline }: { refreshing: boolean;
     if (offline) AccessibilityInfo.announceForAccessibility('Offline');
   }, [offline]);
   const parts = updatedLine(refreshing, lastUpdated.status === 'ready' ? lastUpdated.at : null, now, offline);
-  return parts ? <UpdatedLine {...parts} /> : null;
+  const [held, setHeld] = useState(parts);
+  if (!streaming && (held?.still !== parts?.still || held?.time !== parts?.time)) setHeld(parts);
+  const line = streaming ? held : parts;
+  return line ? <UpdatedLine {...line} /> : null;
 }

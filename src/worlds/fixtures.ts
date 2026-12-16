@@ -156,6 +156,23 @@ export const FIXTURE_ARRIVED_ROWS: TitledRow[] = [
   { id: 'n2', title: 'The week in phones', ...VERGE_FACE, publishedAt: Date.UTC(2026, 10, 21, 13), read: false },
 ];
 
+/** A big batch a fetch brings at once (FEED-219): the two above and ten older, still newer than the rest, from The Verge. */
+export const FIXTURE_MANY_ARRIVED_ROWS: TitledRow[] = [
+  ...FIXTURE_ARRIVED_ROWS,
+  ...[
+    'Foldables, two years on',
+    'The quiet keyboard',
+    'Why chargers got small',
+    'A camera with one button',
+    'The tablet nobody asked for',
+    'Earbuds that fit',
+    'Streaming gets a remote again',
+    'The smallest smart speaker',
+    'A watch that lasts a month',
+    'The case for wired headphones',
+  ].map((title, i) => ({ id: `n${i + 3}`, title, ...VERGE_FACE, publishedAt: Date.UTC(2026, 10, 21, 12, 50 - i * 4), read: false })),
+];
+
 /** Every Article in All Read. */
 export const FIXTURE_READ_ROWS: TitledRow[] = FIXTURE_ROWS.map((row) => ({ ...row, read: true }));
 

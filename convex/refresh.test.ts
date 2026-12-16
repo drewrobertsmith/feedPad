@@ -223,6 +223,34 @@ describe('Articles whose dates cannot be read (FEED-173)', () => {
   });
 });
 
+// FEED-215: a typo'd year or a feed with no time zone can date a post ahead of its fetch.
+describe('a post dated in the future (FEED-215)', () => {
+  test('shows in All at its fetch time, below posts published after it, and is cleaned up like any other', async () => {
+    const s = await setup();
+    const feed = await follow(s, [
+      { guid: 'future', ago: -365 * DAY },
+      { guid: 'past', ago: HOUR },
+    ]);
+    const titles = async () => (await s.a.query(api.articles.all, {})).map((r) => r.title);
+    expect(await titles()).toEqual(['future', 'past']);
+
+    vi.setSystemTime(START + HOUR);
+    network.mockImplementation(async () => new Response(rss([{ guid: 'later', ago: 0 }, { guid: 'future', ago: -365 * DAY }])));
+    await refresh(s, feed._id);
+    expect(await titles()).toEqual(['later', 'future', 'past']);
+
+    // Five newer posts are the Feed's newest, so nothing past retention is kept.
+    const fresh = ['n0', 'n1', 'n2', 'n3', 'n4'];
+    vi.setSystemTime(START + 31 * DAY);
+    network.mockImplementation(async () =>
+      new Response(rss([...fresh.map((guid, i) => ({ guid, ago: i * MINUTE })), { guid: 'future', ago: -365 * DAY }])),
+    );
+    await refresh(s, feed._id);
+    await s.t.mutation(internal.refresh.cleanupFeed, { feedId: feed._id, cursor: null });
+    expect(await titles()).toEqual(fresh);
+  });
+});
+
 describe('conditional requests (T19)', () => {
   test("sends back the Feed's validators; a 304 keeps everything and sets the next check", async () => {
     const s = await setup();

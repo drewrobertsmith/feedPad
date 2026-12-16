@@ -14,7 +14,7 @@ import { heldArticle, KEEP_NEWEST, markFailing, markLimited, markWorking, RETENT
 import { updateReturn } from './lib/feed/returns';
 import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
 import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
-import { feedName, nameFromTitle } from './lib/feed/name';
+import { feedName } from './lib/feed/name';
 
 /** How long a Feed handed to a fetch stays out of the next tick, so a slow fetch isn't doubled. */
 const LEASE = 10 * 60_000;
@@ -145,8 +145,6 @@ export const forRefresh = internalQuery({
   handler: async (ctx, { feedId }) => {
     const feed = await ctx.db.get(feedId);
     if (!feed) return null;
-    // A Feed stored before it knew its site is fetched in full once, so it learns it (FEE-27).
-    if (!feed.siteUrl) return { url: feed.url };
     const schedule = await scheduleOf(ctx, feedId);
     return { url: feed.url, etag: schedule?.etag, lastModified: schedule?.lastModified };
   },
@@ -178,12 +176,6 @@ export const recordFetch = internalMutation({
     // An account's Feed named by its instance, before FEED-181, takes the person's name.
     const name = feedTitle ? feedName(feed.title, feedTitle, { ofOnePage }) : feed.title;
     if (name !== feed.title) await ctx.db.patch(feedId, { title: name });
-    // A name that would cut at a tagline may have come whole from a page title before FEE-89: check it, once.
-    const site = siteUrl ?? feed.siteUrl;
-    if (!feed.nameChecked && site && nameFromTitle(feed.title) !== feed.title) {
-      await ctx.db.patch(feedId, { nameChecked: true });
-      await ctx.scheduler.runAfter(0, internal.feeds.shortenName, { feedId, siteUrl: site });
-    }
     return null;
   },
 });

@@ -15,8 +15,8 @@ import { HASHES_PER_RUN } from './thumbhashStore';
 
 /**
  * Thumbhashes for lead images (FEE-167), made in Convex's Node runtime, where sharp runs: scheduled when Articles with a
- * lead image are stored, and once over every stored Article by `backfill`. One image after another, at most
- * `HASHES_PER_RUN` a run; an image that can't be read, believed or decoded gets no hash, and its row looks as before.
+ * lead image are stored. One image after another, at most `HASHES_PER_RUN` a run; an image that can't be read, believed
+ * or decoded gets no hash, and its row looks as before.
  */
 
 const Live = Layer.mergeAll(ServerLayer, ImageDecoderLive);
@@ -47,18 +47,6 @@ export const make = internalAction({
     const rest = articleIds.slice(HASHES_PER_RUN);
     if (rest.length > 0) await ctx.scheduler.runAfter(0, internal.thumbhashes.make, { articleIds: rest });
     await Effect.runPromise(hashLeads(ctx, articleIds.slice(0, HASHES_PER_RUN)).pipe(Effect.provide(Live)));
-    return null;
-  },
-});
-
-/** Hashes stored Articles' lead images, a page at a time, each page after the last (`npx convex run thumbhashes:backfill`). */
-export const backfill = internalAction({
-  args: { cursor: v.optional(v.union(v.string(), v.null())) },
-  returns: v.null(),
-  handler: async (ctx, { cursor }) => {
-    const page = await ctx.runQuery(internal.thumbhashStore.unhashedPage, { paginationOpts: { numItems: HASHES_PER_RUN, cursor: cursor ?? null } });
-    await Effect.runPromise(hashLeads(ctx, page.articleIds).pipe(Effect.provide(Live)));
-    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.thumbhashes.backfill, { cursor: page.continueCursor });
     return null;
   },
 });

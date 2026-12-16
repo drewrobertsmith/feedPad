@@ -1,4 +1,3 @@
-import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 
 import { internalMutation, internalQuery } from './_generated/server';
@@ -36,19 +35,5 @@ export const setThumbhashes = internalMutation({
       }),
     );
     return null;
-  },
-});
-
-/** A page of stored Articles, as the ids of those with a lead image and no hash, for the one-off backfill. */
-export const unhashedPage = internalQuery({
-  args: { paginationOpts: paginationOptsValidator },
-  returns: v.object({ articleIds: v.array(v.id('articles')), continueCursor: v.string(), isDone: v.boolean() }),
-  handler: async (ctx, { paginationOpts }) => {
-    const page = await ctx.db.query('articles').paginate(paginationOpts);
-    return {
-      articleIds: page.page.filter((article) => article.imageUrl && !article.thumbhash).map((article) => article._id),
-      continueCursor: page.continueCursor,
-      isDone: page.isDone,
-    };
   },
 });

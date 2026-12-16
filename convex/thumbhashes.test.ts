@@ -89,20 +89,3 @@ test('a hash is stored only while the Article still has that lead image and no h
     'KEPT',
   ]);
 });
-
-test('the backfill hashes stored Articles that have a lead image and no hash, and leaves the rest alone', async () => {
-  const { t, userId } = await setup();
-  await t.run(async (ctx) => {
-    const feedId = await ctx.db.insert('feeds', { userId, url: 'https://s.example.com/feed', title: 'S' });
-    for (let i = 0; i < HASHES_PER_RUN + 2; i++) await ctx.db.insert('articles', { userId, feedId, guid: `old${i}`, title: 'old', publishedAt: 0, imageUrl: `https://s.example.com/img/old${i}.png` });
-    await ctx.db.insert('articles', { userId, feedId, guid: 'plain', title: 'plain', publishedAt: 0 });
-    await ctx.db.insert('articles', { userId, feedId, guid: 'done', title: 'done', publishedAt: 0, imageUrl: 'https://s.example.com/img/done.png', thumbhash: 'KEPT' });
-  });
-  await t.action(internal.thumbhashes.backfill, {});
-  await runScheduledNow(t);
-  const all = await t.run((ctx) => ctx.db.query('articles').collect());
-  expect(all.filter((a) => a.guid.startsWith('old')).every((a) => a.thumbhash && a.thumbhash !== 'KEPT')).toBe(true);
-  expect(all.find((a) => a.guid === 'plain')!.thumbhash).toBeUndefined();
-  expect(all.find((a) => a.guid === 'done')!.thumbhash).toBe('KEPT');
-  expect(network.mock.calls.map(([url]) => url)).not.toContain('https://s.example.com/img/done.png');
-});

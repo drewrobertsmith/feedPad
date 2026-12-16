@@ -5,9 +5,9 @@ import { internal } from './_generated/api';
 import { DELETE_BATCH } from './lib/feed/blocks';
 import { deleteArticles } from './lib/deleteArticles';
 import type { Id } from './_generated/dataModel';
-import { action, internalAction, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
+import { action, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { findFeed, findFeedToAdd, findFeedToPreview, homepageMeta, type AddAnswer, type Book, type Found, type Miss, type Site } from './lib/feed/add';
+import { findFeed, findFeedToAdd, findFeedToPreview, type AddAnswer, type Book, type Found, type Miss, type Site } from './lib/feed/add';
 import { faviconOf } from './lib/feed/face';
 import { feedName, feedPicture } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
@@ -68,34 +68,6 @@ function previewOf(found: Found): Preview {
   const { siteUrl } = found.outcome;
   return { feedUrl: found.feedUrl, ...namedFound(found), ...(siteUrl ? { siteUrl } : {}), articles: newest };
 }
-
-/**
- * Shortens a Feed named, before FEE-89, by its site's whole page title: re-reads the homepage, and when the
- * Feed's name is still exactly that title, renames it to the part before the tagline. Scheduled once per
- * Feed from a fetch (`refresh.recordFetch`); a name the site states, or the Feed's own title, is left alone.
- */
-export const shortenName = internalAction({
-  args: { feedId: v.id('feeds'), siteUrl: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { feedId, siteUrl }) => {
-    const meta = await Effect.runPromise(homepageMeta(siteUrl).pipe(Effect.annotateLogs({ feedId }), Effect.provide(ServerLayer)));
-    if (meta.pageTitle && meta.name && meta.name !== meta.pageTitle) {
-      await ctx.runMutation(internal.feeds.renameFromPageTitle, { feedId, from: meta.pageTitle, to: meta.name });
-    }
-    return null;
-  },
-});
-
-/** Renames a Feed `from` its whole page title `to` the part before the tagline, only if it still has that name. */
-export const renameFromPageTitle = internalMutation({
-  args: { feedId: v.id('feeds'), from: v.string(), to: v.string() },
-  returns: v.null(),
-  handler: async (ctx, { feedId, from, to }) => {
-    const feed = await ctx.db.get(feedId);
-    if (feed && feed.title === from) await ctx.db.patch(feedId, { title: to });
-    return null;
-  },
-});
 
 /** Failure rows are kept this long, then forgotten by the daily cleanup (FEE-162). */
 const FAILURE_RETENTION = 90 * 24 * 60 * 60 * 1000;

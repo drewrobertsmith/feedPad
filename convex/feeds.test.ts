@@ -9,6 +9,7 @@ import mastodon from './lib/feed/fixtures/mastodon.xml?raw';
 import verge from './lib/feed/fixtures/verge.xml?raw';
 import rateLimiterTest from '@convex-dev/rate-limiter/test';
 import twins from './lib/feed/fixtures/page-format-twins.html?raw';
+import pageLinks from './lib/feed/fixtures/page-links.html?raw';
 import { pngHeader } from './lib/feed/fixtures/png';
 import schema from './schema';
 import { GUESSES_PER_HOUR, PREVIEW_PASS_TTL, rateLimiter } from './rateLimits';
@@ -1378,5 +1379,108 @@ describe('a preview pass: previewing then adding a Feed costs one add (FEED-209)
         feedId: (other as Extract<typeof other, { ok: true }>).feedId,
       });
     });
+  });
+});
+
+describe("following a page by its links (FEED-228)", () => {
+  const PAGE = 'https://www.theinfatuation.com/chicago';
+  const GUIDES = '/chicago/guides/*';
+  const REVIEWS = '/chicago/reviews/*';
+  beforeEach(() => {
+    network.mockImplementation(async (url) => (url === PAGE ? new Response(pageLinks) : new Response('nope', { status: 404 })));
+  });
+  type T = Awaited<ReturnType<typeof setup>>['t'];
+  const allowanceLeft = (t: T, userId: Id<'users'>) =>
+    t.run(async (ctx) => {
+      let left = 0;
+      while (left < GUESSES_PER_HOUR && (await rateLimiter.check(ctx, 'guessingSearch', { key: userId, count: left + 1 })).ok) left++;
+      return left;
+    });
+  const stored = (t: T) =>
+    t.run(async (ctx) => ({
+      feeds: await ctx.db.query('feeds').collect(),
+      schedules: await ctx.db.query('feedSchedules').collect(),
+      articles: await ctx.db.query('articles').collect(),
+      failures: await ctx.db.query('addFailures').collect(),
+      passes: await ctx.db.query('previewPasses').collect(),
+    }));
+
+  test('previewing a page with no feed offers its groups of links, records no failure, and spends one add', async () => {
+    const { t, a, aId } = await setup();
+    const answer = await a.action(api.feeds.preview, { url: 'www.theinfatuation.com/chicago' });
+    expect(answer).toMatchObject({
+      ok: false,
+      reason: 'choose-links',
+      groups: [
+        { shape: GUIDES, name: 'Guides', count: 5 },
+        { shape: REVIEWS, name: 'Reviews', count: 5, samples: ['Black Briar', 'Taan', 'Gibsons Tavern'] },
+        { shape: '/chicago/cuisines/*', name: 'Cuisines', count: 3 },
+      ],
+    });
+    // Groups name folders and show words: never a link's address (Q9).
+    expect(JSON.stringify(answer)).not.toContain('https://');
+    expect((await stored(t)).failures).toEqual([]);
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+  });
+
+  test('choosing groups previews the Feed, then adding it stores it with its groups: one add in all, every pass used', async () => {
+    const { t, a, aId } = await setup();
+    await a.action(api.feeds.preview, { url: 'www.theinfatuation.com/chicago' });
+    const answer = await a.action(api.feeds.preview, { url: 'www.theinfatuation.com/chicago', links: [GUIDES, REVIEWS] });
+    expect(answer).toEqual({
+      ok: true,
+      preview: {
+        feedUrl: PAGE,
+        title: 'The Infatuation',
+        siteUrl: 'https://www.theinfatuation.com',
+        iconUrl: 'https://www.theinfatuation.com/assets/favicon.ico',
+        // Undated, in the page's order (T67): a preview of a page shows no dates.
+        articles: [
+          { title: 'The Hit List, from the menu' },
+          { title: 'The Best Steakhouses In Chicago' },
+          { title: 'Chicago’s Best New Restaurants Of 2026' },
+          { title: 'Black Briar' },
+          { title: 'Taan' },
+        ],
+      },
+    });
+    const preview = (answer as Extract<typeof answer, { ok: true }>).preview;
+    expect(await a.action(api.feeds.add, { url: preview.feedUrl, links: [GUIDES, REVIEWS] })).toMatchObject({ ok: true });
+    expect(await allowanceLeft(t, aId)).toBe(GUESSES_PER_HOUR - 1);
+    const { feeds, schedules, articles, passes } = await stored(t);
+    expect(passes).toEqual([]);
+    expect(feeds).toMatchObject([{ url: PAGE, title: 'The Infatuation', linkGroups: [GUIDES, REVIEWS] }]);
+    expect(schedules[0].listing).toHaveLength(10);
+    expect(schedules[0].listing).toContain('https://www.theinfatuation.com/chicago/reviews/leos-steaks');
+    // The page's links are a back catalogue, not news: undated, out of All, and only the first five kept (T67, Q1, Q36).
+    expect(articles.map(({ title }) => title).sort()).toEqual(['Black Briar', 'Chicago’s Best New Restaurants Of 2026', 'Taan', 'The Best Steakhouses In Chicago', 'The Hit List, from the menu']);
+    expect(articles.every((article) => article.undated === true)).toBe(true);
+  });
+
+  test('more groups than a page offers, and ones it never offered, are ignored', async () => {
+    const { a } = await setup();
+    const hostile = ['x'.repeat(5000), '/', '/chicago/neighborhoods/*', '/chicago/*', GUIDES];
+    expect(await a.action(api.feeds.preview, { url: PAGE, links: hostile })).toMatchObject({ ok: false, reason: 'choose-links' });
+  });
+
+  test("New address never offers a page's links: it needs a feed", async () => {
+    const { a } = await setup();
+    network.mockImplementation(async (url) =>
+      url === PAGE ? new Response(pageLinks) : url === 'https://site.example.com/rss.xml' ? new Response(verge) : new Response('nope', { status: 404 }),
+    );
+    const added = await a.action(api.feeds.add, { url: 'https://site.example.com/rss.xml' });
+    const feedId = (added as Extract<typeof added, { ok: true }>).feedId;
+    expect(await a.action(api.feeds.preview, { url: PAGE, id: feedId })).toEqual({ ok: false, reason: 'no-feed-found' });
+    expect(await a.action(api.feeds.newAddress, { id: feedId, url: PAGE })).toEqual({ ok: false, reason: 'no-feed-found' });
+  });
+
+  test("a page Feed's check reads nothing and never fails until checking it for new links ships (FEED-229)", async () => {
+    const { t, a } = await setup();
+    const added = await a.action(api.feeds.add, { url: PAGE, links: [REVIEWS] });
+    const feedId = (added as Extract<typeof added, { ok: true }>).feedId;
+    network.mockClear();
+    await t.action(internal.refresh.refreshFeed, { feedId });
+    expect(network).not.toHaveBeenCalled();
+    expect((await stored(t)).feeds[0].status).toBe('working');
   });
 });

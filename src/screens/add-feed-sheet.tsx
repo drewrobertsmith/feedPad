@@ -1,3 +1,5 @@
+import { Host } from '@expo/ui';
+import { Checkbox } from '@expo/ui/jetpack-compose';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, ToastAndroid, useWindowDimensions, View } from 'react-native';
 
@@ -10,7 +12,7 @@ import { NativeTextField } from '@/components/native-text-field';
 import { DepthPressable } from '@/components/depth-pressable';
 import { FeedIcon } from '@/components/feed-icon';
 import { useEnvironment } from '@/environment';
-import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice, type FeedPreview, type PreviewArticle, type SiteFeeds } from '@/feeds/feeds-data';
+import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice, type FeedPreview, type LinkGroup, type PreviewArticle, type SiteFeeds } from '@/feeds/feeds-data';
 import { useStartState } from '@/navigation/start-state';
 import { publishedAgo } from '@/feeds/format';
 import { themes } from '@/theme/tokens';
@@ -50,6 +52,53 @@ function Choice({ choice, onChoose }: { choice: FeedChoice; onChoose: (url: stri
         {host}
       </AppText>
     </DepthPressable>
+  );
+}
+
+/**
+ * A page with no feed's groups of links (FEED-228), to tick which to follow: each whole row is Material's checkbox, Gold
+ * when ticked, since the groups chosen are yours (D5, Q30). A row says its name, then how many links and the first few's
+ * words; TalkBack hears it as one checkbox. Preview waits until one is ticked.
+ */
+function LinkChoices({ groups, state, onPreview }: { groups: LinkGroup[]; state: SheetState; onPreview: (links: string[]) => void }) {
+  const [chosen, setChosen] = useState<string[]>([]);
+  const theme = themes[useEnvironment().colorScheme];
+  const ticked = new Set(chosen);
+  const toggle = (shape: string) => setChosen(ticked.has(shape) ? chosen.filter((other) => other !== shape) : [...chosen, shape]);
+  return (
+    <View className="gap-related">
+      <AppText variant="label" className="text-text-muted">
+        This page has no feed. Choose which of its links to follow.
+      </AppText>
+      {groups.map((group) => {
+        const on = ticked.has(group.shape);
+        return (
+          <Pressable
+            key={group.shape}
+            role="checkbox"
+            aria-checked={on}
+            aria-label={`${group.name}, ${group.count} links: ${group.samples.join(', ')}`}
+            onPress={() => toggle(group.shape)}
+            android_ripple={{ color: theme.background }}
+            className="flex-row gap-related py-related"
+          >
+            {/* The row takes the touch, so the box itself has none (Material's pattern, as ChoiceDialog's radios). */}
+            <Host matchContents pointerEvents="none" importantForAccessibility="no-hide-descendants">
+              <Checkbox value={on} colors={{ checkedColor: theme.accent, uncheckedColor: theme.textMuted, checkmarkColor: theme.background }} />
+            </Host>
+            <View className="shrink" accessible={false}>
+              <AppText variant="action" className="text-text">
+                {group.name}
+              </AppText>
+              <AppText variant="label" numberOfLines={2} className="text-text-muted">
+                {[`${group.count} links`, ...group.samples].join(' · ')}
+              </AppText>
+            </View>
+          </Pressable>
+        );
+      })}
+      <SheetButton labels={PREVIEW_LABELS} state={state} disabled={chosen.length === 0} onPress={() => onPreview(chosen)} />
+    </View>
   );
 }
 
@@ -250,9 +299,9 @@ function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFe
     ToastAndroid.show(`You already follow ${title}.`, ToastAndroid.SHORT);
     onFeed(feedId);
   };
-  const addFrom = async (address: string) => {
+  const addFrom = async (address: string, links?: string[]) => {
     if (!address.trim() || adding) return;
-    const outcome = await add(address);
+    const outcome = await add(address, links);
     if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
     else if (outcome.kind === 'added') {
       onAdded();
@@ -260,12 +309,18 @@ function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFe
       onFeed(outcome.feedId);
     }
   };
-  const lookFrom = async (lookUp: NonNullable<AddressForm['look']>) => {
+  const lookFrom = async (lookUp: NonNullable<AddressForm['look']>, links?: string[]) => {
     if (!typed.trim() || looking || adding) return;
-    const outcome = await lookUp(typed);
+    const outcome = await lookUp(typed, links);
     if (outcome.kind === 'already') followed(outcome.title, outcome.feedId);
   };
-  const submit = () => (preview ? addFrom(preview.feedUrl) : look ? lookFrom(look) : addFrom(typed));
+  // A page followed by its links is added by the groups its preview was found with (FEED-228).
+  const chosenLinks = preview && view.status === 'preview' ? view.links : undefined;
+  const submit = () => (preview ? addFrom(preview.feedUrl, chosenLinks) : look ? lookFrom(look) : addFrom(typed));
+  /** A page's groups of links, shown only while the field still holds what was looked up (FEED-228). */
+  const choosing = view.status === 'choose-links' && view.typed === typed.trim() ? view : null;
+  /** Previews the page followed by the groups ticked (FEED-228). */
+  const previewLinks = (links: string[]) => (look ? lookFrom(look, links) : Promise.resolve());
   /** Another of a site's feeds (FEED-210): a Feed already followed closes on its chip, as looking does (T22). */
   const pickFrom = async (url: string) => {
     if (!pick || looking || adding) return;
@@ -275,11 +330,15 @@ function useSubmit(form: AddressForm, typed: string, { onFeed, onAdded }: { onFe
   // Nothing typed and no answer showing: the sheet's idle content may show (FEED-207).
   const resting = (view.status === 'idle' || view.status === 'preview') && !typed.trim();
   const site = preview && view.status === 'preview' ? view.site : undefined;
-  return { adding, looking, preview, site, previews: look !== undefined, resting, submit, choose: addFrom, pickFrom };
+  return { adding, looking, preview, site, choosing, previews: look !== undefined, resting, submit, choose: addFrom, pickFrom, previewLinks };
 }
 
 /** The sheet's button's words; `heard`, what TalkBack hears it as under a preview of the Feed named. */
 type SubmitLabels = { label: string; busyLabel: string; heard?: (title: string) => string };
+/** What the sheet's button knows of where the form is up to. */
+type SheetState = { adding: boolean; looking: boolean; previews: boolean };
+/** A page's groups' button only ever previews (FEED-228). */
+const PREVIEW_LABELS: SubmitLabels = { label: 'Preview', busyLabel: 'Looking…' };
 
 /**
  * The sheet's button: Preview (Looking…) in a form that previews, else the form's own label (FEED-208); Adding… or
@@ -293,7 +352,7 @@ function SheetButton({
   onPress,
 }: {
   labels: SubmitLabels;
-  state: { adding: boolean; looking: boolean; previews: boolean };
+  state: SheetState;
   previewed?: string;
   disabled?: boolean;
   onPress: () => void;
@@ -340,7 +399,7 @@ type AddressSheetProps = {
 function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder, idle, submit: labels, testID }: AddressSheetProps) {
   const { view } = form;
   // A preview kept from before the sheet last closed brings back what was typed for it (D33).
-  const [typed, setTyped] = useState(view.status === 'preview' ? view.typed : '');
+  const [typed, setTyped] = useState(view.status === 'preview' || view.status === 'choose-links' ? view.typed : '');
   // The field keeps its own text natively; after a Feed is found it starts afresh, empty.
   const [adds, setAdds] = useState(0);
   const { height } = useWindowDimensions();
@@ -351,7 +410,7 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
       setAdds((count) => count + 1);
     },
   });
-  const { adding, looking, preview, site, resting, submit, choose, pickFrom } = flow;
+  const { adding, looking, preview, site, choosing, resting, submit, choose, pickFrom, previewLinks } = flow;
   // A site's feed that failed to come leaves the one shown, and says why (FEED-210).
   const reason = view.status === 'error' ? view.reason : site?.failed;
   const error = reason ? ERRORS[reason] : null;
@@ -395,8 +454,9 @@ function AddressSheet({ open, onClose, onFeed, form, heading, hint, placeholder,
                 ))}
               </View>
             ) : null}
+            {choosing ? <LinkChoices key={choosing.typed} groups={choosing.groups} state={flow} onPreview={(links) => void previewLinks(links)} /> : null}
             {preview ? <PreviewView preview={preview} site={site} onPick={(url) => void pickFrom(url)} /> : null}
-            {preview ? null : <SheetButton labels={labels} state={flow} disabled={!typed.trim()} onPress={() => void submit()} />}
+            {preview || choosing ? null : <SheetButton labels={labels} state={flow} disabled={!typed.trim()} onPress={() => void submit()} />}
             {resting ? idle : null}
           </View>
         </ScrollView>

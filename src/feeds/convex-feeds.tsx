@@ -21,6 +21,7 @@ import {
   type TryAgain,
   type FeedsData,
   type LastUpdatedView,
+  type LinkGroup,
 } from '@/feeds/feeds-data';
 import { usePull } from '@/feeds/use-pull';
 import { trail, type TrailAction } from '@/monitoring/trail';
@@ -118,6 +119,7 @@ type AddressResult =
   | { ok: true; feedId: string }
   | { ok: false; reason: 'already-added'; title: string; feedId: string }
   | { ok: false; reason: 'choose'; choices: { url: string; title: string }[] }
+  | { ok: false; reason: 'choose-links'; groups: LinkGroup[] }
   | { ok: false; reason: AddFeedReason | 'not-found' };
 
 /**
@@ -125,10 +127,10 @@ type AddressResult =
  * is sent; anything else (a name, say) never is (FEE-96).
  */
 function useAddressForm(
-  send: (url: string) => Promise<AddressResult>,
+  send: (url: string, links?: string[]) => Promise<AddressResult>,
   action: Extract<TrailAction, 'feed.added' | 'feed.new-address'>,
   feedId?: string,
-  find?: (url: string) => Promise<PreviewResult>,
+  find?: (url: string, links?: string[]) => Promise<PreviewResult>,
 ): AddressForm {
   const [view, setView] = useState<AddFeedView>({ status: 'idle' });
 
@@ -138,26 +140,31 @@ function useAddressForm(
     setView({ status: 'error', reason: 'invalid-url' });
     return true;
   };
-  /** A miss, as the view shows it: the choice, or the error. A Feed removed meanwhile can't be reached at any address. */
-  const missed = (result: Extract<AddressResult, { ok: false }>) => {
+  /**
+   * A miss, as the view shows it: the choice, a page's groups of links for `typed` (FEED-228), or the error. A Feed
+   * removed meanwhile can't be reached at any address.
+   */
+  const missed = (result: Extract<AddressResult, { ok: false }>, typed: string) => {
     if (result.reason === 'choose') setView({ status: 'choose', choices: result.choices });
+    else if (result.reason === 'choose-links') setView({ status: 'choose-links', typed, groups: result.groups });
     else if (result.reason !== 'already-added') setView({ status: 'error', reason: result.reason === 'not-found' ? 'unreachable' : result.reason });
   };
 
   /** Previewing (FEED-208): finds the Feed as adding would, and adds nothing. */
   const look = find
-    ? async (typed: string): Promise<AddOutcome> => {
+    ? async (typed: string, links?: string[]): Promise<AddOutcome> => {
         const text = typed.trim();
         if (refused(text)) return { kind: 'stay' };
         setView({ status: 'looking' });
         try {
-          const result = await find(text);
+          const result = await find(text, links);
           trail('feed.previewed', result.ok ? { outcome: 'ok' } : outcomeOf(result, feedId));
-          if (result.ok) setView({ status: 'preview', typed: text, preview: result.preview, ...(result.site ? { site: result.site } : {}) });
+          if (result.ok)
+            setView({ status: 'preview', typed: text, preview: result.preview, ...(result.site ? { site: result.site } : {}), ...(links ? { links } : {}) });
           else if (result.reason === 'already-added') {
             setView({ status: 'idle' });
             return { kind: 'already', title: result.title, feedId: result.feedId };
-          } else missed(result);
+          } else missed(result, text);
           return { kind: 'stay' };
         } catch {
           trail('feed.previewed', { outcome: 'failed' });
@@ -189,7 +196,7 @@ function useAddressForm(
               setView({ ...shown, site });
               return { kind: 'already', title: result.title, feedId: result.feedId };
             }
-            setView({ ...shown, site: { ...site, failed: result.reason === 'choose' || result.reason === 'not-found' ? 'unreachable' : result.reason } });
+            setView({ ...shown, site: { ...site, failed: result.reason === 'choose' || result.reason === 'choose-links' || result.reason === 'not-found' ? 'unreachable' : result.reason } });
           } catch {
             trail('feed.previewed', { outcome: 'failed' });
             setView({ ...shown, site: { ...site, failed: 'unreachable' } });
@@ -198,12 +205,12 @@ function useAddressForm(
         }
       : undefined;
 
-  const add = async (typed: string): Promise<AddOutcome> => {
+  const add = async (typed: string, links?: string[]): Promise<AddOutcome> => {
     const text = typed.trim();
     if (refused(text)) return { kind: 'stay' };
     setView({ status: 'busy' });
     try {
-      const result = await send(text);
+      const result = await send(text, links);
       trail(action, outcomeOf(result, feedId));
       if (result.ok) {
         setView({ status: 'idle' });
@@ -213,7 +220,7 @@ function useAddressForm(
         setView({ status: 'idle' });
         return { kind: 'already', title: result.title, feedId: result.feedId };
       }
-      missed(result);
+      missed(result, text);
       return { kind: 'stay' };
     } catch {
       // The call itself failed (no connection, or the server is down).
@@ -232,13 +239,18 @@ function outcomeOf(result: AddressResult, feedId: string | undefined) {
   if (result.ok) return { outcome: 'added' as const, feedId: result.feedId };
   if (result.reason === 'already-added') return { outcome: 'already' as const, feedId: result.feedId };
   const of = feedId ? { feedId } : {};
-  return result.reason === 'choose' ? { outcome: 'choose' as const, ...of } : { outcome: 'failed' as const, ...of };
+  return result.reason === 'choose' || result.reason === 'choose-links' ? { outcome: 'choose' as const, ...of } : { outcome: 'failed' as const, ...of };
 }
 
 function useAddFeed(): AddressForm {
   const addFeed = useAction(api.feeds.add);
   const preview = useAction(api.feeds.preview);
-  return useAddressForm((url) => addFeed({ url }), 'feed.added', undefined, (url) => preview({ url }));
+  return useAddressForm(
+    (url, links) => addFeed({ url, ...(links ? { links } : {}) }),
+    'feed.added',
+    undefined,
+    (url, links) => preview({ url, ...(links ? { links } : {}) }),
+  );
 }
 
 function useNewAddress(feedId: string): AddressForm {

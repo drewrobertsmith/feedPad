@@ -2,6 +2,7 @@ import { Effect } from 'effect';
 
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
+import { linksFeed } from './links';
 import { parseFeed, parseHFeed, type ParsedFeed } from './parse';
 import { asks, MAX_THUMBNAILS, withVideos } from './thumbnails';
 import { articlesToStore } from './store';
@@ -83,6 +84,18 @@ export const readPage = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Fetched | null, never, FeedHttp> {
   const feed = yield* parseHFeed(page.body, page.url).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
   return feed ? yield* fetched(feed, freshness) : null;
+});
+
+/**
+ * A fetched page read as a Feed of the links in its chosen groups (FEED-228), with the groups kept and every link of
+ * them as its listing; null when none of the chosen groups is on the page.
+ */
+export const readLinks = Effect.fnUntraced(function* (
+  page: { body: string; url: string },
+  chosen: readonly string[],
+): Effect.fn.Return<{ outcome: Fetched; links: string[]; listing: string[] } | null, never, FeedHttp> {
+  const read = linksFeed(page.body, page.url, chosen);
+  return read && { outcome: yield* fetched(read.feed, {}), links: read.links, listing: read.listing };
 });
 
 /**

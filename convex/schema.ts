@@ -40,6 +40,8 @@ export default defineSchema({
      * reads Articles (FEED-213). Absent when it has no Return; `isLive` says whether one hasn't run out yet.
      */
     returnPost: v.optional(v.object({ publishedAt: v.number(), storedAt: v.number() })),
+    /** A page with no feed, followed by these groups of its links, by shape (`/chicago/reviews/*`, FEED-228). */
+    linkGroups: v.optional(v.array(v.string())),
   }).index('by_user_url', ['userId', 'url']),
   /**
    * When each Feed is next fetched, and what its last fetch learned (T19, FEE-54). Kept apart from
@@ -58,6 +60,8 @@ export default defineSchema({
     lastModified: v.optional(v.string()),
     /** Since when every answer has been "slow down" (429 or 503); cleared by any other answer (FEED-171). */
     limitedSince: v.optional(v.number()),
+    /** A page Feed's links in its chosen groups at its last check, at most `MAX_LISTING`, so a new one shows (FEED-228). */
+    listing: v.optional(v.array(v.string())),
   })
     .index('by_feed', ['feedId'])
     .index('by_next_fetch', ['nextFetchAt'])

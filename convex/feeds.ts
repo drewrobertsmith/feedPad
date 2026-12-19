@@ -7,7 +7,8 @@ import { deleteArticles } from './lib/deleteArticles';
 import type { Id } from './_generated/dataModel';
 import { action, internalMutation, internalQuery, mutation, query, type ActionCtx, type MutationCtx, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
-import { findFeed, findFeedToAdd, findFeedToPreview, type AddAnswer, type Book, type Found, type Miss, type Site } from './lib/feed/add';
+import { findFeed, findFeedToAdd, findFeedToPreview, type AddAnswer, type Book, type Found, type LinkChoice, type Miss, type Site } from './lib/feed/add';
+import { OFFERED_GROUPS } from './lib/feed/links';
 import { faviconOf } from './lib/feed/face';
 import { feedName, feedPicture } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
@@ -30,6 +31,12 @@ const vAddResult = v.union(
   v.object({ ok: v.literal(true), feedId: v.id('feeds') }),
   v.object({ ok: v.literal(false), reason: vAddFeedReason }),
   v.object({ ok: v.literal(false), reason: v.literal('choose'), choices: v.array(vFeedChoice) }),
+  /** A page with no feed: its groups of links, to choose which to follow (FEED-228). Names and words, never addresses (Q9). */
+  v.object({
+    ok: v.literal(false),
+    reason: v.literal('choose-links'),
+    groups: v.array(v.object({ shape: v.string(), name: v.string(), count: v.number(), samples: v.array(v.string()) })),
+  }),
   /** A Feed the User already follows, by the same URL: the app takes them back to it, by name. */
   v.object({ ok: v.literal(false), reason: v.literal('already-added'), title: v.string(), feedId: v.id('feeds') }),
 );
@@ -87,15 +94,25 @@ function bookOf(ctx: ActionCtx, userId: Id<'users'>, { self, usePasses = false }
 }
 
 /**
+ * How a page with no feed is followed (FEED-228): with groups chosen, those of them the page offers, at most three and
+ * none absurdly long, since they come from the app (Q25); otherwise the page offers its groups to choose from.
+ */
+function linkChoice(links: string[] | undefined): LinkChoice {
+  return links ? { links: links.slice(0, OFFERED_GROUPS).filter((shape) => shape.length <= MAX_SHAPE) } : { offerLinks: true };
+}
+const MAX_SHAPE = 2048;
+
+/**
  * Adds a Feed for the signed-in User: fetches it at once under the fetch policy (T18),
- * and only a working feed becomes a Feed. The URL is never logged (Q9).
+ * and only a working feed becomes a Feed. The URL is never logged (Q9). `links`: the groups chosen on a page with no
+ * feed, which is then followed by them (FEED-228).
  */
 export const add = action({
-  args: { url: v.string() },
+  args: { url: v.string(), links: v.optional(v.array(v.string())) },
   returns: vAddResult,
-  handler: async (ctx, { url }): Promise<AddResult> => {
+  handler: async (ctx, { url, links }): Promise<AddResult> => {
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
-    const found = await Effect.runPromise(findFeedToAdd(url, bookOf(ctx, userId, { usePasses: true })).pipe(Effect.provide(ServerLayer)));
+    const found = await Effect.runPromise(findFeedToAdd(url, bookOf(ctx, userId, { usePasses: true }), linkChoice(links)).pipe(Effect.provide(ServerLayer)));
     if (!found.ok) {
       if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
       return found.answer;
@@ -111,6 +128,7 @@ export const add = action({
       now: Date.now(),
       maxAgeMs: outcome.maxAgeMs,
       ...outcome.validators,
+      ...(found.links ? { linkGroups: found.links, listing: found.listing } : {}),
     });
     if (stored === null) {
       // The Account was deleted while this add was fetching: nothing was stored, and no one is left
@@ -131,20 +149,25 @@ export const add = action({
  * that isn't one of the User's Feeds answers not-found with nothing fetched or spent (Q10).
  */
 export const preview = action({
-  args: { url: v.string(), id: v.optional(v.string()) },
+  args: { url: v.string(), id: v.optional(v.string()), links: v.optional(v.array(v.string())) },
   returns: v.union(
     // One of a site's several feeds says which, and lists them all (FEED-210).
     v.object({ ok: v.literal(true), preview: vPreview, site: v.optional(v.object({ choices: v.array(vFeedChoice), chosen: v.string() })) }),
     ...vAddResult.members.slice(1),
     v.object({ ok: v.literal(false), reason: v.literal('not-found') }),
   ),
-  handler: async (ctx, { url, id }): Promise<{ ok: true; preview: Preview; site?: Site } | AddAnswer | { ok: false; reason: 'not-found' }> => {
+  handler: async (ctx, { url, id, links }): Promise<{ ok: true; preview: Preview; site?: Site } | AddAnswer | { ok: false; reason: 'not-found' }> => {
     const userId = await ctx.runQuery(internal.feeds.viewer, {});
     const self = id === undefined ? undefined : await ctx.runQuery(internal.feeds.owned, { userId, id });
     if (self === null) return { ok: false, reason: 'not-found' };
-    const found = await Effect.runPromise(findFeedToPreview(url, bookOf(ctx, userId, { self })).pipe(Effect.provide(ServerLayer)));
+    // A new address must be a feed: only adding follows a page by its links (FEED-228). Groups chosen after they were
+    // offered use the pass the offer left, so choosing spends nothing more.
+    const choice = self ? {} : linkChoice(links);
+    const book = bookOf(ctx, userId, { self, usePasses: choice.links !== undefined });
+    const found = await Effect.runPromise(findFeedToPreview(url, book, choice).pipe(Effect.provide(ServerLayer)));
     if (!found.ok) {
       if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
+      if (found.pass) await ctx.runMutation(internal.feeds.grantPreviewPass, { userId, url: found.pass });
       return found.answer;
     }
     await ctx.runMutation(internal.feeds.grantPreviewPass, { userId, url: found.feedUrl });
@@ -348,10 +371,13 @@ export const store = internalMutation({
     /** How long the feed said it stays fresh (FEED-171). */
     maxAgeMs: v.optional(v.number()),
     ...vValidators,
+    /** A page followed by its links: the groups chosen, and every link of them on the page (FEED-228). */
+    linkGroups: v.optional(v.array(v.string())),
+    listing: v.optional(v.array(v.string())),
   },
   // The Feed now followed at this URL: `added` when this call created it. Null when the Account is gone.
   returns: v.union(v.null(), v.object({ title: v.string(), feedId: v.id('feeds'), added: v.boolean() })),
-  handler: async (ctx, { userId, url, title, siteUrl, iconUrl, articles, now, maxAgeMs, etag, lastModified }) => {
+  handler: async (ctx, { userId, url, title, siteUrl, iconUrl, articles, now, maxAgeMs, etag, lastModified, linkGroups, listing }) => {
     const existing = await ctx.db
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', url))
@@ -359,9 +385,9 @@ export const store = internalMutation({
     if (existing) return { title: existing.title, feedId: existing._id, added: false };
     // The Account was deleted while this add was fetching: store nothing for it (P18, Q28).
     if ((await ctx.db.get(userId)) === null) return null;
-    const feedId = await ctx.db.insert('feeds', { userId, url, title, siteUrl, iconUrl });
+    const feedId = await ctx.db.insert('feeds', { userId, url, title, siteUrl, iconUrl, ...(linkGroups ? { linkGroups } : {}) });
     await storeNewArticles(ctx, userId, feedId, articles, now, { added: true });
-    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
+    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs, listing });
     return { title, feedId, added: true };
   },
 });

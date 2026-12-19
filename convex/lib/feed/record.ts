@@ -92,6 +92,7 @@ export async function heldArticle(
  * Expects each guid once in `articles` (`articlesToStore` guarantees it): the check is against
  * what's already stored, not within the batch. When any new one is summary only, its Feed's
  * pages are read next (T8). `added`: this is the fetch that adds the Feed, which dates undated Articles apart.
+ * `firstSeen`: their order says nothing of their age, so every one not held is new (a page's links, FEED-229).
  */
 export async function storeNewArticles(
   ctx: MutationCtx,
@@ -99,7 +100,7 @@ export async function storeNewArticles(
   feedId: Id<'feeds'>,
   fetched: StoredArticle[],
   now: number,
-  { added }: { added: boolean },
+  { added, firstSeen = false }: { added: boolean; firstSeen?: boolean },
 ) {
   const articles = dated(fetched, now, added);
   // One run reads a Feed's pages at a time: one already going picks up what's stored now (T24).
@@ -130,7 +131,7 @@ export async function storeNewArticles(
     articles.map(async ({ blocks, omitted, extraction, ...fields }, i) => {
       if (fields.publishedAt < now - RETENTION && !newest.has(fields.guid)) return 'skipped';
       const existing = held[i];
-      if (!existing && !added && fetched[i].publishedAt === undefined && firstHeld >= 0 && i > firstHeld) return 'skipped';
+      if (!existing && !added && !firstSeen && fetched[i].publishedAt === undefined && firstHeld >= 0 && i > firstHeld) return 'skipped';
       if (existing) {
         // Stored before lead images or authors were kept: fill them in, and nothing else changes.
         const backfill = {

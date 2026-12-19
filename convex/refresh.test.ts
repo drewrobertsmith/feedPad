@@ -273,6 +273,98 @@ describe("a page's h-feed (FEED-164)", () => {
   });
 });
 
+describe('a page followed by its links (FEED-229)', () => {
+  const PAGE = 'https://picks.example.com/city';
+  const REVIEWS = '/city/reviews/*';
+  const GUIDES = '/city/guides/*';
+  /** The page with these links, each called by its last part; `head` goes in its head. */
+  const linksPage = (paths: string[], head = '') =>
+    `<html><head><title>Picks</title>${head}</head><body>${paths.map((path) => `<a href="${path}">${path.split('/').pop()}</a>`).join('')}</body></html>`;
+  const reviews = (...slugs: string[]) => slugs.map((slug) => `/city/reviews/${slug}`);
+  const guides = (...slugs: string[]) => slugs.map((slug) => `/city/guides/${slug}`);
+
+  /** User A follows the page's reviews and guides, the page starting with these links. */
+  async function followPage(s: Awaited<ReturnType<typeof setup>>, paths: string[], headers = {}) {
+    let body = linksPage(paths);
+    let answer = (): Response => new Response(body, { headers });
+    network.mockImplementation(async (url) => (url === PAGE ? answer() : new Response('', { status: 404 })));
+    expect(await s.a.action(api.feeds.add, { url: PAGE, links: [REVIEWS, GUIDES] })).toMatchObject({ ok: true });
+    const feed = await s.t.run(async (ctx) => (await ctx.db.query('feeds').first())!);
+    return {
+      feed,
+      /** The page now lists these links. */
+      lists: (next: string[], head = '') => (body = linksPage(next, head)),
+      answers: (next: () => Response) => (answer = next),
+    };
+  }
+  const all = async (s: Awaited<ReturnType<typeof setup>>) => (await s.a.query(api.articles.all, {})).map((row) => row.title);
+  const listing = (s: Awaited<ReturnType<typeof setup>>) => s.t.run(async (ctx) => (await ctx.db.query('feedSchedules').first())!.listing);
+
+  test('a link new to the page arrives in All dated at the check, titled by its words, even after links the Feed holds', async () => {
+    const s = await setup();
+    const page = await followPage(s, [...reviews('a', 'b', 'c'), ...guides('best-x', 'best-y', 'best-z')]);
+    expect(await all(s)).toEqual([]);
+
+    vi.setSystemTime(START + HOUR);
+    // New ones after held ones in page order still arrive (T81 never applies); the site's own dates are never read.
+    const jsonLd = `<script type="application/ld+json">{"@type":"Review","datePublished":"2020-01-01"}</script>`;
+    page.lists([...reviews('a', 'new-one', 'b', 'c'), ...guides('best-x', 'best-y', 'best-z', 'best-new')], jsonLd);
+    await refresh(s, page.feed._id);
+    expect((await all(s)).sort()).toEqual(['best-new', 'new-one']);
+    const arrived = await s.t.run(async (ctx) => (await ctx.db.query('articles').collect()).filter((article) => !article.undated));
+    expect(arrived.map(({ publishedAt }) => publishedAt)).toEqual([START + HOUR, START + HOUR]);
+    expect(await listing(s)).toHaveLength(8);
+    expect(await feedOf(s, page.feed._id)).toMatchObject({ status: 'working', failures: 0, title: page.feed.title });
+
+    // Living guides that stay on the page never come back as new, and a link seen once arrives once.
+    vi.setSystemTime(START + 2 * HOUR);
+    await refresh(s, page.feed._id);
+    expect(await all(s)).toHaveLength(2);
+  });
+
+  test('a link that left the page and came back, while the Feed still holds it, is not new', async () => {
+    const s = await setup();
+    const page = await followPage(s, reviews('a', 'b', 'c'));
+    page.lists(reviews('b', 'c', 'd'));
+    await refresh(s, page.feed._id);
+    expect(await listing(s)).not.toContain('https://picks.example.com/city/reviews/a');
+    page.lists(reviews('a', 'b', 'c', 'd'));
+    await refresh(s, page.feed._id);
+    expect(await all(s)).toEqual(['d']);
+  });
+
+  test('links outside the chosen groups are ignored, and a link on the page twice arrives once', async () => {
+    const s = await setup();
+    const page = await followPage(s, reviews('a', 'b', 'c'));
+    page.lists([...reviews('a', 'b', 'c', 'twice', 'twice'), '/city/cuisines/thai', '/city/cuisines/american', '/city/cuisines/pizza', '/elsewhere/reviews/x']);
+    await refresh(s, page.feed._id);
+    expect(await all(s)).toEqual(['twice']);
+  });
+
+  test('a page that no longer has any of its chosen groups fails the check as not-a-feed', async () => {
+    const s = await setup();
+    const page = await followPage(s, reviews('a', 'b', 'c'));
+    page.lists(['/city/cuisines/thai', '/city/cuisines/american', '/city/cuisines/pizza']);
+    await refresh(s, page.feed._id);
+    expect(await feedOf(s, page.feed._id)).toMatchObject({ status: 'failing', failure: 'not-a-feed', failures: 1 });
+    expect(await listing(s)).toHaveLength(3);
+  });
+
+  test('checks send back the validators the page gave; an unchanged page keeps everything', async () => {
+    const s = await setup();
+    const page = await followPage(s, reviews('a', 'b', 'c'), { etag: '"p1"' });
+    await refresh(s, page.feed._id);
+    expect(await feedOf(s, page.feed._id)).toMatchObject({ etag: '"p1"' });
+
+    page.answers(() => new Response(null, { status: 304 }));
+    vi.setSystemTime(START + HOUR);
+    await refresh(s, page.feed._id);
+    expect(new Headers(network.mock.calls.at(-1)![1].headers).get('if-none-match')).toBe('"p1"');
+    expect(await feedOf(s, page.feed._id)).toMatchObject({ status: 'working', lastFetchedAt: START + HOUR });
+    expect(await listing(s)).toHaveLength(3);
+  });
+});
+
 describe('conditional requests (T19)', () => {
   test("sends back the Feed's validators; a 304 keeps everything and sets the next check", async () => {
     const s = await setup();

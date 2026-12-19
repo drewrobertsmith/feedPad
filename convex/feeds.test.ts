@@ -1473,14 +1473,4 @@ describe("following a page by its links (FEED-228)", () => {
     expect(await a.action(api.feeds.preview, { url: PAGE, id: feedId })).toEqual({ ok: false, reason: 'no-feed-found' });
     expect(await a.action(api.feeds.newAddress, { id: feedId, url: PAGE })).toEqual({ ok: false, reason: 'no-feed-found' });
   });
-
-  test("a page Feed's check reads nothing and never fails until checking it for new links ships (FEED-229)", async () => {
-    const { t, a } = await setup();
-    const added = await a.action(api.feeds.add, { url: PAGE, links: [REVIEWS] });
-    const feedId = (added as Extract<typeof added, { ok: true }>).feedId;
-    network.mockClear();
-    await t.action(internal.refresh.refreshFeed, { feedId });
-    expect(network).not.toHaveBeenCalled();
-    expect((await stored(t)).feeds[0].status).toBe('working');
-  });
 });

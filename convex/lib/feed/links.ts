@@ -120,22 +120,36 @@ export function linkGroups(html: string, pageUrl: string): LinkGroup[] {
 /** A link with no words of its own is called by its last folder, in words. */
 const titleOf = ({ url, text }: PageLink) => text || nameOf(new URL(url).pathname.replace(/\/+$/, '') + '/*', new URL(url).hostname);
 
+/** The page Feed of these links, in page order: undated Articles titled by their words, to read from their own pages (T8). */
+function feedOf(pageUrl: string, links: PageLink[]): ParsedFeed {
+  const page = new URL(pageUrl);
+  const articles: ParsedArticle[] = links.map((link) => ({ guid: link.url, link: link.url, title: titleOf(link) }));
+  return { title: page.hostname.replace(/^www\./, ''), siteUrl: page.origin, articles };
+}
+
+/** The page's links in these groups, in page order. */
+const inGroups = (links: PageLink[], shapes: readonly string[]) => links.filter(({ url }) => shapes.includes(shapeOf(new URL(url).pathname)));
+
 /**
  * A page read as a Feed of its chosen groups' links (FEED-228): only groups the page offers count, so anything else
- * chosen is ignored. Its first links, in page order, are undated Articles to read from their own pages (T8); the
- * listing is every link of those groups, as a check remembers them. Null when none of the chosen groups is offered.
+ * chosen is ignored. Its first links are its Articles; the listing is every link of those groups, as a check remembers
+ * them. Null when none of the chosen groups is offered.
  */
 export function linksFeed(html: string, pageUrl: string, chosen: readonly string[]): { feed: ParsedFeed; links: string[]; listing: string[] } | null {
   const links = pageLinks(html, pageUrl);
   const shapes = new Set(offered(links).map(([shape]) => shape));
   const kept = chosen.filter((shape, i) => shapes.has(shape) && chosen.indexOf(shape) === i);
   if (kept.length === 0) return null;
-  const followed = links.filter(({ url }) => kept.includes(shapeOf(new URL(url).pathname)));
-  const articles: ParsedArticle[] = followed.slice(0, FIRST_LINKS).map((link) => ({ guid: link.url, link: link.url, title: titleOf(link) }));
-  const page = new URL(pageUrl);
-  return {
-    feed: { title: page.hostname.replace(/^www\./, ''), siteUrl: page.origin, articles },
-    links: kept,
-    listing: followed.slice(0, MAX_LISTING).map(({ url }) => url),
-  };
+  const followed = inGroups(links, kept);
+  return { feed: feedOf(pageUrl, followed.slice(0, FIRST_LINKS)), links: kept, listing: followed.slice(0, MAX_LISTING).map(({ url }) => url) };
+}
+
+/**
+ * A followed page as a check reads it (FEED-229): every link in its groups, offered or not now, so a group that shrank
+ * is still read; at most `MAX_LISTING`, all of them Articles, which storing sorts into new and seen. Null when none of
+ * its groups is on the page. Only links are read: never the site's own dates.
+ */
+export function listedFeed(html: string, pageUrl: string, groups: readonly string[]): { feed: ParsedFeed; listing: string[] } | null {
+  const followed = inGroups(pageLinks(html, pageUrl), groups).slice(0, MAX_LISTING);
+  return followed.length === 0 ? null : { feed: feedOf(pageUrl, followed), listing: followed.map(({ url }) => url) };
 }

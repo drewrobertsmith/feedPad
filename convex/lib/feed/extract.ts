@@ -2,7 +2,7 @@ import { Readability } from '@mozilla/readability';
 import { Effect, Option, Schema } from 'effect';
 import { parseHTML } from 'linkedom';
 
-import { htmlToBlocks, httpsUrl } from './blocks';
+import { htmlToBlocks, httpsUrl, type ParsedContent } from './blocks';
 import type { FetchError } from './errors';
 import { FeedHttp } from './http';
 import { MAX_IMAGE_URL } from './parse';
@@ -10,9 +10,12 @@ import type { ExtractOutcome } from './validators';
 import { boundNesting } from './nesting';
 import { revealStreamed } from './streamed';
 import { withImageSizes } from './sizes';
-import { withVideoThumbnails } from './thumbnails';
+import { withVideos } from './thumbnails';
 
 export type { ExtractOutcome };
+
+/** What a page read comes to before its videos are asked of their providers (FEED-222): `withVideos` makes it storable. */
+export type ParsedExtract = Exclude<ExtractOutcome, { _tag: 'Extracted' }> | ({ _tag: 'Extracted'; imageUrl?: string } & ParsedContent);
 
 /**
  * Less text than this isn't the Article: it's a teaser, a paywall's opening lines, or a page
@@ -59,7 +62,8 @@ function paywalled(document: Document): boolean {
  * where they're from (FEE-151), and videos, whose players it drops when it doesn't know them (FEE-150).
  */
 const KEPT_FROM_READABILITY =
-  'pre, blockquote.twitter-tweet, blockquote.instagram-media, video, iframe[src*="youtube"], iframe[src*="vimeo.com"]';
+  'pre, blockquote.twitter-tweet, blockquote.instagram-media, video, iframe[src*="youtube"], iframe[src*="vimeo.com"], ' +
+  'iframe[src*="videopress.com"], iframe[src*="tiktok.com"]';
 
 /**
  * Sets aside what Readability would spoil while it runs. Each outermost match waits behind a marker holding a token no
@@ -85,7 +89,7 @@ function setAsideFromReadability(document: Document): (content: string) => strin
  * to the same allowlist as a Feed's (T17, Q8). A page with no Article, too little text, or a
  * declared paywall fails, and so does anything that throws: nothing here throws.
  */
-export function extractFromPage(html: string, url: string): ExtractOutcome {
+export function extractFromPage(html: string, url: string): ParsedExtract {
   try {
     // Hostile nesting is cut first: linkedom's parser costs the square of the depth (FEE-57, Q8).
     let { document } = parseHTML(boundNesting(html));
@@ -95,7 +99,7 @@ export function extractFromPage(html: string, url: string): ExtractOutcome {
     // The page's own image, when it has one, serves the Article either way (and the fallback, Q6).
     const imageUrl = pageImage(document, url);
     const image = imageUrl ? { imageUrl } : {};
-    const failed: ExtractOutcome = { _tag: 'Failed', ...image };
+    const failed: ParsedExtract = { _tag: 'Failed', ...image };
     if (paywalled(document)) return failed;
     const restore = setAsideFromReadability(document);
     const found = new Readability(document).parse();
@@ -118,10 +122,10 @@ export const fetchAndExtractEffect = Effect.fn('fetchAndExtract')(function* (lin
   const response = yield* http.get(link);
   if (response._tag === 'NotModified') return { _tag: 'Failed' };
   const outcome = extractFromPage(response.body, response.url);
-  // A Vimeo video's thumbnail, asked of Vimeo (FEE-150).
-  const blocks = outcome._tag === 'Extracted' ? yield* withVideoThumbnails(outcome.blocks) : [];
+  // A Vimeo video's thumbnail and a VideoPress video's file, asked of them (FEE-150, FEED-222).
+  const { blocks, omitted } = outcome._tag === 'Extracted' ? yield* withVideos(outcome) : { blocks: [], omitted: [] };
   // Its images' sizes, and the page's own image's, so they keep their own shape (FEE-166).
   const [sized] = yield* withImageSizes([{ blocks, ...(outcome.imageUrl ? { imageUrl: outcome.imageUrl } : {}) }]);
   const image = sized.imageSize ? { imageSize: sized.imageSize } : {};
-  return outcome._tag === 'Extracted' ? { ...outcome, blocks: sized.blocks, ...image } : { ...outcome, ...image };
+  return outcome._tag === 'Extracted' ? { ...outcome, blocks: sized.blocks, omitted, ...image } : { ...outcome, ...image };
 });

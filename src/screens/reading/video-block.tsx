@@ -18,6 +18,9 @@ const PLAY = 32;
 const DISC = 56;
 /** YouTube's and Vimeo's own players: the only pages a video's WebView may load (T58). */
 const PLAYER_HOSTS = new Set(['www.youtube-nocookie.com', 'player.vimeo.com']);
+/** TikTok's player lives among TikTok's other pages, so only its path is allowed there (FEED-222). */
+const TIKTOK = 'www.tiktok.com';
+const TIKTOK_PLAYER = '/player/';
 /**
  * Who's embedding the player, as YouTube asks an app to say (it refuses to play without a referrer): feedPad's app
  * id, never a website it doesn't own.
@@ -33,20 +36,21 @@ export function PlayingVideoProvider({ children }: { children: ReactNode }) {
   return <PlayingVideo value={{ playing, play }}>{children}</PlayingVideo>;
 }
 
-const siteOf = (video: Video) => (video.kind === 'youtube' ? 'YouTube' : video.kind === 'vimeo' ? 'Vimeo' : undefined);
+const SITES = { youtube: 'YouTube', vimeo: 'Vimeo', tiktok: 'TikTok', file: undefined } as const;
+const siteOf = (video: Video) => SITES[video.kind];
 
-/** The player's own page for a YouTube or Vimeo video, playing as it opens since the person just tapped. */
+/** The player's own page for a YouTube, Vimeo or TikTok video, playing as it opens since the person just tapped. */
 function playerUrl(video: Exclude<Video, { kind: 'file' }>): string {
-  return video.kind === 'youtube'
-    ? `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&playsinline=1&rel=0`
-    : `https://player.vimeo.com/video/${video.id}?autoplay=1&dnt=1`;
+  if (video.kind === 'youtube') return `https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&playsinline=1&rel=0`;
+  if (video.kind === 'vimeo') return `https://player.vimeo.com/video/${video.id}?autoplay=1&dnt=1`;
+  return `https://${TIKTOK}/player/v1/${video.id}?autoplay=1&description=0&music_info=0&rel=0`;
 }
 
 /** The player's WebView stays on the player: any other page, a link in it included, opens in the browser (Q8). */
 function onlyPlayers(request: Pick<WebViewNavigation, 'url'>): boolean {
   try {
     const url = new URL(request.url);
-    if (url.protocol === 'https:' && PLAYER_HOSTS.has(url.hostname)) return true;
+    if (url.protocol === 'https:' && (PLAYER_HOSTS.has(url.hostname) || (url.hostname === TIKTOK && url.pathname.startsWith(TIKTOK_PLAYER)))) return true;
   } catch {
     return false;
   }
@@ -54,8 +58,9 @@ function onlyPlayers(request: Pick<WebViewNavigation, 'url'>): boolean {
   return false;
 }
 
-/** The frame a video sits in: a file's own shape, never taller than square; a player's 16:9. */
+/** The frame a video sits in: a file's own shape, never taller than square; TikTok's square; another player's 16:9. */
 function frameRatio(video: Video): number {
+  if (video.kind === 'tiktok') return 1;
   if (video.kind !== 'file' || !video.width || !video.height) return 16 / 9;
   return Math.max(video.width / video.height, 1);
 }
@@ -68,7 +73,7 @@ function FilePlayer({ src }: { src: string }) {
 function Poster({ video, onPlay }: { video: Video; onPlay: () => void }) {
   const { colorScheme } = useEnvironment();
   const site = siteOf(video);
-  const thumbnail = video.kind === 'file' ? undefined : video.thumbnail;
+  const thumbnail = video.kind === 'file' ? video.poster : video.kind === 'tiktok' ? undefined : video.thumbnail;
   return (
     <Pressable role="button" aria-label={site ? `Play video, from ${site}` : 'Play video'} onPress={onPlay} className="size-full items-center justify-center">
       {thumbnail ? (
@@ -83,9 +88,9 @@ function Poster({ video, onPlay }: { video: Video; onPlay: () => void }) {
 
 /**
  * A video in an Article (FEE-150, T58): a poster until it's tapped, so nothing plays or loads a player before then
- * (its thumbnail aside). A file then plays with Android's own player; a YouTube or Vimeo video in its own
- * player, in a private WebView that loads only those players. One plays at a time. Under a YouTube or Vimeo video, a
- * quiet line says where it's from.
+ * (its thumbnail aside). A file then plays with Android's own player; a YouTube, Vimeo or TikTok video in its own
+ * player, in a private WebView that loads only those players. One plays at a time. Under a player's video, a quiet
+ * line says where it's from.
  */
 export function VideoBlock({ video, at }: { video: Video; at: number }) {
   const { playing, play } = use(PlayingVideo);

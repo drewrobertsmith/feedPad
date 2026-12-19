@@ -4,7 +4,7 @@ import { parseDocument } from 'htmlparser2';
 import { codeLines, type CodeToken } from './code';
 import { boundNesting } from './nesting';
 import { embeddedPost, type EmbeddedPost, type PostSite } from './post';
-import { videoOf, type Video } from './video';
+import { videoOf, type Video, type VideoPressVideo } from './video';
 
 /**
  * An Article's content as feedPad stores it (T17): a few kinds of block, never HTML.
@@ -29,6 +29,11 @@ export type Block =
   | { type: 'omitted'; kind: OmittedKind };
 
 export type Content = { blocks: Block[]; omitted: OmittedKind[] };
+
+/** A block as read from HTML, before it's stored: a VideoPress video still waits to be looked up (FEED-222). */
+export type ParsedBlock = Block | VideoPressVideo;
+/** Content as read from HTML; `withVideos` makes it storable. */
+export type ParsedContent = { blocks: ParsedBlock[]; omitted: OmittedKind[] };
 
 /** Caps on what one Article can store; past them the rest is noted as omitted. */
 export const MAX_BLOCKS = 500;
@@ -193,8 +198,8 @@ function collapse(text: string): string {
 }
 
 /** Converts a Feed's HTML into blocks, dropping everything outside the allowlist. */
-export function htmlToBlocks(html: string, base: string): Content {
-  const blocks: Block[] = [];
+export function htmlToBlocks(html: string, base: string): ParsedContent {
+  const blocks: ParsedBlock[] = [];
   const omitted: OmittedKind[] = [];
   let size = 2; // the array's brackets
   let full = false;
@@ -206,7 +211,7 @@ export function htmlToBlocks(html: string, base: string): Content {
     omitted.push('other');
   };
 
-  const push = (block: Block) => {
+  const push = (block: ParsedBlock) => {
     if (full) return;
     const blockSize = JSON.stringify(block).length + 1;
     if (blocks.length >= MAX_BLOCKS || size + blockSize > MAX_SIZE) return markFull();

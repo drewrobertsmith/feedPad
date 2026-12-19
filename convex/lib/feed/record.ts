@@ -220,7 +220,12 @@ async function setHealth(ctx: MutationCtx, feed: Doc<'feeds'>, health: { failing
  * Marks a Feed working and sets its next check from its pace (T19), pushed out by its feed's max-age (FEED-171).
  * Callers check first that no newer fetch has finished (`recordFetch`, `recordNotModified`), so an older result never wins.
  */
-export async function markWorking(ctx: MutationCtx, feedId: Id<'feeds'>, now: number, { validators, maxAgeMs }: { validators?: Validators; maxAgeMs?: number } = {}) {
+export async function markWorking(
+  ctx: MutationCtx,
+  feedId: Id<'feeds'>,
+  now: number,
+  { validators, maxAgeMs, listing }: { validators?: Validators; maxAgeMs?: number; listing?: string[] } = {},
+) {
   const feed = await ctx.db.get(feedId);
   if (!feed) return;
   const publishedAts = (await paceOf(ctx, feedId))?.publishedAts ?? (await firstPace(ctx, feed, now));
@@ -233,6 +238,7 @@ export async function markWorking(ctx: MutationCtx, feedId: Id<'feeds'>, now: nu
     etag: validators ? validators.etag : schedule?.etag,
     lastModified: validators ? validators.lastModified : schedule?.lastModified,
     limitedSince: undefined,
+    ...(listing ? { listing } : {}),
   });
   await setHealth(ctx, feed, { failing: false });
 }

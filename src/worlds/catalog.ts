@@ -184,6 +184,16 @@ export const ADD_FEED_WORLDS = [
   { id: 'add-site-failed', label: 'Another feed failed', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'site-failed' } },
   { id: 'add-site-menu', label: 'A site’s feeds, menu open', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'site', siteMenu: true } },
   { id: 'add-site-menu-light', label: 'A site’s feeds, menu open, light', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'site', siteMenu: true } },
+  // A page with no feed offers its groups of links to follow (FEED-228): three, one, the largest font, and its preview.
+  { id: 'add-choose-links', label: 'A page’s links to choose', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'choose-links' } },
+  { id: 'add-choose-links-light', label: 'A page’s links to choose, light', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'choose-links' } },
+  { id: 'add-choose-links-one', label: 'A page with one group of links', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'choose-links-one' } },
+  {
+    id: 'add-choose-links-largest-font',
+    label: 'A page’s links to choose, largest font size',
+    spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'choose-links', fontScale: 2 },
+  },
+  { id: 'add-preview-page', label: 'A page’s preview, by its links', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'preview-page' } },
   { id: 'add-no-feed', label: 'No feed found', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'no-feed-found' } },
   { id: 'add-not-a-feed', label: 'Not a feed', spec: { colorScheme: 'dark', section: 'add-feed', addFeed: 'not-a-feed' } },
   { id: 'add-unreachable', label: 'Unreachable', spec: { colorScheme: 'light', section: 'add-feed', addFeed: 'unreachable' } },

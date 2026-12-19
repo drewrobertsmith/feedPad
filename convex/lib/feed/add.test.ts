@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { Effect, Fiber, Layer } from 'effect';
 import { TestClock } from 'effect/testing';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ServerLogs } from '../log';
 import { findFeed, type Book } from './add';
 import { NotFound, Unreachable } from './errors';
+import links from './fixtures/page-links.html?raw';
 import { FeedHttp } from './http';
 
 const PAGE = '<!doctype html><html><head></head><body><p>Home, with no feed advertised.</p></body></html>';
@@ -100,5 +102,119 @@ describe("a page's h-feed (FEED-164)", () => {
   test('a page with no h-feed either records the reason it always has', async () => {
     const found = await findOn({ 'https://marked.example.com/': PAGE });
     expect(found).toEqual({ ok: false, answer: { ok: false, reason: 'no-feed-found' }, failure: { host: 'marked.example.com', reason: 'no-feed-found' } });
+  });
+});
+
+describe("a page's links (FEED-228)", () => {
+  const PAGE_URL = 'https://www.theinfatuation.com/chicago';
+  /** The trimmed Chicago page, with nothing else on its site: every guess is a 404. */
+  const chicago = (body = links) => {
+    const fetched: string[] = [];
+    const http = Layer.succeed(
+      FeedHttp,
+      FeedHttp.of({
+        get: (url) => {
+          fetched.push(url);
+          return url === PAGE_URL ? Effect.succeed({ _tag: 'Fetched' as const, body, url }) : Effect.fail(new NotFound());
+        },
+        head: () => Effect.fail(new Unreachable()),
+        image: () => Effect.fail(new Unreachable()),
+      }),
+    );
+    return { http, fetched };
+  };
+  const find = (options: Parameters<typeof findFeed>[2], body?: string) => {
+    const { http, fetched } = chicago(body);
+    return Effect.runPromise(findFeed(PAGE_URL, book, options).pipe(Effect.provide(http))).then((found) => ({ found, fetched }));
+  };
+  const GUIDES = '/chicago/guides/*';
+  const REVIEWS = '/chicago/reviews/*';
+
+  test('a page with no feed and no h-feed offers its three biggest groups of links, by folder, with their first links', async () => {
+    const { found } = await find({ offerLinks: true });
+    expect(found).toEqual({
+      ok: false,
+      answer: {
+        ok: false,
+        reason: 'choose-links',
+        groups: [
+          // A link's query and hash are dropped, so the menu's Hit List is the same link; a link with no words takes its next one's.
+          { shape: GUIDES, name: 'Guides', count: 5, samples: ['The Hit List, from the menu', 'The Best Steakhouses In Chicago', 'Chicago’s Best New Restaurants Of 2026'] },
+          { shape: REVIEWS, name: 'Reviews', count: 5, samples: ['Black Briar', 'Taan', 'Gibsons Tavern'] },
+          // Two neighbourhoods aren't a group, nor are links off the host, outside the page's path, or in a script.
+          { shape: '/chicago/cuisines/*', name: 'Cuisines', count: 3, samples: ['American', 'Thai', 'Sandwiches'] },
+        ],
+      },
+      pass: PAGE_URL,
+    });
+  });
+
+  test('without offering links (New address, a handle), such a page is still no feed found', async () => {
+    const { found } = await find({});
+    expect(found).toMatchObject({ ok: false, answer: { reason: 'no-feed-found' }, failure: { reason: 'no-feed-found' } });
+  });
+
+  test("a folder's name is in words, even one with a broken escape", async () => {
+    const body = ['%ZZ', '%E2%9C%93'].flatMap((folder) => [1, 2, 3].map((i) => `<a href="/chicago/best_${folder}-picks/${i}">P${i}</a>`)).join('');
+    const { found } = await find({ offerLinks: true }, `<html><body>${body}</body></html>`);
+    expect(found).toMatchObject({ answer: { groups: [{ name: 'Best %ZZ picks' }, { name: 'Best ✓ picks' }] } });
+  });
+
+  test('a page with no group of three links has no feed found, as before', async () => {
+    const { found } = await find({ offerLinks: true }, '<html><body><a href="/chicago/a/1">1</a><a href="/chicago/a/2">2</a><a href="/chicago/b/1">B</a></body></html>');
+    expect(found).toMatchObject({ ok: false, answer: { reason: 'no-feed-found' }, failure: { host: 'www.theinfatuation.com', reason: 'no-feed-found' } });
+  });
+
+  test("chosen groups find the Feed at the page, named by its site, its links undated Articles in the page's order", async () => {
+    const { found, fetched } = await find({ links: [REVIEWS, GUIDES] });
+    expect(found).toMatchObject({ ok: true, feedUrl: PAGE_URL, links: [REVIEWS, GUIDES], meta: { name: 'The Infatuation' } });
+    if (!found.ok) throw new Error('not found');
+    const articles = found.outcome._tag === 'Fetched' ? found.outcome.articles : [];
+    expect(articles.map(({ title }) => title)).toEqual([
+      'The Hit List, from the menu',
+      'The Best Steakhouses In Chicago',
+      'Chicago’s Best New Restaurants Of 2026',
+      'Black Briar',
+      'Taan',
+      'Gibsons Tavern',
+      'Carlyle Club',
+      "Leo's Steaks",
+      'Chicago’s New Restaurant Openings',
+      'The Best Ramen In Chicago',
+    ]);
+    expect(articles[6]).toEqual({
+      guid: 'https://www.theinfatuation.com/chicago/reviews/carlyle-club',
+      link: 'https://www.theinfatuation.com/chicago/reviews/carlyle-club',
+      title: 'Carlyle Club',
+      blocks: [],
+      omitted: [],
+      extraction: 'pending',
+    });
+    expect(articles.every((article) => article.publishedAt === undefined)).toBe(true);
+    expect(found.listing).toEqual(articles.map(({ link }) => link));
+    // Chosen groups go straight to the page's links: no common paths are guessed again.
+    expect(fetched).toEqual([PAGE_URL]);
+  });
+
+  test('at most 30 links arrive, and the listing keeps every one of the chosen groups, up to 100', async () => {
+    const many = Array.from({ length: 120 }, (_, i) => `<a href="/chicago/reviews/r${i}">Review ${i}</a>`).join('');
+    const { found } = await find({ links: [REVIEWS] }, `<html><body>${many}</body></html>`);
+    if (!found.ok || found.outcome._tag !== 'Fetched') throw new Error('not found');
+    expect(found.outcome.articles).toHaveLength(30);
+    expect(found.listing).toHaveLength(100);
+  });
+
+  test("a chosen group that isn't on the page is no group: with none left, its groups are offered again", async () => {
+    const { found } = await find({ links: ['/chicago/gone/*', '/', '../../*'] });
+    expect(found).toMatchObject({ ok: false, answer: { reason: 'choose-links', groups: [{ shape: GUIDES }, { shape: REVIEWS }, { shape: '/chicago/cuisines/*' }] } });
+  });
+
+  test('a page with a feed is followed by its feed: chosen groups change nothing', async () => {
+    const page = '<html><head><link rel="alternate" type="application/rss+xml" href="/rss.xml"></head><body></body></html>';
+    const found = await Effect.runPromise(
+      findFeed('marked.example.com', book, { links: ['/a/*'] }).pipe(Effect.provide(site({ 'https://marked.example.com/': page, 'https://marked.example.com/rss.xml': RSS }))),
+    );
+    expect(found).toMatchObject({ ok: true, feedUrl: 'https://marked.example.com/rss.xml' });
+    expect(found).not.toHaveProperty('links');
   });
 });

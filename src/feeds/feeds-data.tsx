@@ -107,10 +107,14 @@ export type AddOutcome =
  */
 export type AddressForm = {
   view: AddFeedView;
-  add: (typed: string) => Promise<AddOutcome>;
-  look?: (typed: string) => Promise<AddOutcome>;
+  /** `links`: the groups chosen on a page with no feed, which it's then followed by (FEED-228). */
+  add: (typed: string, links?: string[]) => Promise<AddOutcome>;
+  look?: (typed: string, links?: string[]) => Promise<AddOutcome>;
   pick?: (url: string) => Promise<AddOutcome>;
 };
+
+/** A group of a page's links, offered to follow when it has no feed (FEED-228): its shape, a name, and its first links' words. */
+export type LinkGroup = { shape: string; name: string; count: number; samples: string[] };
 
 /** One of a previewed Feed's newest Articles (FEED-208): its title, or an untitled Article's first words (T75). */
 export type PreviewArticle = { title?: string; text?: string; publishedAt?: number };
@@ -141,9 +145,11 @@ export type AddFeedView =
   | { status: 'looking' }
   /**
    * A Feed found for `typed`, the text looked up: editing the field leaves it behind (FEED-208). One of a site's
-   * several feeds also has the site's feeds (FEED-210).
+   * several feeds also has the site's feeds (FEED-210); a page followed by its links, the groups chosen (FEED-228).
    */
-  | { status: 'preview'; typed: string; preview: FeedPreview; site?: SiteFeeds }
+  | { status: 'preview'; typed: string; preview: FeedPreview; site?: SiteFeeds; links?: string[] }
+  /** A page with no feed, for `typed`: its groups of links, to choose which to follow (FEED-228). */
+  | { status: 'choose-links'; typed: string; groups: LinkGroup[] }
   /** Adding a Feed. */
   | { status: 'busy' }
   | { status: 'error'; reason: AddFeedReason }

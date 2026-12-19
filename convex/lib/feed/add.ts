@@ -2,9 +2,10 @@ import { Cause, Effect, Option, Schema } from 'effect';
 
 import type { Id } from '../../_generated/dataModel';
 import { findFeedLinks, siteMeta, type FeedLink, type SiteMeta } from './discover';
-import { fetchFeedEffect, readPage, type FetchOutcome } from './fetch';
+import { fetchFeedEffect, readLinks, readPage, type FetchOutcome } from './fetch';
 import { commonFeedUrls } from './find';
 import { FeedHttp, safeUrl } from './http';
+import { linkGroups, type LinkGroup } from './links';
 import { withImageSizes } from './sizes';
 import type { AddFailure, AddFeedReason } from './validators';
 
@@ -36,13 +37,24 @@ export type Book = {
 export type AddAnswer =
   | { ok: false; reason: AddFeedReason }
   | { ok: false; reason: 'choose'; choices: FeedLink[] }
+  /** A page with no feed, offering its groups of links to follow (FEED-228). */
+  | { ok: false; reason: 'choose-links'; groups: LinkGroup[] }
   | ({ ok: false; reason: 'already-added' } & Following);
 
 type Fetched = Extract<FetchOutcome, { _tag: 'Fetched' }>;
-/** A working feed found at a typed address: its URL, the fetch that proved it, and what its site said, when read. */
-export type Found = { ok: true; feedUrl: string; outcome: Fetched; meta?: SiteMeta };
-/** No feed at a typed address: the answer for the app, and what the failure table records, if it's a failure (FEE-162). */
-export type Miss = { ok: false; answer: AddAnswer; failure?: { host: string; reason: AddFailure } };
+/**
+ * A working feed found at a typed address: its URL, the fetch that proved it, and what its site said, when read. A page
+ * followed by its links has the groups chosen and every link of them on the page (FEED-228).
+ */
+export type Found = { ok: true; feedUrl: string; outcome: Fetched; meta?: SiteMeta; links?: string[]; listing?: string[] };
+/**
+ * No feed at a typed address: the answer for the app, and what the failure table records, if it's a failure (FEE-162).
+ * `pass`: the address a preview pass should cover, so choosing the groups offered spends nothing more (FEED-228).
+ */
+export type Miss = { ok: false; answer: AddAnswer; failure?: { host: string; reason: AddFailure }; pass?: string };
+
+/** How a page with no feed may be followed (FEED-228): `offerLinks`, answer with its groups of links; `links`, those chosen. */
+export type LinkChoice = { offerLinks?: boolean; links?: readonly string[] };
 
 /** A fediverse handle as typed: `@user@host` or `user@host`, with no scheme or path (FEED-181). */
 const HANDLE = /^@?([a-z0-9_.-]{1,64})@([a-z0-9.-]{1,253})$/i;
@@ -138,7 +150,7 @@ const markedUp = Effect.fnUntraced(function* (page: { body: string; url: string 
  * Finding the feed at an address already spelled one way (`typed`), failures recorded by its host alone (T9). Without
  * `guess`, a page with no feed, or one refused, is answered as it is, with no common paths tried (FEED-182).
  */
-const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: Book, guess = true): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: Book, guess = true, choice: LinkChoice = {}): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   /** The User's Feed at any of these addresses: one feed's twins in other formats count too (FEE-133). */
   const followedAt = Effect.fnUntraced(function* (...addresses: string[]) {
     for (const at of addresses) {
@@ -171,9 +183,17 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
     if (links.length > 1) return { ok: false, answer: { ok: false, reason: 'choose', choices: links.map(({ url, title }) => ({ url, title })) } };
     meta = siteMeta(outcome.body, outcome.url);
     if (links.length === 0) {
+      // Groups already chosen: the page is followed by its links, with nothing guessed again (FEED-228).
+      if (choice.links) {
+        const read = yield* readLinks(outcome, choice.links);
+        if (read) return (yield* followedAt(outcome.url)) ?? { ok: true, feedUrl: outcome.url, outcome: read.outcome, meta, links: read.links, listing: read.listing };
+      }
       // None advertised: a feed at a common address is still the site's (FEE-162), and failing that, the posts the
       // page marks up as an h-feed, read at the page itself on every check (FEED-164).
-      const guessed = guess ? ((yield* guessFeed(outcome.url)) ?? (yield* markedUp(outcome))) : null;
+      const guessed = guess && !choice.links ? ((yield* guessFeed(outcome.url)) ?? (yield* markedUp(outcome))) : null;
+      // Failing those too, the page's groups of links, for the User to choose from (FEED-228); the choice is no failure.
+      const groups = !guessed && (choice.offerLinks || choice.links) ? linkGroups(outcome.body, outcome.url) : [];
+      if (groups.length > 0) return { ok: false, answer: { ok: false, reason: 'choose-links', groups }, pass: typed };
       if (!guessed) return fail('no-feed-found');
       ({ url: feedUrl, outcome } = guessed);
       const followingGuess = yield* followedAt(feedUrl);
@@ -259,7 +279,7 @@ const findByAtHandle = Effect.fnUntraced(function* (handle: string, book: Book):
  * path; several links to choose from; or why not. A Feed the User already follows there is found before anything is
  * fetched. A bug is logged with the typed host only, never the URL (Q9), and answered as unreachable.
  */
-export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book, choice: LinkChoice = {}): Effect.fn.Return<Found | Miss, never, FeedHttp> {
   // A fediverse handle is looked up before anything is read as an address (FEED-181).
   const handle = url.length <= MAX_URL ? handleOf(url) : null;
   // A Bluesky handle too (FEED-182): `@` and a domain, which as an address would wrongly read as that domain's site.
@@ -268,7 +288,7 @@ export const findFeed = Effect.fn('findFeed')(function* (url: string, book: Book
   const typed = handle || atHandle || url.length > MAX_URL ? undefined : safeUrl(withScheme(url))?.href;
   if (!handle && !atHandle && !typed) return { ok: false, answer: { ok: false, reason: 'invalid-url' } };
   const host = handle ? handle.host : atHandle ? BLUESKY : new URL(typed!).hostname;
-  const finding = handle ? findByHandle(handle, book) : atHandle ? findByAtHandle(atHandle, book) : findAt(typed!, host, book);
+  const finding = handle ? findByHandle(handle, book) : atHandle ? findByAtHandle(atHandle, book) : findAt(typed!, host, book, true, choice);
   return yield* finding.pipe(
     Effect.catchDefect((defect) =>
       Effect.logError('defect while finding a Feed', Cause.die(defect)).pipe(
@@ -326,8 +346,8 @@ const firstOfSite = Effect.fnUntraced(function* (choices: FeedLink[], book: Book
  * `findFeed` for a Feed to be named and pictured by its site, as previewing shows it (FEED-208). A site with several
  * feeds previews its first that works, saying which of them it is (FEED-210). Its images aren't sized: a preview shows none.
  */
-export const findFeedToPreview = Effect.fn('findFeedToPreview')(function* (url: string, book: Book): Effect.fn.Return<FoundToPreview | Miss, never, FeedHttp> {
-  const found = yield* findFeed(url, book);
+export const findFeedToPreview = Effect.fn('findFeedToPreview')(function* (url: string, book: Book, choice: LinkChoice = {}): Effect.fn.Return<FoundToPreview | Miss, never, FeedHttp> {
+  const found = yield* findFeed(url, book, choice);
   const chosen: FoundToPreview | Miss = !found.ok && found.answer.reason === 'choose' ? yield* firstOfSite(found.answer.choices, book) : found;
   if (!chosen.ok) return chosen;
   const { site, ...rest } = chosen;
@@ -335,7 +355,7 @@ export const findFeedToPreview = Effect.fn('findFeedToPreview')(function* (url: 
 });
 
 /** `findFeed` for a new Feed, named and pictured as a preview shows it, with its images sized to keep their shape (FEE-166). */
-export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book): Effect.fn.Return<Found | Miss, never, FeedHttp> {
-  const found = yield* findFeed(url, book);
+export const findFeedToAdd = Effect.fn('findFeedToAdd')(function* (url: string, book: Book, choice: LinkChoice = {}): Effect.fn.Return<Found | Miss, never, FeedHttp> {
+  const found = yield* findFeed(url, book, choice);
   return found.ok ? yield* withSizes(yield* named(found)) : found;
 });

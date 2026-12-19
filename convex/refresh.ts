@@ -52,10 +52,13 @@ export const withNewSizes = Effect.fnUntraced(function* (ctx: ActionCtx, feedId:
 const fetchAndRecord = Effect.fnUntraced(function* (
   ctx: ActionCtx,
   feedId: Id<'feeds'>,
-  feed: { url: string; etag?: string; lastModified?: string },
+  feed: { url: string; etag?: string; lastModified?: string; linkGroups?: string[] },
 ): Effect.fn.Return<Recorded, never, FeedHttp> {
   // A Feed at a page reads the page's h-feed (FEED-164); a feed is read as it always was.
-  const outcome = yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified }, { hFeed: true });
+  // shortcut: a page followed by its links isn't read again until FEED-229 checks it for new links; until then it rests.
+  const outcome: FetchOutcome = feed.linkGroups
+    ? { _tag: 'NotModified' }
+    : yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified }, { hFeed: true });
   if (outcome._tag === 'Fetched') {
     const articles = yield* withNewSizes(ctx, feedId, outcome.articles);
     const now = Date.now();
@@ -142,12 +145,12 @@ export const unheldGuids = internalQuery({
 /** What a fetch needs to know about a Feed. Internal: the URL never leaves the server (Q9). */
 export const forRefresh = internalQuery({
   args: { feedId: v.id('feeds') },
-  returns: v.union(v.null(), v.object({ url: v.string(), ...vValidators })),
+  returns: v.union(v.null(), v.object({ url: v.string(), ...vValidators, linkGroups: v.optional(v.array(v.string())) })),
   handler: async (ctx, { feedId }) => {
     const feed = await ctx.db.get(feedId);
     if (!feed) return null;
     const schedule = await scheduleOf(ctx, feedId);
-    return { url: feed.url, etag: schedule?.etag, lastModified: schedule?.lastModified };
+    return { url: feed.url, etag: schedule?.etag, lastModified: schedule?.lastModified, ...(feed.linkGroups ? { linkGroups: feed.linkGroups } : {}) };
   },
 });
 

@@ -8,6 +8,7 @@ import { useAddFeed, useNewAddress } from '@/feeds/feeds-data';
  * The fake backend: `feeds.add` answers from `mockAnswers` by URL, else adds; `feeds.preview` answers from
  * `mockPreviews`, else previews `PREVIEW`; any other function used is recorded.
  */
+const mockLinks: { fn: string; links: string[] }[] = [];
 const mockAdded: string[] = [];
 const mockLooked: string[] = [];
 /** The Feed each preview was for, when it was for a new address (FEED-211). */
@@ -32,9 +33,10 @@ jest.mock('convex/react', () => ({
   useMutation: () => Object.assign(async () => null, { withOptimisticUpdate: () => async () => null }),
   useAction: (fn: unknown) => {
     if (String(fn) === 'feeds:preview') {
-      return async ({ url, id }: { url: string; id?: string }) => {
+      return async ({ url, id, links }: { url: string; id?: string; links?: string[] }) => {
         mockLooked.push(url);
         mockLookedFor.push(id);
+        if (links) mockLinks.push({ fn: 'preview', links });
         // A miss rejects: the call itself failed (no connection).
         if (mockPreviews[url] === 'throw') throw new Error('offline');
         return mockPreviews[url] ?? { ok: true, preview: PREVIEW };
@@ -44,8 +46,9 @@ jest.mock('convex/react', () => ({
       mockOtherCalls.push(String(fn));
       return async () => null;
     }
-    return async ({ url }: { url: string }) => {
+    return async ({ url, links }: { url: string; links?: string[] }) => {
       mockAdded.push(url);
+      if (links) mockLinks.push({ fn: 'add', links });
       return mockAnswers[url] ?? { ok: true, feedId: 'feed-new' };
     };
   },
@@ -58,6 +61,7 @@ jest.mock('@/auth/auth-context', () => ({ useAuth: () => ({ deletion: 'idle' }) 
 const wrapper = ({ children }: { children: ReactNode }) => <ConvexFeeds>{children}</ConvexFeeds>;
 
 beforeEach(() => {
+  mockLinks.length = 0;
   mockAdded.length = 0;
   mockLooked.length = 0;
   mockLookedFor.length = 0;
@@ -260,5 +264,31 @@ describe("a site's several feeds (FEED-210)", () => {
     const { result } = await lookUpSite();
     await act(async () => void (await result.current.pick!(CHOICES[1].url)));
     expect(result.current.view).toEqual({ status: 'preview', typed: 'theverge.com', preview: PREVIEW, site: { ...site, failed: reason } });
+  });
+});
+
+describe("a page with no feed, followed by its links (FEED-228)", () => {
+  const PAGE = 'www.theinfatuation.com/chicago';
+  const GROUPS = [{ shape: '/chicago/reviews/*', name: 'Reviews', count: 5, samples: ['Black Briar'] }];
+
+  test("looking it up shows its groups for what was typed; choosing previews by them, and Add sends them", async () => {
+    mockPreviews[PAGE] = { ok: false, reason: 'choose-links', groups: GROUPS };
+    const { result } = await renderHook(() => useAddFeed(), { wrapper });
+    await act(async () => {
+      await result.current.look!(` ${PAGE} `);
+    });
+    expect(result.current.view).toEqual({ status: 'choose-links', typed: PAGE, groups: GROUPS });
+    delete mockPreviews[PAGE];
+    await act(async () => {
+      await result.current.look!(PAGE, ['/chicago/reviews/*']);
+    });
+    expect(result.current.view).toEqual({ status: 'preview', typed: PAGE, preview: PREVIEW, links: ['/chicago/reviews/*'] });
+    await act(async () => {
+      await result.current.add(PREVIEW.feedUrl, ['/chicago/reviews/*']);
+    });
+    expect(mockLinks).toEqual([
+      { fn: 'preview', links: ['/chicago/reviews/*'] },
+      { fn: 'add', links: ['/chicago/reviews/*'] },
+    ]);
   });
 });

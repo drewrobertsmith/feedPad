@@ -1,5 +1,5 @@
 import type { Account } from '@/auth/auth-context';
-import type { ArticleRow, FeedChip, FeedPreview, ReadingArticle } from '@/feeds/feeds-data';
+import type { ArticleRow, FeedChip, FeedPreview, LinkGroup, ReadingArticle } from '@/feeds/feeds-data';
 
 import { FIREBALL_ICON, FRAME_PHOTO, INFOGRAPHIC, PORTRAIT_PHOTO, RUNWAY_PHOTO, VERGE_ICON } from '@/worlds/fixture-images';
 
@@ -474,6 +474,35 @@ export const FIXTURE_PREVIEW_UNTITLED: FeedPreview = {
   title: 'Jane Example',
   siteUrl: 'https://social.example/@jane',
   articles: FIXTURE_SOCIAL_ROWS.filter((row) => row.feedId === 'fm').map(({ text, publishedAt }) => ({ text, publishedAt })),
+};
+
+/**
+ * The Infatuation's Chicago page, which has no feed (FEED-228): its groups of links to follow, as served on
+ * 2026-12-19. A real site, since following it is the point; the words are its own headlines.
+ */
+export const FIXTURE_LINK_GROUPS: LinkGroup[] = [
+  {
+    shape: '/chicago/guides/*',
+    name: 'Guides',
+    count: 23,
+    samples: ['The Hit List: New Chicago Restaurants To Try Right Now', 'Chicago’s Best New Restaurants Of 2026', 'Chicago’s New Restaurant Openings'],
+  },
+  { shape: '/chicago/reviews/*', name: 'Reviews', count: 5, samples: ['Black Briar', 'Taan', 'Gibsons Tavern'] },
+  { shape: '/chicago/cuisines/*', name: 'Cuisines', count: 5, samples: ['American', 'Thai', 'Sandwiches'] },
+];
+
+/** That page previewed by its Reviews and Guides (FEED-228): its first links, in the page's order, undated. */
+export const FIXTURE_PAGE_PREVIEW: FeedPreview = {
+  feedUrl: 'https://www.theinfatuation.com/chicago',
+  title: 'The Infatuation',
+  siteUrl: 'https://www.theinfatuation.com',
+  articles: [
+    { title: 'The Hit List: New Chicago Restaurants To Try Right Now' },
+    { title: 'Chicago’s Best New Restaurants Of 2026' },
+    { title: 'Black Briar' },
+    { title: 'Taan' },
+    { title: 'Gibsons Tavern' },
+  ],
 };
 
 /** A new newsletter inbox (FEED-208): no Articles yet, and no icon, but it can still be added. */

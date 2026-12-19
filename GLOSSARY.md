@@ -13,7 +13,7 @@ A User's Google sign-in and everything feedPad keeps for them. Deleting an Accou
 _Avoid_: Profile, settings (when meaning the Account)
 
 **Feed**:
-One website's RSS, Atom or JSON feed that you follow.
+One website's RSS, Atom or JSON feed that you follow; or, for a page with no feed, the groups of its links you chose to follow (FEED-228).
 _Avoid_: Source, channel, subscription, site
 
 **Not updating**:

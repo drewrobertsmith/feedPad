@@ -41,6 +41,8 @@ import {
   FIXTURE_CHOICES,
   FIXTURE_PREVIEW,
   FIXTURE_PREVIEW_EMPTY,
+  FIXTURE_LINK_GROUPS,
+  FIXTURE_PAGE_PREVIEW,
   FIXTURE_SITE_PREVIEWS,
   FIXTURE_PREVIEW_UNTITLED,
   FIXTURE_EXTRACTING_ARTICLE,
@@ -668,8 +670,11 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     theme: 'dark' | 'light';
     /** Whether the list of what can be added shows: only with nothing typed and no answer showing. */
     kinds: boolean;
+    /** A page's groups of links to choose from (FEED-228), as TalkBack hears each checkbox; none ticked to start. */
+    groups: readonly string[];
   };
-  const base = { error: null, choices: 0, titleSize: 24, kinds: false, preview: null } as const;
+  const base = { error: null, choices: 0, titleSize: 24, kinds: false, preview: null, groups: [] } as const;
+  const GROUPS = FIXTURE_LINK_GROUPS.map(({ name, count, samples }) => `${name}, ${count} links: ${samples.join(', ')}`);
   const kottke = previewShows(FIXTURE_PREVIEW, 'kottke.org');
   /** The Verge's feed at `at` in its menu (FEED-210), read with which of its three it is. */
   const verge = (at: number): PreviewShows => ({
@@ -693,6 +698,11 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     'add-site-failed': { ...base, button: 'Add The Verge', preview: verge(0), error: ERRORS['not-a-feed'], theme: 'light' },
     'add-site-menu': { ...base, button: 'Add The Verge', preview: verge(0), menu: true, theme: 'dark' },
     'add-site-menu-light': { ...base, button: 'Add The Verge', preview: verge(0), menu: true, theme: 'light' },
+    'add-choose-links': { ...base, button: 'Preview', groups: GROUPS, theme: 'dark' },
+    'add-choose-links-light': { ...base, button: 'Preview', groups: GROUPS, theme: 'light' },
+    'add-choose-links-one': { ...base, button: 'Preview', groups: GROUPS.slice(1, 2), theme: 'light' },
+    'add-choose-links-largest-font': { ...base, button: 'Preview', groups: GROUPS, titleSize: 48, theme: 'dark' },
+    'add-preview-page': { ...base, button: 'Add The Infatuation', preview: previewShows(FIXTURE_PAGE_PREVIEW, 'theinfatuation.com'), theme: 'dark' },
     'add-no-feed': { ...base, button: 'Preview', error: ERRORS['no-feed-found'], theme: 'light' },
     'add-not-a-feed': { ...base, button: 'Preview', error: ERRORS['not-a-feed'], theme: 'dark' },
     'add-unreachable': { ...base, button: 'Preview', error: ERRORS.unreachable, theme: 'light' },
@@ -711,7 +721,14 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(within(sheet()).getByRole('heading', { name: 'Add a Feed' })).toHaveStyle({ fontSize: shows.titleSize });
     const field = screen.getByLabelText(FIELD);
     const button = screen.getByRole('button', { name: shows.button });
-    if (shows.button === 'Adding…' || shows.button === 'Looking…') {
+    // A page's groups (FEED-228): one checkbox each, none ticked, and Preview waits for one.
+    const boxes = screen.queryAllByRole('checkbox');
+    expect(boxes.map((box) => box.props['aria-label'] ?? box.props.accessibilityLabel)).toEqual(shows.groups);
+    for (const box of boxes) expect(box).not.toBeChecked();
+    if (shows.groups.length > 0) {
+      expect(screen.getByText('This page has no feed. Choose which of its links to follow.')).toBeOnTheScreen();
+      expect(button).toBeDisabled();
+    } else if (shows.button === 'Adding…' || shows.button === 'Looking…') {
       expect(button).toBeDisabled();
       expect(field).toHaveProp('editable', false);
     } else {
@@ -1003,6 +1020,61 @@ describe('previewing before adding (FEED-208)', () => {
     const [first] = FIXTURE_PREVIEW_UNTITLED.articles;
     expect(within(preview).getByText(first.text!)).toBeOnTheScreen();
     expect(within(preview).getByText('1 hr ago')).toBeOnTheScreen();
+  });
+});
+
+describe("following a page by its links (FEED-228)", () => {
+  const FIELD = 'Address or Handle';
+  const openSheet = async (spec: WorldSpec) => {
+    const w = await open(spec);
+    await userEvent.press(await screen.findByRole('button', { name: 'Add a Feed' }));
+    return w;
+  };
+  const box = (name: string) => screen.getByRole('checkbox', { name: new RegExp(`^${name}, `) });
+
+  test('ticking groups enables Preview; it previews the page by those groups, and Add Feed adds it by them', async () => {
+    const user = userEvent.setup();
+    const w = await openSheet({ colorScheme: 'dark', feeds: 'some', addFeed: 'choose-links' });
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    expect(preview).toBeDisabled();
+    await user.press(box('Reviews'));
+    await user.press(box('Guides'));
+    expect(box('Reviews')).toBeChecked();
+    expect(box('Cuisines')).not.toBeChecked();
+    await user.press(preview);
+    expect(w.feedsLog.chosenLinks).toEqual([['/chicago/reviews/*', '/chicago/guides/*']]);
+    expect(await screen.findByTestId('feed-preview')).toBeOnTheScreen();
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    await user.press(screen.getByRole('button', { name: 'Add The Infatuation' }));
+    expect(w.feedsLog.added).toEqual([FIXTURE_PAGE_PREVIEW.feedUrl]);
+    expect(w.feedsLog.chosenLinks).toEqual([
+      ['/chicago/reviews/*', '/chicago/guides/*'],
+      ['/chicago/reviews/*', '/chicago/guides/*'],
+    ]);
+  });
+
+  test('unticking the last group disables Preview again', async () => {
+    const user = userEvent.setup();
+    await openSheet({ colorScheme: 'dark', addFeed: 'choose-links' });
+    await user.press(box('Reviews'));
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+    await user.press(box('Reviews'));
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+  });
+
+  test("editing the field drops the page's groups, and Preview looks the new text up", async () => {
+    const user = userEvent.setup();
+    await openSheet({ colorScheme: 'dark', addFeed: 'choose-links' });
+    await user.type(screen.getByLabelText(FIELD), '/x');
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeEnabled();
+  });
+
+  test("a page's preview shows its links' titles, with no dates", async () => {
+    await openSheet({ colorScheme: 'dark', addFeed: 'preview-page' });
+    const preview = screen.getByTestId('feed-preview');
+    expect(within(preview).getByText(FIXTURE_PAGE_PREVIEW.articles[0].title!)).toBeOnTheScreen();
+    expect(within(preview).queryByText(/ago$/)).not.toBeOnTheScreen();
   });
 });
 

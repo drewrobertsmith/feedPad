@@ -10,6 +10,7 @@ import { api, internal } from './_generated/api';
 import type { Id } from './_generated/dataModel';
 import { MAX_INTERVAL, backoff } from './lib/feed/pace';
 import { pngHeader } from './lib/feed/fixtures/png';
+import review from './lib/feed/fixtures/page-review.html?raw';
 import schema from './schema';
 
 vi.mock('@convex-dev/auth/server', async (original) => ({
@@ -284,10 +285,12 @@ describe('a page followed by its links (FEED-229)', () => {
   const guides = (...slugs: string[]) => slugs.map((slug) => `/city/guides/${slug}`);
 
   /** User A follows the page's reviews and guides, the page starting with these links. */
-  async function followPage(s: Awaited<ReturnType<typeof setup>>, paths: string[], headers = {}) {
+  async function followPage(s: Awaited<ReturnType<typeof setup>>, paths: string[], headers = {}, linked: Record<string, string> = {}) {
     let body = linksPage(paths);
     let answer = (): Response => new Response(body, { headers });
-    network.mockImplementation(async (url) => (url === PAGE ? answer() : new Response('', { status: 404 })));
+    network.mockImplementation(async (url) =>
+      url === PAGE ? answer() : url in linked ? new Response(linked[url], { headers: { 'content-type': 'text/html' } }) : new Response('', { status: 404 }),
+    );
     expect(await s.a.action(api.feeds.add, { url: PAGE, links: [REVIEWS, GUIDES] })).toMatchObject({ ok: true });
     const feed = await s.t.run(async (ctx) => (await ctx.db.query('feeds').first())!);
     return {
@@ -348,6 +351,59 @@ describe('a page followed by its links (FEED-229)', () => {
     await refresh(s, page.feed._id);
     expect(await feedOf(s, page.feed._id)).toMatchObject({ status: 'failing', failure: 'not-a-feed', failures: 1 });
     expect(await listing(s)).toHaveLength(3);
+  });
+
+  describe("its Articles take their title, picture and Subtitle from their own pages (FEED-231)", () => {
+    const LEOS = 'https://picks.example.com/city/reviews/leos';
+    const rowOf = async (s: Awaited<ReturnType<typeof setup>>, link: string) =>
+      s.t.run(async (ctx) => (await ctx.db.query('articles').collect()).find((article) => article.link === link)!);
+
+    test("a link a check finds reads its page once: the row has the page's title, picture and Subtitle, dated when first seen", async () => {
+      const s = await setup();
+      const page = await followPage(s, reviews('a', 'b', 'c'), {}, { [LEOS]: review });
+      await runScheduledNow(s.t);
+      page.lists(reviews('a', 'leos', 'b', 'c'));
+      const checkedAt = Date.now();
+      await refresh(s, page.feed._id);
+      await runScheduledNow(s.t);
+      const row = await rowOf(s, LEOS);
+      expect(row).toMatchObject({
+        title: "Leo's Steaks Review",
+        subtitle: 'A tiny counter in Logan Square doing one sandwich, very well.',
+        imageUrl: 'https://res.cloudinary.example/leos-steaks.jpg',
+      });
+      // Dated when first seen, never by the page's own 2019 date.
+      expect(row.publishedAt).toBeGreaterThanOrEqual(checkedAt);
+      expect(row.publishedAt).toBeLessThan(checkedAt + MINUTE);
+      expect(row.undated).toBeUndefined();
+      expect(network.mock.calls.filter(([url]) => url === LEOS)).toHaveLength(1);
+      // The page holds no Article to read: the Reading view offers it to open, as any such Article (Q6).
+      expect(await s.a.query(api.articles.get, { id: (await rowOf(s, LEOS))._id })).toMatchObject({ page: 'unavailable', title: "Leo's Steaks Review" });
+    });
+
+    test("the links stored on add read their pages too; one that can't be read keeps its link text", async () => {
+      const s = await setup();
+      await followPage(s, reviews('leos', 'gone', 'c'), {}, { [LEOS]: review });
+      await runScheduledNow(s.t);
+      expect(await rowOf(s, LEOS)).toMatchObject({ title: "Leo's Steaks Review", imageUrl: 'https://res.cloudinary.example/leos-steaks.jpg' });
+      const gone = await rowOf(s, 'https://picks.example.com/city/reviews/gone');
+      expect(gone).toMatchObject({ title: 'gone' });
+      expect(gone).not.toHaveProperty('imageUrl');
+    });
+
+    test('at most 10 pages are read a check; the rest keep their link text', async () => {
+      const s = await setup();
+      const page = await followPage(s, reviews('a', 'b', 'c'));
+      await runScheduledNow(s.t);
+      network.mockClear();
+      const many = Array.from({ length: 12 }, (_, i) => `n${i}`);
+      page.lists(reviews('a', 'b', 'c', ...many));
+      await refresh(s, page.feed._id);
+      await runScheduledNow(s.t);
+      const read = network.mock.calls.map(([url]) => url).filter((url) => url.includes('/reviews/n'));
+      expect(read).toHaveLength(10);
+      expect((await all(s)).sort()).toEqual([...many].sort());
+    });
   });
 
   test('checks send back the validators the page gave; an unchanged page keeps everything', async () => {

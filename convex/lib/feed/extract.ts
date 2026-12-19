@@ -5,7 +5,8 @@ import { parseHTML } from 'linkedom';
 import { htmlToBlocks, httpsUrl, type ParsedContent } from './blocks';
 import type { FetchError } from './errors';
 import { FeedHttp } from './http';
-import { MAX_IMAGE_URL } from './parse';
+import { beforeSiteName } from './name';
+import { MAX_IMAGE_URL, MAX_SUBTITLE, MAX_TITLE } from './parse';
 import type { ExtractOutcome } from './validators';
 import { boundNesting } from './nesting';
 import { revealStreamed } from './streamed';
@@ -33,6 +34,23 @@ function pageImage(document: Document, base: string): string | undefined {
     undefined;
   const url = httpsUrl(content, base);
   return url && url.length <= MAX_IMAGE_URL ? url : undefined;
+}
+
+/** A meta tag's words, in one line, at most `max`; none when it's empty. */
+function metaText(document: Document, selector: string, max: number): string | undefined {
+  const content = document.querySelector(selector)?.getAttribute('content') ?? undefined;
+  return content?.replace(/\s+/g, ' ').trim().slice(0, max).trim() || undefined;
+}
+
+/**
+ * The page's own title and Subtitle (FEED-231): `og:title`, else `<title>`, before it names the site, and
+ * `og:description`. Only an Article from a followed page's links takes them; nothing on the page dates it.
+ */
+function pageWords(document: Document): { title?: string; subtitle?: string } {
+  const raw = metaText(document, 'meta[property="og:title"]', MAX_TITLE * 2) ?? (document.querySelector('title')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const title = raw ? beforeSiteName(raw).slice(0, MAX_TITLE).trim() : undefined;
+  const subtitle = metaText(document, 'meta[property="og:description"]', MAX_SUBTITLE);
+  return { ...(title ? { title } : {}), ...(subtitle ? { subtitle } : {}) };
 }
 
 /** A JSON-LD script's text, decoded as JSON: untrusted, so anything else is no answer at all (FEE-112). */
@@ -98,7 +116,7 @@ export function extractFromPage(html: string, url: string): ParsedExtract {
     if (revealStreamed(document)) ({ document } = parseHTML(boundNesting(document.toString())));
     // The page's own image, when it has one, serves the Article either way (and the fallback, Q6).
     const imageUrl = pageImage(document, url);
-    const image = imageUrl ? { imageUrl } : {};
+    const image = { ...pageWords(document), ...(imageUrl ? { imageUrl } : {}) };
     const failed: ParsedExtract = { _tag: 'Failed', ...image };
     if (paywalled(document)) return failed;
     const restore = setAsideFromReadability(document);

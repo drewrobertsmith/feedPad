@@ -2,7 +2,7 @@ import { Effect } from 'effect';
 
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
-import { linksFeed } from './links';
+import { linksFeed, listedFeed } from './links';
 import { parseFeed, parseHFeed, type ParsedFeed } from './parse';
 import { asks, MAX_THUMBNAILS, withVideos } from './thumbnails';
 import { articlesToStore } from './store';
@@ -36,6 +36,8 @@ export type FetchOutcome =
       articles: StoredArticle[];
       validators: Validators;
       maxAgeMs?: number;
+      /** A page followed by its links: every link of its groups on it now, to tell new ones from seen (FEED-229). */
+      listing?: string[];
     }
   | { _tag: 'NotModified'; maxAgeMs?: number }
   /** A web page, not a feed: its HTML and the address it was finally read from (T21). */
@@ -102,13 +104,18 @@ export const readLinks = Effect.fnUntraced(function* (
  * Fetches a Feed under the fetch policy (T18), sending its validators (T19), and turns it
  * into what's stored. Every failure becomes a value: it never fails. Interrupting it aborts
  * the request still in flight (FEE-108). `hFeed`: a page whose posts are marked up as an h-feed is read as the Feed,
- * as each check of one does (FEED-164); adding reads one only when it finds no feed.
+ * as each check of one does (FEED-164); adding reads one only when it finds no feed. `links`: the Feed is a page
+ * followed by these groups of its links, read for them alone, and a page with none of them is no feed (FEED-229).
  */
 export const fetchFeedEffect = Effect.fn('fetchFeed')(
-  function* (url: string, validators?: Validators, { hFeed = false } = {}): Effect.fn.Return<FetchOutcome, FetchError, FeedHttp> {
+  function* (url: string, validators?: Validators, { hFeed = false, links }: { hFeed?: boolean; links?: readonly string[] } = {}): Effect.fn.Return<FetchOutcome, FetchError, FeedHttp> {
     const http = yield* FeedHttp;
     const response = yield* http.get(url, validators);
     if (response._tag === 'NotModified') return response;
+    if (links) {
+      const listed = listedFeed(response.body, response.url, links);
+      return listed ? { ...(yield* fetched(listed.feed, response)), listing: listed.listing } : { _tag: 'Failed', reason: REASONS.NotAFeed };
+    }
     const feed = yield* parseFeed(response.body).pipe(Effect.catchTag('NotAFeed', () => Effect.succeed(null)));
     if (feed) return yield* fetched(feed, response);
     const page = { _tag: 'Page' as const, body: response.body, url: response.url };

@@ -54,11 +54,9 @@ const fetchAndRecord = Effect.fnUntraced(function* (
   feedId: Id<'feeds'>,
   feed: { url: string; etag?: string; lastModified?: string; linkGroups?: string[] },
 ): Effect.fn.Return<Recorded, never, FeedHttp> {
-  // A Feed at a page reads the page's h-feed (FEED-164); a feed is read as it always was.
-  // shortcut: a page followed by its links isn't read again until FEED-229 checks it for new links; until then it rests.
-  const outcome: FetchOutcome = feed.linkGroups
-    ? { _tag: 'NotModified' }
-    : yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified }, { hFeed: true });
+  // A Feed at a page reads the page's h-feed (FEED-164), or its links when it follows them (FEED-229); a feed is read
+  // as it always was.
+  const outcome = yield* fetchFeedEffect(feed.url, { etag: feed.etag, lastModified: feed.lastModified }, { hFeed: true, links: feed.linkGroups });
   if (outcome._tag === 'Fetched') {
     const articles = yield* withNewSizes(ctx, feedId, outcome.articles);
     const now = Date.now();
@@ -66,8 +64,8 @@ const fetchAndRecord = Effect.fnUntraced(function* (
         feedId,
         now,
         siteUrl: outcome.siteUrl,
-        feedTitle: outcome.title,
-        ofOnePage: outcome.ofOnePage,
+        // A page's links name no Feed: it keeps the name it was added with.
+        ...(outcome.listing ? { listing: outcome.listing } : { feedTitle: outcome.title, ofOnePage: outcome.ofOnePage }),
         articles,
         maxAgeMs: outcome.maxAgeMs,
         ...outcome.validators,
@@ -167,15 +165,24 @@ export const recordFetch = internalMutation({
     /** How long the feed said it stays fresh (FEED-171). */
     maxAgeMs: v.optional(v.number()),
     ...vValidators,
+    /** A page followed by its links: every link of its groups on it now (FEED-229). */
+    listing: v.optional(v.array(v.string())),
   },
   returns: v.null(),
-  handler: async (ctx, { feedId, now, siteUrl, feedTitle, ofOnePage, articles, maxAgeMs, etag, lastModified }) => {
+  handler: async (ctx, { feedId, now, siteUrl, feedTitle, ofOnePage, articles, maxAgeMs, etag, lastModified, listing }) => {
     const feed = await ctx.db.get(feedId);
     // Gone, or a newer fetch already finished: an older result never overwrites it.
     if (!feed || ((await scheduleOf(ctx, feedId))?.lastFetchedAt ?? 0) > now) return null;
     if (siteUrl && siteUrl !== feed.siteUrl) await ctx.db.patch(feedId, { siteUrl });
-    await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
-    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
+    if (listing) {
+      // A link is new when the page didn't list it last time and the Feed doesn't hold it: first seen dates it, wherever
+      // it sits on the page (FEED-229, so T81 never applies). The listing is then what's on the page now.
+      const seen = new Set((await scheduleOf(ctx, feedId))?.listing);
+      await storeNewArticles(ctx, feed.userId, feedId, articles.filter(({ guid }) => !seen.has(guid)), now, { added: false, firstSeen: true });
+    } else {
+      await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
+    }
+    await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs, listing });
     // A Feed named by its site may be one of its feeds, named the way pages are ("Quick Posts | The Verge", FEED-187).
     // An account's Feed named by its instance, before FEED-181, takes the person's name.
     const name = feedTitle ? feedName(feed.title, feedTitle, { ofOnePage }) : feed.title;

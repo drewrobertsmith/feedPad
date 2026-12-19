@@ -543,6 +543,19 @@ describe("finding the feed a site doesn't advertise (FEE-162)", () => {
       const rows = await failures(t);
       expect(rows.map(({ _id, _creationTime, ...row }) => row)).toEqual([{ host: 'shop.example.com', reason: 'no-feed-found', at: expect.any(Number) }]);
     });
+
+    test('New address records its failure by host alone, as adding does (FEED-217)', async () => {
+      const { t, a } = await setup();
+      const user = await t.run(async (ctx) => (await ctx.db.query('users').first())!._id);
+      const feedId = await t.run((ctx) => ctx.db.insert('feeds', { userId: user, url: 'https://old.example.com/feed', title: 'Old' }));
+      route({ 'https://shop.example.com/private/page?key=SECRET': () => page() });
+      expect(await a.action(api.feeds.newAddress, { id: feedId, url: 'https://Shop.Example.com/private/page?key=SECRET' })).toEqual({
+        ok: false,
+        reason: 'no-feed-found',
+      });
+      const rows = await failures(t);
+      expect(rows.map(({ _id, _creationTime, ...row }) => row)).toEqual([{ host: 'shop.example.com', reason: 'no-feed-found', at: expect.any(Number) }]);
+    });
   });
 
   test.each([
@@ -1291,7 +1304,8 @@ describe('a preview pass: previewing then adding a Feed costs one add (FEED-209)
     expect(Object.keys(pass).sort()).toEqual(['_creationTime', '_id', 'expiresAt', 'url', 'userId']);
     expect(pass).toMatchObject({ userId: aId, url: FEED });
     expect(pass.expiresAt).toBeGreaterThanOrEqual(before + PREVIEW_PASS_TTL);
-    expect(pass.expiresAt).toBeLessThanOrEqual(Date.now() + PREVIEW_PASS_TTL);
+    // A mutation's clock may run up to 1 ms ahead: it rounds the last commit time up to the next millisecond.
+    expect(pass.expiresAt).toBeLessThanOrEqual(Date.now() + 1 + PREVIEW_PASS_TTL);
   });
 
   test('an expired pass is forgotten', async () => {

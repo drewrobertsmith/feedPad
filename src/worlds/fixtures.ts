@@ -370,6 +370,16 @@ export const FIXTURE_VIDEOS_ARTICLE: TitledArticle = {
     { type: 'paragraph', spans: [{ text: 'Touch and glow, in motion:' }] },
     { type: 'video', kind: 'vimeo', id: '1243971093', thumbnail: RUNWAY_PHOTO },
     { type: 'video', kind: 'vimeo', id: '1243971094' },
+    { type: 'paragraph', spans: [{ text: 'On its own site, and on TikTok:' }] },
+    {
+      type: 'video',
+      kind: 'file',
+      src: 'https://videos.files.wordpress.com/4cLTLvfD/demo-wrong-plate-quad-v1-1080_mp4_hd.mp4',
+      width: 1920,
+      height: 1080,
+      poster: RUNWAY_PHOTO,
+    },
+    { type: 'video', kind: 'tiktok', id: '7718494003909381389' },
   ],
 };
 

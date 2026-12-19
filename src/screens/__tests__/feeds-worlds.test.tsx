@@ -2134,9 +2134,9 @@ describe('the Reading view', () => {
     'reading-posts': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, theme: 'dark', feed: 'The Verge' },
     'reading-posts-light': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, theme: 'light', feed: 'The Verge' },
     'reading-posts-largest-font': { ...full, heading: ARTICLE, body: 'Others followed within the hour.', posts: 3, titleSize: 60, theme: 'dark', feed: 'The Verge' },
-    'reading-videos': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, theme: 'dark', feed: 'The Verge' },
-    'reading-videos-light': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, theme: 'light', feed: 'The Verge' },
-    'reading-videos-largest-font': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 4, titleSize: 60, theme: 'dark', feed: 'The Verge' },
+    'reading-videos': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 6, theme: 'dark', feed: 'The Verge' },
+    'reading-videos-light': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 6, theme: 'light', feed: 'The Verge' },
+    'reading-videos-largest-font': { ...full, heading: ARTICLE, body: 'It plays a sandstorm:', videos: 6, titleSize: 60, theme: 'dark', feed: 'The Verge' },
     'reading-omitted': { ...full, heading: ARTICLE, body: 'And how the prices compare:', omittedLines: 2, theme: 'dark', feed: 'The Verge' },
     'reading-missing': { ...full, heading: MISSING, body: null, titleSize: 24, openButton: false, byline: null, theme: 'dark', feed: null, images: [] },
     'reading-extracting': { ...full, heading: CALM, body: SUBTITLE, note: BRINGING, byline: null, theme: 'dark', feed: 'Calm Notes', images: [] },
@@ -2273,15 +2273,38 @@ describe('the Reading view', () => {
     test('nothing plays or loads a player until a poster is tapped', async () => {
       await openVideos();
       expect(screen.getByRole('button', { name: 'Play video, from YouTube' })).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Play video' })).toBeOnTheScreen();
+      expect(screen.getAllByRole('button', { name: 'Play video' })).toHaveLength(2);
       expect(screen.getAllByRole('button', { name: 'Play video, from Vimeo' })).toHaveLength(2);
+      expect(screen.getByRole('button', { name: 'Play video, from TikTok' })).toBeOnTheScreen();
       expect(screen.queryByTestId('video-webview')).not.toBeOnTheScreen();
       expect(screen.queryByTestId('video-file')).not.toBeOnTheScreen();
     });
 
-    test("a YouTube or Vimeo video's poster is its thumbnail; a Vimeo one without shows a plain card", async () => {
+    test("a video's poster is its thumbnail, or a file's own poster; a Vimeo one without, and TikTok, show a plain card", async () => {
       await openVideos();
-      expect(screen.getAllByTestId('video-poster-image').map((poster) => poster.props.source[0].uri)).toEqual([RUNWAY_PHOTO, RUNWAY_PHOTO]);
+      expect(screen.getAllByTestId('video-poster-image').map((poster) => poster.props.source[0].uri)).toEqual([RUNWAY_PHOTO, RUNWAY_PHOTO, RUNWAY_PHOTO]);
+    });
+
+    test("tapping TikTok's poster plays it in TikTok's own player, in place, in a square frame (FEED-222)", async () => {
+      const user = userEvent.setup();
+      await openVideos();
+      expect(screen.getByText('Video on TikTok')).toBeOnTheScreen();
+      expect(StyleSheet.flatten(screen.getByTestId('video-frame-tiktok').props.style).aspectRatio).toBe(1);
+      await user.press(screen.getByRole('button', { name: 'Play video, from TikTok' }));
+      const player = screen.getByTestId('video-webview');
+      expect(player.props.source.uri).toBe('https://www.tiktok.com/player/v1/7718494003909381389?autoplay=1&description=0&music_info=0&rel=0');
+      expect(player.props).toMatchObject({ incognito: true, thirdPartyCookiesEnabled: false, setSupportMultipleWindows: false });
+    });
+
+    test("TikTok's WebView loads only its player: TikTok's other pages open in the browser (FEED-222)", async () => {
+      const user = userEvent.setup();
+      await openVideos();
+      await user.press(screen.getByRole('button', { name: 'Play video, from TikTok' }));
+      const guard = screen.getByTestId('video-webview').props.onShouldStartLoadWithRequest;
+      expect(guard({ url: 'https://www.tiktok.com/player/v1/7718494003909381389?autoplay=1' })).toBe(true);
+      expect(guard({ url: 'https://www.tiktok.com/@someone/video/7718494003909381389' })).toBe(false);
+      expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('https://www.tiktok.com/@someone/video/7718494003909381389');
+      expect(guard({ url: 'https://www.tiktok.com.evil.example/player/v1/1' })).toBe(false);
     });
 
     test("tapping YouTube's poster plays it in YouTube's no-cookie player, in place", async () => {
@@ -2308,8 +2331,8 @@ describe('the Reading view', () => {
     test("a video file plays in Android's own player, its frame never taller than it is wide", async () => {
       const user = userEvent.setup();
       await openVideos();
-      expect(StyleSheet.flatten(screen.getByTestId('video-frame-file').props.style).aspectRatio).toBe(1);
-      await user.press(screen.getByRole('button', { name: 'Play video' }));
+      expect(StyleSheet.flatten(screen.getAllByTestId('video-frame-file')[0].props.style).aspectRatio).toBe(1);
+      await user.press(screen.getAllByRole('button', { name: 'Play video' })[0]);
       expect(screen.getByTestId('video-file').props.source).toMatch(/^https:\/\/storage\.ghost\.io\/.+\/sandstorm\.mp4$/);
     });
 
@@ -2318,7 +2341,7 @@ describe('the Reading view', () => {
       await openVideos();
       await user.press(screen.getByRole('button', { name: 'Play video, from YouTube' }));
       expect(screen.getByTestId('video-webview')).toBeOnTheScreen();
-      await user.press(screen.getByRole('button', { name: 'Play video' }));
+      await user.press(screen.getAllByRole('button', { name: 'Play video' })[0]);
       expect(screen.queryByTestId('video-webview')).not.toBeOnTheScreen();
       expect(screen.getByRole('button', { name: 'Play video, from YouTube' })).toBeOnTheScreen();
       expect(screen.getByTestId('video-file')).toBeOnTheScreen();

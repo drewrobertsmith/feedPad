@@ -1,4 +1,4 @@
-import { htmlToBlocks, NO_BASE, type Block, type Content } from './blocks';
+import { htmlToBlocks, NO_BASE, type Block, type ParsedBlock, type ParsedContent } from './blocks';
 import { MAX_IMAGE_URL, type ParsedArticle } from './parse';
 
 /**
@@ -15,7 +15,7 @@ export const MAX_FETCH_SIZE = 4_000_000;
 export const MAX_TEXT = 300;
 
 /** The start of an Article's words, as plain text, ending at a word: an untitled Article's row shows it (FEED-179). */
-function rowText(blocks: Block[]): string {
+function rowText(blocks: ParsedBlock[]): string {
   const words: string[] = [];
   let length = 0;
   for (const block of blocks) {
@@ -34,13 +34,13 @@ function rowText(blocks: Block[]): string {
 }
 
 /** An Article's Subtitle as its only content. */
-function subtitleOnly(article: ParsedArticle): Content {
+function subtitleOnly(article: ParsedArticle): ParsedContent {
   const blocks: Block[] = article.subtitle ? [{ type: 'paragraph', spans: [{ text: article.subtitle }] }] : [];
   return { blocks, omitted: [] };
 }
 
 /** An Article's content: the Feed's full text when it has it (T8), else its Subtitle. */
-function content(article: ParsedArticle): Content {
+function content(article: ParsedArticle): ParsedContent {
   if (!article.html) return subtitleOnly(article);
   try {
     return htmlToBlocks(article.html, article.link ?? NO_BASE);
@@ -50,7 +50,10 @@ function content(article: ParsedArticle): Content {
   }
 }
 
-/** Newest first, each guid once, with bodies until the fetch's size budget runs out. */
+/**
+ * Newest first, each guid once, with bodies until the fetch's size budget runs out. Their videos still need
+ * `withVideos` before they're stored (FEED-222).
+ */
 export function articlesToStore(articles: ParsedArticle[], budget = MAX_FETCH_SIZE) {
   const seen = new Set<string>();
   let size = 0;

@@ -3,7 +3,7 @@ import { Effect } from 'effect';
 import type { FetchError } from './errors';
 import { FeedHttp, type Validators } from './http';
 import { parseFeed, parseHFeed, type ParsedFeed } from './parse';
-import { MAX_THUMBNAILS, wantsThumbnail, withVideoThumbnails } from './thumbnails';
+import { asks, MAX_THUMBNAILS, withVideos } from './thumbnails';
 import { articlesToStore } from './store';
 import type { FetchFailure, StoredArticle } from './validators';
 
@@ -52,16 +52,13 @@ const fetched = Effect.fnUntraced(function* (
   feed: ParsedFeed,
   { etag, lastModified, maxAgeMs }: Validators & { maxAgeMs?: number },
 ): Effect.fn.Return<Fetched, never, FeedHttp> {
-  // Vimeo's thumbnails, asked of Vimeo: at most MAX_THUMBNAILS in one fetch, across all its Articles (FEE-150).
+  // Vimeo's thumbnails and VideoPress's files, asked of them: at most MAX_THUMBNAILS in one fetch, across all its
+  // Articles (FEE-150, FEED-222). Every Article goes through, so a VideoPress video past them is left out.
   let left = MAX_THUMBNAILS;
-  const articles: ReturnType<typeof articlesToStore> = [];
+  const articles = [];
   for (const article of articlesToStore(feed.articles)) {
-    const wanted = article.blocks.filter(wantsThumbnail).length;
-    if (wanted === 0 || left === 0) {
-      articles.push(article);
-      continue;
-    }
-    articles.push({ ...article, blocks: yield* withVideoThumbnails(article.blocks, left) });
+    const wanted = article.blocks.filter(asks).length;
+    articles.push({ ...article, ...(yield* withVideos(article, left)) });
     left -= Math.min(wanted, left);
   }
   return {

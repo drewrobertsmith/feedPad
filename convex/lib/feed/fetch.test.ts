@@ -57,6 +57,27 @@ test("one fetch asks Vimeo for at most MAX_THUMBNAILS thumbnails, across all its
   expect(thumbnails).toHaveLength(MAX_THUMBNAILS);
 });
 
+test("a VideoPress video in a Feed's text is stored as its file; one past the asks is left out, and counted (FEED-222)", async () => {
+  const items = Array.from(
+    { length: MAX_THUMBNAILS + 1 },
+    (_, i) =>
+      `<item><title>v${i}</title><guid>v${i}</guid><link>https://a.example.com/v${i}</link><pubDate>${new Date(Date.UTC(2026, 10, 20, 10 - i)).toUTCString()}</pubDate>` +
+      `<content:encoded><![CDATA[<p>Watch.</p><iframe src="https://videopress.com/embed/4cLTLvf${i}?cover=1"></iframe>]]></content:encoded></item>`,
+  ).join('');
+  const feed = `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>Example</title><link>https://a.example.com</link>${items}</channel></rss>`;
+  const { layer } = on(async (url) => {
+    const id = /videos\/(\w+)$/.exec(url)?.[1];
+    return id ? new Response(JSON.stringify({ width: 1920, height: 1080, files: { hd: { mp4: 'demo_mp4_hd.mp4' } } })) : new Response(feed);
+  });
+  const outcome = await Effect.runPromise(fetchFeedEffect('https://a.example.com/feed').pipe(Effect.provide(layer)));
+  if (outcome._tag !== 'Fetched') throw new Error('expected a Feed');
+  expect(outcome.articles[0]).toMatchObject({
+    blocks: [{ type: 'paragraph' }, { type: 'video', kind: 'file', src: 'https://videos.files.wordpress.com/4cLTLvf0/demo_mp4_hd.mp4', width: 1920, height: 1080 }],
+    omitted: [],
+  });
+  expect(outcome.articles.at(-1)).toMatchObject({ blocks: [{ type: 'paragraph' }, { type: 'omitted', kind: 'embed' }], omitted: ['embed'] });
+});
+
 const hFeedPage =
   '<html><body><div class="h-feed"><div class="h-entry"><a class="u-url p-name" href="/posts/one">One</a><time class="dt-published" datetime="2026-12-01T00:00:00Z"></time></div></div></body></html>';
 

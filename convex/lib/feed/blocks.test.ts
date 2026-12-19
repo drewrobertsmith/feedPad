@@ -1,7 +1,7 @@
 import { parseDocument } from 'htmlparser2';
 import { describe, expect, test } from 'vitest';
 
-import { type Block, htmlToBlocks, httpsUrl, MAX_BLOCKS, MAX_DEPTH, MAX_ENTRIES, MAX_SIZE, MAX_SPANS, MAX_URL, NO_BASE } from './blocks';
+import { type ParsedBlock, htmlToBlocks, httpsUrl, MAX_BLOCKS, MAX_DEPTH, MAX_ENTRIES, MAX_SIZE, MAX_SPANS, MAX_URL, NO_BASE } from './blocks';
 import { MAX_BYTES } from './http';
 import { cpuMs } from '../../../test/cpu-time';
 
@@ -105,7 +105,7 @@ describe('hostile HTML never reaches the stored blocks (Q8)', () => {
     htmlToBlocks(unit.repeat(1000), BASE);
     // Timed against the parser on the same input, in CPU time, so neither a slower Mac nor a busy one moves the bound.
     const parse = cpuMs(() => parseDocument(html, { decodeEntities: true }));
-    let blocks: Block[] = [];
+    let blocks: ParsedBlock[] = [];
     const clean = cpuMs(() => ({ blocks } = htmlToBlocks(html, BASE)));
     // Like spans merge into one run, joined once. Rescanning the run on every merge cost 16 parses.
     expect(clean).toBeLessThan(parse * 5);
@@ -116,7 +116,7 @@ describe('hostile HTML never reaches the stored blocks (Q8)', () => {
     // One huge href repeated in 999 spans once cost hundreds of MB of JSON (FEE-68).
     const href = `https://a.example/${'p'.repeat(MAX_BYTES - 20_000)}`;
     const html = `<p><a href="${href}">${'<b>x</b>y'.repeat(999)}</a></p>`;
-    let block: Block | undefined;
+    let block: ParsedBlock | undefined;
     expect(cpuMs(() => ([block] = htmlToBlocks(html, BASE).blocks))).toBeLessThan(1000);
     if (block?.type !== 'paragraph') throw new Error('expected a paragraph');
     expect(block.spans.some((span) => span.href)).toBe(false);
@@ -370,7 +370,7 @@ test(`a page at the ${MAX_BYTES} byte fetch cap, all addresses, costs a few pars
   parseDocument(html, { decodeEntities: true });
   htmlToBlocks(unit.repeat(1000), BASE);
   const parse = cpuMs(() => parseDocument(html, { decodeEntities: true }));
-  let blocks: Block[] = [];
+  let blocks: ParsedBlock[] = [];
   const clean = cpuMs(() => ({ blocks } = htmlToBlocks(html, BASE)));
   expect(clean).toBeLessThan(parse * 5);
   // However many addresses, what's stored stays within the cap.

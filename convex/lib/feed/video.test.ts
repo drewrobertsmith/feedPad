@@ -37,6 +37,18 @@ describe('a video in an Article is kept, to be played in place (FEE-150)', () =>
     expect(block).toEqual({ type: 'video', kind: 'vimeo', id: '1243971093' });
   });
 
+  test('a VideoPress player keeps only its video id, to be looked up when the Article is stored (FEED-222)', () => {
+    const { block, omitted } = only('<iframe title="VideoPress Video Player" src="https://videopress.com/embed/4cLTLvfD?cover=1&amp;autoPlay=0&amp;hd=0" width="500" height="281"></iframe>');
+    expect(block).toEqual({ type: 'video', kind: 'videopress', id: '4cLTLvfD' });
+    expect(omitted).toEqual([]);
+  });
+
+  test("a TikTok player keeps only its video id (FEED-222)", () => {
+    const { block, omitted } = only('<iframe height="578" width="325" src="https://www.tiktok.com/player/v1/7718494003909381389?embed_from=oembed&amp;music_info=1&amp;autoplay=1"></iframe>');
+    expect(block).toEqual({ type: 'video', kind: 'tiktok', id: '7718494003909381389' });
+    expect(omitted).toEqual([]);
+  });
+
   test("a video in Ghost's cards (404 Media's pages) is kept too", () => {
     expect(only(`<figure class="kg-card kg-video-card"><div class="kg-video-container"><video src="${MP4}" width="720" height="1280"></video></div></figure>`).block).toMatchObject({ kind: 'file', src: MP4 });
     expect(only('<figure class="kg-card kg-embed-card"><iframe src="https://www.youtube.com/embed/ysEToJCBDzE?feature=oembed"></iframe></figure>').block).toEqual({ type: 'video', kind: 'youtube', id: 'ysEToJCBDzE', thumbnail: 'https://i.ytimg.com/vi/ysEToJCBDzE/hqdefault.jpg' });
@@ -65,6 +77,13 @@ describe("a video that isn't one feedPad can play stays left out (FEE-150, Q8)",
     ['a YouTube page that isn\'t a player', '<iframe src="https://www.youtube.com/watch?v=tfOgKEYbdV8"></iframe>', 'embed'],
     ['a malformed Vimeo id', '<iframe src="https://player.vimeo.com/video/abc"></iframe>', 'embed'],
     ['a look-alike Vimeo host', '<iframe src="https://player.vimeo.com.evil.example/video/1243971093"></iframe>', 'embed'],
+    ['a malformed VideoPress id', '<iframe src="https://videopress.com/embed/../../x"></iframe>', 'embed'],
+    ['a look-alike VideoPress host', '<iframe src="https://videopress.com.evil.example/embed/4cLTLvfD"></iframe>', 'embed'],
+    ['a VideoPress page that isn\'t a player', '<iframe src="https://videopress.com/v/4cLTLvfD"></iframe>', 'embed'],
+    ['a TikTok page that isn\'t a player', '<iframe src="https://www.tiktok.com/@someone/video/7718494003909381389"></iframe>', 'embed'],
+    ['a malformed TikTok id', '<iframe src="https://www.tiktok.com/player/v1/abc"></iframe>', 'embed'],
+    ['a look-alike TikTok host', '<iframe src="https://www.tiktok.com.evil.example/player/v1/7718494003909381389"></iframe>', 'embed'],
+    ['a TikTok player over http', '<iframe src="http://www.tiktok.com/player/v1/7718494003909381389"></iframe>', 'embed'],
   ])('%s is omitted, as before', (_, html, kind) => {
     const { block, omitted } = only(html);
     expect(block).toEqual({ type: 'omitted', kind });

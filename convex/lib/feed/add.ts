@@ -3,6 +3,7 @@ import { Cause, Effect, Option, Schema } from 'effect';
 import type { Id } from '../../_generated/dataModel';
 import { findFeedLinks, siteMeta, type FeedLink, type SiteMeta } from './discover';
 import { fetchFeedEffect, readLinks, readPage, type FetchOutcome } from './fetch';
+import { robotsAllow } from './robots';
 import { commonFeedUrls } from './find';
 import { FeedHttp, safeUrl } from './http';
 import { linkGroups, type LinkGroup } from './links';
@@ -186,6 +187,7 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
       // Groups already chosen: the page is followed by its links, with nothing guessed again (FEED-228).
       if (choice.links) {
         const read = yield* readLinks(outcome, choice.links);
+        if (read && !(yield* robotsAllow(outcome.url))) return fail('unreachable', true);
         if (read) return (yield* followedAt(outcome.url)) ?? { ok: true, feedUrl: outcome.url, outcome: read.outcome, meta, links: read.links, listing: read.listing };
       }
       // None advertised: a feed at a common address is still the site's (FEE-162), and failing that, the posts the
@@ -193,6 +195,8 @@ const findAt = Effect.fnUntraced(function* (typed: string, host: string, book: B
       const guessed = guess && !choice.links ? ((yield* guessFeed(outcome.url)) ?? (yield* markedUp(outcome))) : null;
       // Failing those too, the page's groups of links, for the User to choose from (FEED-228); the choice is no failure.
       const groups = !guessed && (choice.offerLinks || choice.links) ? linkGroups(outcome.body, outcome.url) : [];
+      // A site whose robots.txt keeps feedPad off the page refuses it, as one that answers 401 or 403 does (FEED-230).
+      if (groups.length > 0 && !(yield* robotsAllow(outcome.url))) return fail('unreachable', true);
       if (groups.length > 0) return { ok: false, answer: { ok: false, reason: 'choose-links', groups }, pass: typed };
       if (!guessed) return fail('no-feed-found');
       ({ url: feedUrl, outcome } = guessed);

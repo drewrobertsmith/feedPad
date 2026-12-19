@@ -176,7 +176,10 @@ export const newAddress = action({
         Effect.provide(ServerLayer),
       ),
     );
-    if (!found.ok) return found.answer;
+    if (!found.ok) {
+      if (found.failure) await ctx.runMutation(internal.feeds.recordAddFailure, found.failure);
+      return found.answer;
+    }
     const { feedUrl, outcome } = found;
     return ctx.runMutation(internal.feeds.moveFeed, {
       userId,

@@ -8,6 +8,7 @@ import { findFeed, type Book } from './add';
 import { NotFound, Unreachable } from './errors';
 import links from './fixtures/page-links.html?raw';
 import { FeedHttp } from './http';
+import { robotsAllows } from './robots';
 
 const PAGE = '<!doctype html><html><head></head><body><p>Home, with no feed advertised.</p></body></html>';
 
@@ -107,14 +108,16 @@ describe("a page's h-feed (FEED-164)", () => {
 
 describe("a page's links (FEED-228)", () => {
   const PAGE_URL = 'https://www.theinfatuation.com/chicago';
-  /** The trimmed Chicago page, with nothing else on its site: every guess is a 404. */
-  const chicago = (body = links) => {
+  const ROBOTS_URL = 'https://www.theinfatuation.com/robots.txt';
+  /** The trimmed Chicago page, with nothing else on its site but its robots.txt, when given: every guess is a 404. */
+  const chicago = (body = links, robots?: string) => {
     const fetched: string[] = [];
     const http = Layer.succeed(
       FeedHttp,
       FeedHttp.of({
         get: (url) => {
           fetched.push(url);
+          if (url === ROBOTS_URL && robots !== undefined) return Effect.succeed({ _tag: 'Fetched' as const, body: robots, url });
           return url === PAGE_URL ? Effect.succeed({ _tag: 'Fetched' as const, body, url }) : Effect.fail(new NotFound());
         },
         head: () => Effect.fail(new Unreachable()),
@@ -123,8 +126,8 @@ describe("a page's links (FEED-228)", () => {
     );
     return { http, fetched };
   };
-  const find = (options: Parameters<typeof findFeed>[2], body?: string) => {
-    const { http, fetched } = chicago(body);
+  const find = (options: Parameters<typeof findFeed>[2], body?: string, robots?: string) => {
+    const { http, fetched } = chicago(body, robots);
     return Effect.runPromise(findFeed(PAGE_URL, book, options).pipe(Effect.provide(http))).then((found) => ({ found, fetched }));
   };
   const GUIDES = '/chicago/guides/*';
@@ -192,8 +195,8 @@ describe("a page's links (FEED-228)", () => {
     });
     expect(articles.every((article) => article.publishedAt === undefined)).toBe(true);
     expect(found.listing).toEqual(articles.map(({ link }) => link));
-    // Chosen groups go straight to the page's links: no common paths are guessed again.
-    expect(fetched).toEqual([PAGE_URL]);
+    // Chosen groups go straight to the page's links: no common paths are guessed again, and the site's robots.txt is asked.
+    expect(fetched).toEqual([PAGE_URL, ROBOTS_URL]);
   });
 
   test('at most 30 links arrive, and the listing keeps every one of the chosen groups, up to 100', async () => {
@@ -207,6 +210,45 @@ describe("a page's links (FEED-228)", () => {
   test("a chosen group that isn't on the page is no group: with none left, its groups are offered again", async () => {
     const { found } = await find({ links: ['/chicago/gone/*', '/', '../../*'] });
     expect(found).toMatchObject({ ok: false, answer: { reason: 'choose-links', groups: [{ shape: GUIDES }, { shape: REVIEWS }, { shape: '/chicago/cuisines/*' }] } });
+  });
+
+  describe("the site's robots.txt (FEED-230)", () => {
+    const refused = { ok: false, answer: { ok: false, reason: 'unreachable' }, failure: { host: 'www.theinfatuation.com', reason: 'blocked' } };
+
+    test.each([
+      ['disallows every agent', 'User-agent: *\nDisallow: /'],
+      ['disallows feedPad by name, in any case', 'User-agent: Googlebot\nAllow: /\n\nUser-agent: FeedPad\nDisallow: /chicago'],
+      ['disallows the page by a wildcard', 'User-agent: *\nDisallow: /*/chicago$\nDisallow: /chi*go'],
+      ['disallows it by a longer rule than its Allow', 'User-agent: *\nAllow: /\nDisallow: /chicago'],
+    ])('a page whose robots.txt %s is refused as blocked, offered nothing and added by nothing', async (_case, robots) => {
+      expect((await find({ offerLinks: true }, undefined, robots)).found).toEqual(refused);
+      expect((await find({ links: [REVIEWS] }, undefined, robots)).found).toEqual(refused);
+    });
+
+    test.each([
+      ['is missing', undefined],
+      ['disallows only other agents', 'User-agent: ClaudeBot\nUser-agent: anthropic-ai\nDisallow: /\n\nUser-agent: *\nAllow: /'],
+      ['disallows other paths', 'User-agent: *\nDisallow: /chicago/search\nDisallow: /chicagoland\nDisallow:'],
+      ['allows the page by a longer rule than its Disallow', 'User-agent: *\nDisallow: /chi\nAllow: /chicago'],
+      ['gives feedPad its own rules, which replace those for every agent', 'User-agent: *\nDisallow: /\n\nuser-agent: feedpad # us\nAllow: /chicago'],
+      ['is not a robots.txt at all', '<html><body>Not found</body></html>'],
+    ])('a page whose robots.txt %s is offered its groups', async (_case, robots) => {
+      expect((await find({ offerLinks: true }, undefined, robots)).found).toMatchObject({ answer: { reason: 'choose-links' } });
+    });
+
+    test('a page with an h-feed never asks robots.txt: only link groups do', async () => {
+      const { found, fetched } = await find({ offerLinks: true }, `<html><body>${H_FEED}</body></html>`, 'User-agent: *\nDisallow: /');
+      expect(found).toMatchObject({ ok: true });
+      expect(fetched).not.toContain(ROBOTS_URL);
+    });
+
+    test('patterns made to be slow to match are matched quickly, on a long path', () => {
+      // As a regex, `/.*a.*a…b` against a long run of `a`s backtracks for ages.
+      const robots = `User-agent: *\n${Array.from({ length: 200 }, () => `Disallow: /${'*a'.repeat(50)}b`).join('\n')}`;
+      const start = performance.now();
+      expect(robotsAllows(robots, new URL(`https://site.example.com/${'a'.repeat(2000)}`))).toBe(true);
+      expect(performance.now() - start).toBeLessThan(1000);
+    });
   });
 
   test('a page with a feed is followed by its feed: chosen groups change nothing', async () => {

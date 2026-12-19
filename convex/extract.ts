@@ -71,7 +71,8 @@ export const expire = internalMutation({
 
 /**
  * Stores what reading a claimed Article's page came to. An Article that's gone, or not claimed,
- * is left alone. The Article itself changes only when the page brings a lead image it lacked.
+ * is left alone. The Article itself changes only when the page brings a lead image it lacked, or names an Article
+ * from a followed page's links.
  */
 export const record = internalMutation({
   args: { articleId: v.id('articles'), outcome: vExtractOutcome },
@@ -91,6 +92,9 @@ export const record = internalMutation({
     } else {
       await ctx.db.patch(read._id, { state: 'failed' });
     }
+    // An Article from a followed page's links is named and described by its own page, which can't date it (FEED-231).
+    const feed = outcome.title || outcome.subtitle ? await ctx.db.get(article.feedId) : null;
+    if (feed?.linkGroups) await ctx.db.patch(articleId, { ...(outcome.title ? { title: outcome.title } : {}), ...(outcome.subtitle ? { subtitle: outcome.subtitle } : {}) });
     // The page's own image stands in when the Feed gave none, for All and for the fallback.
     if (!article.imageUrl && outcome.imageUrl) {
       await ctx.db.patch(articleId, { imageUrl: outcome.imageUrl, ...(outcome.imageSize ? { imageSize: outcome.imageSize } : {}) });

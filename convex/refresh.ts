@@ -16,6 +16,8 @@ import { bookNextFetch, ensureFetchBooked } from './lib/feed/timer';
 import { vFetchFailure, vStoredArticle, vValidators, type StoredArticle } from './lib/feed/validators';
 import { feedName } from './lib/feed/name';
 
+/** A followed page's new links whose own pages one check reads (FEED-231). */
+const PAGES_A_CHECK = 10;
 /** How long a Feed handed to a fetch stays out of the next tick, so a slow fetch isn't doubled. */
 const LEASE = 10 * 60_000;
 /** Feeds started per tick; the rest wait for the next one. */
@@ -178,7 +180,7 @@ export const recordFetch = internalMutation({
       // A link is new when the page didn't list it last time and the Feed doesn't hold it: first seen dates it, wherever
       // it sits on the page (FEED-229, so T81 never applies). The listing is then what's on the page now.
       const seen = new Set((await scheduleOf(ctx, feedId))?.listing);
-      await storeNewArticles(ctx, feed.userId, feedId, articles.filter(({ guid }) => !seen.has(guid)), now, { added: false, firstSeen: true });
+      await storeNewArticles(ctx, feed.userId, feedId, articles.filter(({ guid }) => !seen.has(guid)), now, { added: false, firstSeen: true, readAtMost: PAGES_A_CHECK });
     } else {
       await storeNewArticles(ctx, feed.userId, feedId, articles, now, { added: false });
     }

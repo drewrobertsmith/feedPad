@@ -11,8 +11,8 @@ import { boundNesting } from './nesting';
 /** A fetch keeps a Feed's newest Articles, up to this many (T18). */
 export const MAX_ARTICLES = 100;
 const MAX_FEED_TITLE = 200;
-const MAX_TITLE = 300;
-const MAX_SUBTITLE = 500;
+export const MAX_TITLE = 300;
+export const MAX_SUBTITLE = 500;
 const MAX_GUID = 500;
 export const MAX_IMAGE_URL = 2048;
 /** An Article credits at most this many authors, each at most this long (FEE-41). */

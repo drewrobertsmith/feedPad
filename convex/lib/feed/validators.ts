@@ -126,6 +126,9 @@ export type ReadingPage = Infer<typeof vReadingPage>;
 export const vImageSize = v.object({ width: v.number(), height: v.number() });
 
 /** What reading an Article's page came to: its blocks, or a failure. Either may bring the page's image, and its size. */
+/** The page's own title and Subtitle, for an Article from a followed page's links (FEED-231). */
+const vPageWords = { title: v.optional(v.string()), subtitle: v.optional(v.string()) };
+
 export const vExtractOutcome = v.union(
   v.object({
     _tag: v.literal('Extracted'),
@@ -133,8 +136,9 @@ export const vExtractOutcome = v.union(
     omitted: v.array(vOmittedKind),
     imageUrl: v.optional(v.string()),
     imageSize: v.optional(vImageSize),
+    ...vPageWords,
   }),
-  v.object({ _tag: v.literal('Failed'), imageUrl: v.optional(v.string()), imageSize: v.optional(vImageSize) }),
+  v.object({ _tag: v.literal('Failed'), imageUrl: v.optional(v.string()), imageSize: v.optional(vImageSize), ...vPageWords }),
 );
 
 /** An Article as a fetch hands it to be stored: fields and its cleaned content. */

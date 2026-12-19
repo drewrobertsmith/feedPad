@@ -8,6 +8,14 @@ export function beforeTagline(site: string): string {
   return site.split(TAGLINE)[0];
 }
 
+/** Where a page's title names its site: "Leo's Steaks Review - Chicago - The Infatuation". Never a colon, which headlines use. */
+const SITE_NAMED = /\s[-|–—·]\s/;
+
+/** A page's title before it names its site (FEED-231), so an Article's headline stays whole; one that would cut to nothing is kept. */
+export function beforeSiteName(title: string): string {
+  return title.split(SITE_NAMED)[0].trim() || title;
+}
+
 /** A name before its byline ("Stratechery by Ben Thompson" → "Stratechery"). */
 export function beforeByline(name: string): string {
   return name.split(BYLINE)[0];

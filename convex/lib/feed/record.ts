@@ -93,6 +93,7 @@ export async function heldArticle(
  * what's already stored, not within the batch. When any new one is summary only, its Feed's
  * pages are read next (T8). `added`: this is the fetch that adds the Feed, which dates undated Articles apart.
  * `firstSeen`: their order says nothing of their age, so every one not held is new (a page's links, FEED-229).
+ * `readAtMost`: only so many new pages are read; the rest are never fetched and fall back at once (FEED-231).
  */
 export async function storeNewArticles(
   ctx: MutationCtx,
@@ -100,7 +101,7 @@ export async function storeNewArticles(
   feedId: Id<'feeds'>,
   fetched: StoredArticle[],
   now: number,
-  { added, firstSeen = false }: { added: boolean; firstSeen?: boolean },
+  { added, firstSeen = false, readAtMost = Infinity }: { added: boolean; firstSeen?: boolean; readAtMost?: number },
 ) {
   const articles = dated(fetched, now, added);
   // One run reads a Feed's pages at a time: one already going picks up what's stored now (T24).
@@ -142,11 +143,17 @@ export async function storeNewArticles(
         if (backfill.imageUrl) toHash.push(existing._id);
         return 'skipped';
       }
+      // Claimed in the fetch's order, before anything is awaited, so the first ones are read.
+      const toRead = extraction === 'pending' && readAtMost-- > 0;
       const articleId = await ctx.db.insert('articles', { userId, feedId, ...fields });
       published.push(fields.publishedAt);
       if (fields.imageUrl) toHash.push(articleId);
       await ctx.db.insert('articleBodies', { userId, articleId, blocks, omitted });
       if (extraction !== 'pending') return 'stored';
+      if (!toRead) {
+        await ctx.db.insert('pageReads', { articleId, feedId, userId, state: 'failed' });
+        return 'stored';
+      }
       // Its page is read later, tracked apart from the Article so All doesn't re-run meanwhile (FEE-62).
       await ctx.db.insert('pageReads', { articleId, feedId, userId, state: 'pending' });
       return 'to-read';

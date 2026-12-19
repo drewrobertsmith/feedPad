@@ -14,6 +14,7 @@ import { cpuMs } from '../../../test/cpu-time';
 import article from './fixtures/page-article.html?raw';
 import index from './fixtures/page-index.html?raw';
 import paywall from './fixtures/page-paywall.html?raw';
+import review from './fixtures/page-review.html?raw';
 import streamed from './fixtures/page-streamed.html?raw';
 
 const URL = 'https://calmnotes.example/2026/slow-reading';
@@ -54,14 +55,14 @@ describe('extracting an Article from its page (FEE-25, T8)', () => {
   });
 
   test('a page with no Article on it fails, so the Reading view falls back (Q6)', () => {
-    expect(extractFromPage(index, 'https://calmnotes.example/')).toEqual({ _tag: 'Failed' });
+    // Its own title comes along, for an Article from a followed page's links (FEED-231).
+    expect(extractFromPage(index, 'https://calmnotes.example/')).toEqual({ _tag: 'Failed', title: 'Calm Notes' });
   });
 
   test('a page behind a paywall fails rather than storing its teaser, and keeps its image for the fallback', () => {
-    expect(extractFromPage(paywall, 'https://daily.example/long-game')).toEqual({
-      _tag: 'Failed',
-      imageUrl: 'https://daily.example/img/long-game.jpg',
-    });
+    const outcome = extractFromPage(paywall, 'https://daily.example/long-game');
+    expect(outcome).toMatchObject({ _tag: 'Failed', imageUrl: 'https://daily.example/img/long-game.jpg' });
+    expect(outcome).not.toHaveProperty('blocks');
   });
 
   test("markup that isn't a page at all fails quietly, never throws", () => {
@@ -307,4 +308,30 @@ test("a Windows-1252 page declared by its <meta charset> reads correctly in the 
   const outcome = await Effect.runPromise(fetchAndExtractEffect(URL).pipe(Effect.provide(http)));
   if (outcome._tag !== 'Extracted') throw new Error('expected the page to be read');
   expect(flatten(outcome.blocks)).toContain(sentence);
+});
+
+describe("a page's own title and Subtitle, for an Article from a followed page's links (FEED-231)", () => {
+  const REVIEW = 'https://www.theinfatuation.com/chicago/reviews/leos-steaks';
+  const page = (head: string) => `<html><head>${head}</head><body><p>Hi.</p></body></html>`;
+
+  test('og:title cut where the site is named, og:description and og:image; never the page\'s dates', () => {
+    expect(extractFromPage(review, REVIEW)).toEqual({
+      _tag: 'Failed',
+      title: "Leo's Steaks Review",
+      subtitle: 'A tiny counter in Logan Square doing one sandwich, very well.',
+      imageUrl: 'https://res.cloudinary.example/leos-steaks.jpg',
+    });
+  });
+
+  test.each([
+    ['falls back to <title>', '<title>Taan | The Infatuation</title>', 'Taan'],
+    ['keeps a headline whole at its colon', '<meta property="og:title" content="The Hit List: New Chicago Restaurants To Try Right Now - Chicago - The Infatuation">', 'The Hit List: New Chicago Restaurants To Try Right Now'],
+    ['is clipped when absurdly long', `<title>${'Long '.repeat(200)}</title>`, 'Long '.repeat(60).trim()],
+  ])('a title %s', (_case, head, title) => {
+    expect(extractFromPage(page(head), REVIEW)).toMatchObject({ title });
+  });
+
+  test('a page with no title or description gives neither', () => {
+    expect(extractFromPage(page('<title>  </title>'), REVIEW)).toEqual({ _tag: 'Failed' });
+  });
 });

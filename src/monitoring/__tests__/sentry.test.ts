@@ -45,6 +45,20 @@ describe('initSentry', () => {
     expect(initOptions().dsn).toMatch(/^https:\/\/[0-9a-f]+@[\w.]+\.ingest\.(us\.)?sentry\.io\/\d+$/);
   });
 
+  test.each([
+    [false, true],
+    [true, false],
+  ])('in a build with __DEV__ %s, reporting is on: %s', (dev, enabled) => {
+    const app = globalThis as unknown as { __DEV__: boolean };
+    const was = app.__DEV__;
+    app.__DEV__ = dev;
+    try {
+      expect(initOptions()).toMatchObject({ enabled, enableNative: enabled });
+    } finally {
+      app.__DEV__ = was;
+    }
+  });
+
   test('sends default PII and Sentry Logs', () => {
     const options = initOptions();
     expect(options.sendDefaultPii).toBe(true);

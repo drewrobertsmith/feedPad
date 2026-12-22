@@ -18,6 +18,7 @@ import {
   type ArticleView,
   type ChipsView,
   type RemoveFeed,
+  type RenameFeed,
   type TryAgain,
   type FeedsData,
   type LastUpdatedView,
@@ -291,6 +292,19 @@ function useRemoveFeed(): RemoveFeed {
   };
 }
 
+function useRenameFeed(): RenameFeed {
+  // The chip takes its new name at once, and gives it back if the server never does. Cleared, only the server knows the site's.
+  const rename = useMutation(api.feeds.rename).withOptimisticUpdate((store, { id, name }) => {
+    const chips = store.getQuery(api.feeds.chips, {});
+    if (chips && name) store.setQuery(api.feeds.chips, {}, chips.map((chip) => (chip.id === id ? { ...chip, title: name } : chip)));
+  });
+  return async (id, name) => {
+    const outcome = (await rename({ id, name }).catch(() => null))?.ok ? 'ok' : 'failed';
+    trail('feed.renamed', { feedId: id, outcome });
+    return outcome;
+  };
+}
+
 function useTryAgain(feedId: string): TryAgain {
   const fetchNow = useAction(api.feeds.tryAgain);
   const [trying, setTrying] = useState(false);
@@ -321,6 +335,7 @@ const convexFeeds: FeedsData = {
   useAll,
   useChips,
   useRemoveFeed,
+  useRenameFeed,
   useTryAgain,
   useArticle,
   usePrefetchArticle,

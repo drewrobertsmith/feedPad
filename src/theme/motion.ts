@@ -58,6 +58,12 @@ export const motion = {
    */
   fabExtend: { duration: 300, easing: [0.2, 0, 0, 1], slide: 8 },
   /**
+   * A long-pressed chip opening for Remove and Rename (D79), and closing: it grows at both ends over `duration` on
+   * Material's emphasized curve, its neighbours moving with it, and each button fades in once there's room (`fadeIn`),
+   * or out before anything slides over it (`fadeOut`).
+   */
+  chipEdit: { duration: 300, easing: [0.2, 0, 0, 1], fadeIn: { delay: 100, duration: 150 }, fadeOut: 50 },
+  /**
    * Back to top (FEED-178): a fast scroll you can watch rather than a jump, from where you are or, from further down,
    * from `screens` window heights up, over `duration` on Material's emphasized-decelerate curve, like a fling landing.
    */

@@ -15,7 +15,7 @@ import { useScrollLine } from '@/components/scroll-line';
 import { StatusBarBacking } from '@/components/status-bar-backing';
 import { TopBar } from '@/components/top-bar';
 import { useEnvironment } from '@/environment';
-import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, type FeedChip } from '@/feeds/feeds-data';
+import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, useRenameFeed, type FeedChip } from '@/feeds/feeds-data';
 import { useHeldChips } from '@/feeds/held-order';
 import { useNewArticles } from '@/feeds/use-new-articles';
 import { useShownRows } from '@/feeds/use-shown-rows';
@@ -24,6 +24,7 @@ import { AccountButton } from '@/screens/account/account-sheet';
 import { useSheet, useStartState } from '@/navigation/start-state';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { AddFeedSheet } from '@/screens/add-feed-sheet';
+import { useChipEdit } from '@/screens/chip-edit';
 import { ChipRow } from '@/screens/chip-row';
 import { FloatingButton, useFloatingButtonRoom } from '@/screens/floating-button';
 import { floatingButtonMode } from '@/screens/floating-button-motion';
@@ -67,6 +68,14 @@ function useConfirmRemove(onRemoved: () => void) {
     />
   );
   return { ask: setAsking, dialog };
+}
+
+/** Renaming a Feed (D79): a name that didn't reach the server says so, and the old one is back (Q5). */
+function useRenameChip() {
+  const rename = useRenameFeed();
+  return async (chip: FeedChip, name: string) => {
+    if ((await rename(chip.id, name)) === 'failed') ToastAndroid.show(`Couldn't rename ${chip.title}. Try again.`, ToastAndroid.SHORT);
+  };
 }
 
 /** Offline, a pull asks for nothing: the spinner ends at once and the line says why (FEE-32). */
@@ -156,10 +165,10 @@ const FAR_DOWN_SCREENS = 2;
  * The Feeds section: All, or one Feed's Articles, newest first (Q1, P5, P12), under the chip
  * row (P9). The chosen chip lives in the route (`?feed=`), so it can be linked to (until you choose, the one you
  * left stands in for an empty one: FEE-130, FEE-146); a link's value is untrusted, so anything but one of the User's chips means All (Q25).
- * Adding a Feed is a sheet over it, from the floating button (FEE-45, FEED-176); removing one is in its chip's menu (FEE-97). New Articles that
+ * Adding a Feed is a sheet over it, from the floating button (FEE-45, FEED-176); removing or renaming one is on its chip, long-pressed (D79). New Articles that
  * arrive while you're scrolled down wait above you, your place held, and the floating button says so (FEE-102, FEED-178).
  * `startAtOffset` opens the list where you left it (FEE-130). A state gallery world may start with a sheet or a
- * chip's menu open, or the list scrolled to a row, through its start state (FEE-105).
+ * chip being edited, or the list scrolled to a row, through its start state (FEE-105).
  */
 export function FeedsScreen({
   feed,
@@ -230,6 +239,8 @@ export function FeedsScreen({
     choose(feedId);
   };
   const { ask: confirmRemove, dialog: removeDialog } = useConfirmRemove(() => choose(null));
+  const chipEdit = useChipEdit();
+  const renameChip = useRenameChip();
   const addSheet = <AddFeedSheet open={adding} onClose={() => setAdding(false)} onFeed={showFeed} />;
 
   const header = (
@@ -240,7 +251,7 @@ export function FeedsScreen({
         trailing={<AccountButton />}
       />
       {chips.length > 0 ? (
-        <ChipRow chips={chips} selected={selection} onSelect={choose} onRemove={confirmRemove} />
+        <ChipRow chips={chips} selected={selection} onSelect={choose} onRemove={confirmRemove} onRename={renameChip} edit={chipEdit} />
       ) : null}
       {selectedChip && selection === selectedChip.id ? (
         // A Feed's page: whether it's not updating (FEE-127), and never a dead end when it has no Articles (Q34).
@@ -272,7 +283,7 @@ export function FeedsScreen({
   }
 
   return (
-    <View className="flex-1 bg-background">
+    <View testID="feeds-screen" className="flex-1 bg-background" {...chipEdit.outside}>
       <ChipSwitch index={shown.index} slide={slide}>
         <ArrivalProvider arrived={newArticles.arrived}>
         <AnimatedLegendList
@@ -281,6 +292,8 @@ export function FeedsScreen({
           refScrollView={backToTop.scrollView}
           drawDistance={backToTop.drawDistance}
           testID="all-list"
+          // A renamed chip's Save counts on the first tap, with the keyboard up (D79).
+          keyboardShouldPersistTaps="handled"
           data={newArticles.articles}
           // New Articles at the top push the rows below down on the UI thread (FEE-104, FEED-219).
           itemLayoutAnimation={rowsMakeRoom(reduceMotion)}

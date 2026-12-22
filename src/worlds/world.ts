@@ -134,10 +134,12 @@ export type WorldSpec = {
   network?: 'offline';
   /** The chosen Feed's chip, by id: All shows only its Articles (P5). */
   feed?: string;
-  /** The chip whose menu starts open, by its Feed's id (the state gallery; tests long-press it, FEE-97). */
-  chipMenu?: string;
+  /** The chip that starts long-pressed, or being named (D79; the state gallery; tests press it). */
+  chipEdit?: { id: string; naming?: true };
   /** Removing a Feed doesn't reach the server. */
   removes?: 'fail';
+  /** Renaming a Feed doesn't reach the server (D79). */
+  renames?: 'fail';
   /** The Article the Reading view opens. Defaults to one with every kind of block. */
   article?:
     | 'full'
@@ -170,6 +172,8 @@ export type FeedsLog = {
   refreshes: number;
   read: string[];
   removed: string[];
+  /** Names given (D79), as sent. */
+  renamed: { id: string; name: string }[];
   /** Articles whose loading began as a row was touched (FEE-114). */
   prefetched: string[];
   /** Feeds Try again fetched (FEE-128). */
@@ -187,6 +191,7 @@ const emptyLog = (): FeedsLog => ({
   refreshes: 0,
   read: [],
   removed: [],
+  renamed: [],
   prefetched: [],
   triedAgain: [],
   moved: [],
@@ -372,6 +377,11 @@ export function worldFeeds(
     reversed = !reversed;
     chipListeners.forEach((listener) => listener());
   };
+  let givenNames: Readonly<Record<string, string>> = {};
+  const nameChip = (id: string, name: string) => {
+    givenNames = { ...givenNames, [id]: name };
+    chipListeners.forEach((listener) => listener());
+  };
   const dropChip = (id: string) => {
     removedIds = new Set([...removedIds, id]);
     chipListeners.forEach((listener) => listener());
@@ -461,10 +471,11 @@ export function worldFeeds(
       const removed = useSyncExternalStore(subscribeChips, () => removedIds);
       useSyncExternalStore(subscribeChips, () => failingSince);
       useSyncExternalStore(subscribeChips, () => failingReason);
+      const names = useSyncExternalStore(subscribeChips, () => givenNames);
       const backwards = useSyncExternalStore(subscribeChips, () => reversed);
       const back = useSyncExternalStore(subscribeChips, () => returnedIds);
       if (feeds === 'loading') return { status: 'loading' };
-      const chips = [...(feeds === 'none' ? [] : someChips), ...added].filter((chip) => !removed.has(chip.id)).map(withHealth);
+      const chips = [...(feeds === 'none' ? [] : someChips), ...added].filter((chip) => !removed.has(chip.id)).map(withHealth).map((chip) => ({ ...chip, title: names[chip.id] || chip.title }));
       const ordered = backwards ? chips.toReversed() : chips;
       // As the server sends them: Returns first, newest first, flagged; then the rest in their order (FEE-156).
       const returns = back.flatMap((id) => ordered.filter((chip) => chip.id === id)).map((chip) => ({ ...chip, returned: true }));
@@ -475,6 +486,12 @@ export function worldFeeds(
       if (spec.removes === 'fail') return 'failed';
       log.removed.push(id);
       dropChip(id);
+      return 'ok';
+    },
+    useRenameFeed: () => async (id, name) => {
+      if (spec.renames === 'fail') return 'failed';
+      log.renamed.push({ id, name });
+      nameChip(id, name);
       return 'ok';
     },
     useTryAgain: (feedId) => {

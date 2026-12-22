@@ -45,7 +45,7 @@ export const GALLERY: readonly GalleryEntry[] = [
     worlds: SIGN_IN_WORLDS,
     render: () => <SignInScreen />,
   },
-  { screen: 'All', worlds: ALL_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} />, start: (spec) => ({ chipMenu: spec.chipMenu }) },
+  { screen: 'All', worlds: ALL_WORLDS, render: (spec) => <FeedsScreen feed={spec.feed} />, start: (spec) => ({ chipEdit: spec.chipEdit }) },
   // New Articles arriving a moment after the world opens (FEE-102): scrolled worlds start at the fifth row.
   {
     screen: 'New Articles',

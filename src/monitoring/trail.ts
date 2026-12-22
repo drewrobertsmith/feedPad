@@ -16,6 +16,7 @@ export const TRAIL_ACTIONS = [
   'feed.previewed',
   'feed.new-address',
   'feed.removed',
+  'feed.renamed',
   'feed.try-again',
   'feeds.refreshed',
 ] as const;

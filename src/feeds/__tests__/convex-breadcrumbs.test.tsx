@@ -10,6 +10,7 @@ import {
   usePrefetchArticle,
   useRefresh,
   useRemoveFeed,
+  useRenameFeed,
   useTryAgain,
 } from '@/feeds/feeds-data';
 import { trail } from '@/monitoring/trail';
@@ -27,7 +28,7 @@ jest.mock('convex/react', () => ({
   useConvexConnectionState: () => ({ isWebSocketConnected: true, hasEverConnected: true }),
   useQuery: () => undefined,
   useConvex: () => ({ watchQuery: () => ({ onUpdate: () => () => {} }) }),
-  useMutation: (fn: { name: string }) => answer(fn.name),
+  useMutation: (fn: { name: string }) => Object.assign(answer(fn.name), { withOptimisticUpdate: () => answer(fn.name) }),
   useAction: (fn: { name: string }) => answer(fn.name),
 }));
 jest.mock('../../../convex/_generated/api', () => ({
@@ -115,6 +116,19 @@ describe('Feeds', () => {
       await result.current('f1');
     });
     expect(trailed.mock.calls).toEqual([['feed.removed', { feedId: 'f1', outcome }]]);
+  });
+
+  test.each([
+    ['ok', { ok: true }, 'ok'],
+    ['failed', new Error('offline'), 'failed'],
+    ['refused', { ok: false, reason: 'invalid-name' }, 'failed'],
+  ])('renaming a Feed, never with the name (Q12): %s', async (_, response, outcome) => {
+    mockAnswers = { 'feeds:rename': response };
+    const { result } = await renderHook(() => useRenameFeed(), { wrapper });
+    await act(async () => {
+      expect(await result.current('f1', 'Private name')).toBe(outcome);
+    });
+    expect(trailed.mock.calls).toEqual([['feed.renamed', { feedId: 'f1', outcome }]]);
   });
 
   test.each([

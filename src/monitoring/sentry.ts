@@ -79,6 +79,10 @@ export function useScreenTracking() {
 export function initSentry() {
   Sentry.init({
     dsn,
+    // Dev builds would bury the real crashes in Fast Refresh noise. To test reporting, make a release build.
+    // `enabled` covers JavaScript only; the native SDK ignores it and needs its own switch.
+    enabled: !__DEV__,
+    enableNative: !__DEV__,
     // Named after the commit by the build's app config, the same name its source maps upload under (T50).
     // Unset outside a git checkout, when Sentry's default name applies.
     release: process.env.EXPO_PUBLIC_SENTRY_RELEASE,

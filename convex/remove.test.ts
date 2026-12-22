@@ -19,6 +19,7 @@ const modules = import.meta.glob('./**/*.ts');
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.setSystemTime(NOW);
 });
 afterEach(() => vi.useRealTimers());
 const NOW = Date.UTC(2026, 10, 21, 12);

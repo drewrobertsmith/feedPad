@@ -18,6 +18,13 @@ const NOW = Date.UTC(2026, 10, 21, 12);
 const HOUR = 3_600_000;
 const MINUTE = 60_000;
 
+// All shows only the last 30 days, so the clock stays near the Articles' fixed dates.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
+
 /** User A follows these Feeds, each with one Article published `ago` before NOW. */
 async function setup(feeds: { title: string; ago: number }[]) {
   const t = convexTest(schema, modules);
@@ -139,12 +146,6 @@ describe('quiet chips sit rarest first (FEE-155)', () => {
 });
 
 describe('a Return brings its chip to the front (FEE-156)', () => {
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(NOW);
-  });
-  afterEach(() => vi.useRealTimers());
-
   /** The `i`th Feed gets a post published at `publishedAt`, stored now (the clock's time). */
   const post = (s: Awaited<ReturnType<typeof setup>>, i: number, publishedAt: number, guid = `p${i}-${publishedAt}`) =>
     s.t.run(async (ctx) => {

@@ -29,6 +29,9 @@ const FEED_URL = 'https://www.theverge.com/rss/partner/subscriber-only-full-feed
 /** The fake network: every test answers fetches itself; nothing reaches the real one. */
 const network = vi.fn<(url: string) => Promise<Response>>();
 beforeEach(() => {
+  // All shows only the last 30 days, so the clock stays near the fixtures' fixed dates.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(Date.UTC(2026, 11, 6, 12));
   network.mockReset();
   network.mockImplementation(async () => new Response(verge, { status: 200 }));
   vi.stubGlobal('fetch', (url: string) => network(url));
@@ -46,6 +49,7 @@ afterEach(async () => {
     }
   }
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function setup() {

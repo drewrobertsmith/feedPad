@@ -101,6 +101,18 @@ describe('planRound', () => {
     expect(sdk.eligible).toBe(true);
   });
 
+  test("Expo's own packages don't hold the SDK set back, but others' do (T91)", () => {
+    const excluded = ['expo', 'expo-router'];
+    const sdkWanted = { expo: '58.1.0', 'expo-router': '58.0.33' };
+    expect(planRound(inputs({ excluded, sdkWanted }), NOW).sdk).toMatchObject({ eligible: true, eligibleOn: null });
+    const { sdk } = planRound(inputs({ excluded, sdkWanted: { ...sdkWanted, 'react-native-reanimated': '4.8.0' } }), NOW);
+    expect(sdk).toMatchObject({ eligible: false, eligibleOn: '2026-12-03' });
+  });
+
+  test("Expo's own packages are never listed as exceptions to take out (T91)", () => {
+    expect(planRound(inputs({ excluded: ['expo', 'expo-router'] }), new Date('2026-12-20T00:00:00Z')).exceptions).toEqual([]);
+  });
+
   test('an update that is not two weeks old yet says when it will be', () => {
     const { notYet, safe } = planRound(inputs(), NOW);
     expect(notYet).toContainEqual(expect.objectContaining({ name: 'uniwind', to: '1.14.0', eligibleOn: '2026-12-01' }));

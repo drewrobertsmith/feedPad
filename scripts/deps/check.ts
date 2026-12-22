@@ -57,11 +57,11 @@ const table = (rows: Move[], extra?: (row: Move) => string) =>
 function markdown(round: Round, date: string) {
   const note = (r: Move) => r.note ?? '';
   const sdk = round.sdk.rows.length
-    ? `${round.sdk.eligible ? 'Eligible now' : `Not yet: every version Expo wants is two weeks old on **${round.sdk.eligibleOn}**`}. Move it with \`expo install --fix\`.\n\n${table(round.sdk.rows, note)}`
+    ? `${round.sdk.eligible ? 'Eligible now' : `Not yet: every version Expo wants of others' packages is two weeks old on **${round.sdk.eligibleOn}**`}. Move it with \`expo install --fix\`.\n\n${table(round.sdk.rows, note)}`
     : '_In line with Expo._\n';
   return [
     `# Dependency round, ${date}`,
-    `Two-week rule: nothing newer than ${MIN_DATE(date)} (T52). Moved on its own: patch and minor updates, dev tools. Everything else is for the owner.\n`,
+    `Two-week rule: nothing newer than ${MIN_DATE(date)} (T52), except Expo's own packages in the SDK set (T91). Moved on its own: patch and minor updates, dev tools. Everything else is for the owner.\n`,
     `## Moved: app dependencies\n\n${table(round.safe, note)}`,
     `## Moved: dev tools\n\n${table(round.dev, note)}`,
     `## For the owner: Expo SDK set\n\n${sdk}`,

@@ -1,7 +1,7 @@
 /**
  * A dependency round (FEE-142): from what's installed, the registry's release dates and Expo's pins, what may move on
  * its own (patch and minor updates, dev tools) and what's left for the owner. Pure: the CLI (`check.ts`) gathers the
- * inputs. Nothing younger than two weeks is ever offered (T52).
+ * inputs. Nothing younger than two weeks is ever offered (T52), except Expo's own packages in the SDK set (T91).
  */
 
 export const MIN_AGE_DAYS = 14;
@@ -16,7 +16,7 @@ export type RoundInputs = {
   sdkPinned: string[];
   /** What `expo install --check` wants instead of what's installed. */
   sdkWanted: Record<string, string>;
-  /** `bunfig.toml`'s `minimumReleaseAgeExcludes`: the recorded exceptions. */
+  /** `bunfig.toml`'s `minimumReleaseAgeExcludes`: Expo's own packages (T91) and the recorded exceptions. */
   excluded: string[];
   /** `package.json`'s `patchedDependencies`, by package name. */
   patched: string[];
@@ -33,7 +33,7 @@ export type Round = {
   zeroMinor: Move[];
   /** Major updates: each needs its own ticket. */
   major: Move[];
-  /** The Expo SDK set: moves together, once every version Expo wants is two weeks old. */
+  /** The Expo SDK set: moves together, once every version Expo wants of others' packages is two weeks old. */
   sdk: { rows: Move[]; eligible: boolean; eligibleOn: string | null };
   /** Updates that exist but aren't two weeks old yet, and when they will be. */
   notYet: (Move & { eligibleOn: string })[];
@@ -44,6 +44,9 @@ export type Round = {
 };
 
 const NOTES: Record<string, string> = { effect: 'then `bun run repos:effect`, so the vendored source matches (T38)' };
+
+/** Expo's own packages: on the exclusion list for good (T91), not exceptions that age out. */
+const EXPO_OWN = /^(@expo\/.+|expo(-.+)?|babel-preset-expo|jest-expo|eslint-config-expo|noxcturnal)$/;
 
 type Version = [number, number, number];
 const parse = (v: string): Version | null => {
@@ -72,6 +75,8 @@ function newer(dep: Dep, times: Record<string, string>) {
 export function planRound(inputs: RoundInputs, now: Date): Round {
   const cutoff = new Date(now.getTime() - MIN_AGE_DAYS * 864e5).toISOString();
   const old = (at: string) => at <= cutoff;
+  const exempt = (name: string) => inputs.excluded.includes(name) && EXPO_OWN.test(name);
+  const exception = (name: string) => inputs.excluded.includes(name) && !exempt(name);
   const round: Round = {
     safe: [],
     dev: [],
@@ -94,7 +99,7 @@ export function planRound(inputs: RoundInputs, now: Date): Round {
       ...(NOTES[dep.name] ? { note: NOTES[dep.name] } : {}),
     });
 
-    if (inputs.excluded.includes(dep.name) && times[dep.installed]) {
+    if (exception(dep.name) && times[dep.installed]) {
       const agesInOn = plusDays(times[dep.installed], MIN_AGE_DAYS);
       round.exceptions.push({ name: dep.name, installed: dep.installed, agesInOn, agedIn: date(now) >= agesInOn });
     }
@@ -102,7 +107,7 @@ export function planRound(inputs: RoundInputs, now: Date): Round {
     if (inputs.sdkPinned.includes(dep.name)) {
       const wanted = inputs.sdkWanted[dep.name];
       // An exception kept ahead of Expo on purpose: `expo install --fix` would take it back down.
-      const ahead = inputs.excluded.includes(dep.name) && compare(parse(wanted ?? '') ?? [0, 0, 0], parse(dep.installed) ?? [0, 0, 0]) < 0;
+      const ahead = exception(dep.name) && compare(parse(wanted ?? '') ?? [0, 0, 0], parse(dep.installed) ?? [0, 0, 0]) < 0;
       if (wanted) round.sdk.rows.push({ ...move(wanted), ...(ahead ? { note: 'an exception, ahead of Expo on purpose: keep it' } : {}) });
       continue;
     }
@@ -128,12 +133,13 @@ export function planRound(inputs: RoundInputs, now: Date): Round {
     }
   }
 
-  // The SDK set moves together, so it waits for its youngest wanted version.
-  const wantedDates = round.sdk.rows.map((row) => inputs.registry[row.name]?.[row.to]).filter(Boolean) as string[];
-  if (round.sdk.rows.length > 0 && wantedDates.length === round.sdk.rows.length) {
-    const youngest = wantedDates.sort().at(-1)!;
-    round.sdk.eligibleOn = plusDays(youngest, MIN_AGE_DAYS);
-    round.sdk.eligible = old(youngest);
+  // The SDK set moves together, so it waits for its youngest wanted version that isn't Expo's own.
+  const waiting = round.sdk.rows.filter((row) => !exempt(row.name));
+  const wantedDates = waiting.map((row) => inputs.registry[row.name]?.[row.to]).filter(Boolean) as string[];
+  if (round.sdk.rows.length > 0 && wantedDates.length === waiting.length) {
+    const youngest = wantedDates.sort().at(-1);
+    round.sdk.eligibleOn = youngest ? plusDays(youngest, MIN_AGE_DAYS) : null;
+    round.sdk.eligible = !youngest || old(youngest);
   }
 
   round.actionable =

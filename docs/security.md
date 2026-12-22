@@ -1,6 +1,6 @@
 # Security triage
 
-Findings from rnsec (`security`, `security:full`), the dependency audit and any security review, each with its verdict. rnsec silences rules only project-wide, so findings are triaged here instead of silenced.
+Findings from rnsec (`security`, `security:full`), the dependency audit and any security review, each with its verdict. Only real findings, new dependencies and accepted risks get a row (D78). rnsec silences rules only project-wide, so findings are triaged here instead of silenced.
 
 ## Scanner findings
 

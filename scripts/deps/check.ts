@@ -1,13 +1,13 @@
 /**
  * `bun run deps:check` (FEE-142): prints this week's dependency round as markdown. With `--apply`, also installs the
- * safe group (patch and minor updates, dev tools) at exact versions; Bun's two-week rule (T52) caps them anyway.
+ * safe group (patch and minor updates, dev tools) at exact versions; Bun's 48-hour rule (T92) caps them anyway.
  * It never touches majors, 0.x minors, the Expo SDK set or patched packages: those are listed for the owner.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { planRound, type Dep, type Move, type Round } from './round';
+import { MIN_AGE_DAYS, planRound, type Dep, type Move, type Round } from './round';
 
 // `bun run deps:check` runs from the repo root.
 const root = process.cwd();
@@ -57,23 +57,23 @@ const table = (rows: Move[], extra?: (row: Move) => string) =>
 function markdown(round: Round, date: string) {
   const note = (r: Move) => r.note ?? '';
   const sdk = round.sdk.rows.length
-    ? `${round.sdk.eligible ? 'Eligible now' : `Not yet: every version Expo wants of others' packages is two weeks old on **${round.sdk.eligibleOn}**`}. Move it with \`expo install --fix\`.\n\n${table(round.sdk.rows, note)}`
+    ? `${round.sdk.eligible ? 'Eligible now' : `Not yet: every version Expo wants is 48 hours old on **${round.sdk.eligibleOn}**`}. Move it with \`expo install --fix\`.\n\n${table(round.sdk.rows, note)}`
     : '_In line with Expo._\n';
   return [
     `# Dependency round, ${date}`,
-    `Two-week rule: nothing newer than ${MIN_DATE(date)} (T52), except Expo's own packages in the SDK set (T91). Moved on its own: patch and minor updates, dev tools. Everything else is for the owner.\n`,
+    `48-hour rule: nothing newer than ${MIN_DATE(date)} (T92). Moved on its own: patch and minor updates, dev tools. Everything else is for the owner.\n`,
     `## Moved: app dependencies\n\n${table(round.safe, note)}`,
     `## Moved: dev tools\n\n${table(round.dev, note)}`,
     `## For the owner: Expo SDK set\n\n${sdk}`,
     `## For the owner: majors (one ticket each)\n\n${table(round.major)}`,
     `## For the owner: 0.x minors (may break)\n\n${table(round.zeroMinor)}`,
     `## For the owner: patched packages to re-check\n\n${round.patched.length ? round.patched.map((p) => `- \`${p.name}\` ${p.installed} → ${p.to}: is \`patches/${p.name}@${p.installed}.patch\` still needed?`).join('\n') + '\n' : '_None._\n'}`,
-    `## Exceptions (\`minimumReleaseAgeExcludes\`)\n\n${round.exceptions.length ? round.exceptions.map((e) => `- \`${e.name}\` ${e.installed}: ${e.agedIn ? `**two weeks old since ${e.agesInOn}: take it out of the list**` : `two weeks old on ${e.agesInOn}`}`).join('\n') + '\n' : '_None._\n'}`,
-    `## Not two weeks old yet\n\n${round.notYet.length ? round.notYet.map((m) => `- \`${m.name}\` ${m.from} → ${m.to} on ${m.eligibleOn}`).join('\n') + '\n' : '_None._\n'}`,
+    `## Exceptions (\`minimumReleaseAgeExcludes\`)\n\n${round.exceptions.length ? round.exceptions.map((e) => `- \`${e.name}\` ${e.installed}: ${e.agedIn ? `**48 hours old since ${e.agesInOn}: take it out of the list**` : `48 hours old on ${e.agesInOn}`}`).join('\n') + '\n' : '_None._\n'}`,
+    `## Not 48 hours old yet\n\n${round.notYet.length ? round.notYet.map((m) => `- \`${m.name}\` ${m.from} → ${m.to} on ${m.eligibleOn}`).join('\n') + '\n' : '_None._\n'}`,
   ].join('\n');
 }
 
-const MIN_DATE = (date: string) => new Date(new Date(date).getTime() - 14 * 864e5).toISOString().slice(0, 10);
+const MIN_DATE = (date: string) => new Date(new Date(date).getTime() - MIN_AGE_DAYS * 864e5).toISOString().slice(0, 10);
 
 const now = new Date();
 const expoPins = JSON.parse(readFileSync(join(root, 'node_modules/expo/bundledNativeModules.json'), 'utf8')) as Record<string, string>;

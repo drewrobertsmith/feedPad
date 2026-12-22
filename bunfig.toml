@@ -1,81 +1,8 @@
 [install]
-# The two-week rule (T52): nothing installs a package version released less than 14 days ago, dependencies of
+# The 48-hour rule (T92): nothing installs a package version released less than 48 hours ago, dependencies of
 # dependencies included. `expo install` installs through Bun, so it obeys this too.
-minimumReleaseAge = 1209600
+minimumReleaseAge = 172800
 
-# Expo's own packages are exempt for good (T91): Expo releases faster than every two weeks. Bun takes exact names only,
-# no globs, so an install blocked on a new Expo package means adding its name here.
-#
-# Anything else is an owner-approved exception, recorded with its reason in docs/security.md. An entry lets in any
-# version of that package, so it goes here only with the approval, and comes out once its installed version is two
-# weeks old.
-minimumReleaseAgeExcludes = [
-  "@expo/agent-cli",
-  "@expo/cli",
-  "@expo/code-signing-certificates",
-  "@expo/config",
-  "@expo/config-plugins",
-  "@expo/config-types",
-  "@expo/devcert",
-  "@expo/devtools",
-  "@expo/dom-webview",
-  "@expo/env",
-  "@expo/fingerprint",
-  "@expo/image-utils",
-  "@expo/inline-modules",
-  "@expo/json-file",
-  "@expo/local-build-cache-provider",
-  "@expo/log-box",
-  "@expo/log-box-utils",
-  "@expo/metro",
-  "@expo/metro-config",
-  "@expo/metro-file-map",
-  "@expo/metro-runtime",
-  "@expo/modules-macros-linux-arm64",
-  "@expo/modules-macros-linux-x64",
-  "@expo/modules-macros-win32-arm64",
-  "@expo/modules-macros-win32-x64",
-  "@expo/osascript",
-  "@expo/package-manager",
-  "@expo/platforms",
-  "@expo/plist",
-  "@expo/prebuild-config",
-  "@expo/require-utils",
-  "@expo/router-server",
-  "@expo/schema-utils",
-  "@expo/sdk-runtime-versions",
-  "@expo/spawn-async",
-  "@expo/sudo-prompt",
-  "@expo/ui",
-  "@expo/ws-tunnel",
-  "@expo/xcpretty",
-  "babel-preset-expo",
-  "eslint-config-expo",
-  "expo",
-  "expo-asset",
-  "expo-constants",
-  "expo-device",
-  "expo-file-system",
-  "expo-font",
-  "expo-glass-effect",
-  "expo-image",
-  "expo-keep-awake",
-  "expo-linking",
-  "expo-modules-autolinking",
-  "expo-modules-cli",
-  "expo-modules-core",
-  "expo-modules-jsi",
-  "expo-modules-macros",
-  "expo-router",
-  "expo-secure-store",
-  "expo-server",
-  "expo-splash-screen",
-  "expo-sqlite",
-  "expo-status-bar",
-  "expo-symbols",
-  "expo-system-ui",
-  "expo-video",
-  "expo-web-browser",
-  "jest-expo",
-  "noxcturnal",
-]
+# Owner-approved exceptions, each recorded with its reason in docs/security.md. An entry lets in any version of that
+# package, so it goes here only with the approval, and comes out once its installed version is 48 hours old.
+minimumReleaseAgeExcludes = []

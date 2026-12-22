@@ -6,6 +6,7 @@ Findings from rnsec (`security`, `security:full`), the dependency audit and any 
 
 | Date | Tool | Rule / advisory | Where | Verdict | Why |
 |---|---|---|---|---|---|
+| 2026-12-22 | review | The minimum release age cut from two weeks to 48 hours for every package, and Expo's exemption (the row below) removed (T92) | bunfig.toml, `scripts/deps/` | accepted risk (Drew Smith, 2026-12-22) | Two weeks held updates back too long. A compromised release that takes more than 48 hours to be caught can now be installed; exact versions in `bun.lock`, no lifecycle scripts and the owner merging each round limit that. |
 | 2026-12-22 | review | Expo's own packages exempted from the two-week rule for good (T91) | bunfig.toml | accepted risk (Drew Smith, 2026-12-22) | Expo releases more often than every two weeks. Every unscoped name on the list was checked on npm: Expo's repository and maintainers. A compromised Expo release could now be installed on day one; exact versions in `bun.lock`, no lifecycle scripts and the owner moving the SDK set by hand limit that. |
 | 2026-12-19 | review | Dependency round of 2026-12-19 (T53), by hand: the safe group at two weeks old, `@legendapp/list` held at 3.9.1; `rnsec` 1.3.0 → 1.4.0 with `patches/rnsec@1.3.0.patch` removed; `minimumReleaseAgeExcludes` emptied | package.json, bunfig.toml | accepted | Every version is at least two weeks old (T52). rnsec 1.4.0 now drops excluded paths from `--changed-files` itself (`runRulesOnFiles` → `matchesExcludeGlobs`), which was all the patch did. The three exceptions (`@convex-dev/auth`, `react-native-reanimated`, `react-native-worklets`) had passed two weeks. Legend List 3.9.2 fails the FEED-219 streaming-batch world test (3.9.1 passes), so it waits for a device check. |
 | 2026-12-02 | rnsec | `security` after FEED-170: `NO_REQUEST_TIMEOUT` (medium) | `convex/lib/feed/http.ts`, the live layer's `fetch` | false positive | Already triaged (T18): every request goes through `FeedHttp.make`, whose `Effect.timeoutOrElse` aborts the fetch's signal after 10 s. |
@@ -70,9 +71,9 @@ Findings from rnsec (`security`, `security:full`), the dependency audit and any 
 
 Verdicts: **fixed**, **false positive**, **accepted risk** (with the reason and who accepted it).
 
-## Two weeks before a version installs
+## 48 hours before a version installs
 
-Bun refuses any package version released less than two weeks ago, dependencies of dependencies included (`minimumReleaseAge` in `bunfig.toml`, T52); `expo install` installs through Bun, so it obeys this too. A version already in `bun.lock` isn't checked again. Expo's own packages are exempt for good (T91): they stay in `minimumReleaseAgeExcludes` by exact name, and a new one is added when an install is blocked on it. Any other exception is two things together: a row above with the reason and the owner's approval, and the package's name in `minimumReleaseAgeExcludes`. The name comes out once its installed version is two weeks old. Today: none.
+Bun refuses any package version released less than 48 hours ago, dependencies of dependencies included (`minimumReleaseAge` in `bunfig.toml`, T52, T92); `expo install` installs through Bun, so it obeys this too. A version already in `bun.lock` isn't checked again. An exception is two things together: a row above with the reason and the owner's approval, and the package's name in `minimumReleaseAgeExcludes`. The name comes out once its installed version is 48 hours old. Today: none.
 
 ## Trusted install scripts
 

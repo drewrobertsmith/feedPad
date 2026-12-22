@@ -50,7 +50,7 @@ example
 .claude/skills/
 skills-lock.json
 
-# visual check captures and differences (FEE-70); approved pictures live in test/visual/approved
+# frames captured while watching motion (T34)
 .visual-check/
 
 # Local Expo modules build into their own folders (FEE-114).

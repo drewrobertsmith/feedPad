@@ -18,6 +18,6 @@ test('the fixtures show images, so the gallery draws real rows and pages', () =>
   expect(images(fixtures).length).toBeGreaterThan(10);
 });
 
-test('no fixture image comes over the network, so two visual checks in a row match (FEE-70)', () => {
+test('no fixture image comes over the network, so the gallery looks the same every time (FEE-70)', () => {
   expect(images(fixtures).filter((url) => !url.startsWith('data:image/'))).toEqual([]);
 });

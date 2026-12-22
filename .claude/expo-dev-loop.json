@@ -43,9 +43,7 @@
       "run": "bun run security:full"
     }
   ],
-  "requiredReviewSkills": [
-    "design-with-taste"
-  ],
+  "requiredReviewSkills": [],
   "sourceFiles": "\\.(ts|tsx|js|jsx|mjs|cjs|kt|swift|m|mm)$",
   "ignoredPaths": "^(docs/|\\.claude/|\\.agents/|scripts/|example/)",
   "stateGallery": "feedpad://gallery"

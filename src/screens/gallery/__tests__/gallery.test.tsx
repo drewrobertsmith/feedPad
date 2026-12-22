@@ -8,7 +8,6 @@ import AuthReturnRoute from '@/app/auth';
 import GalleryRoute from '@/app/gallery';
 import SignInRoute from '@/app/sign-in';
 import { AppRoot } from '@/navigation/app-root';
-import { READY_PREFIX, readyLine } from '@/screens/gallery/capture-ready';
 import { memoryThemeChoiceStore } from '@/theme/theme-choice';
 import { GALLERY } from '@/screens/gallery/registry';
 import * as catalog from '@/worlds/catalog';
@@ -136,7 +135,7 @@ test('a Theme world shows its own choice open, and choosing there never keeps it
   expect(phone.read()).toBeNull();
 });
 
-test('capture mode shows only the world, filling the screen, for the visual check (FEE-70)', async () => {
+test('capture mode shows only the world, filling the screen (FEE-70)', async () => {
   await renderRouter(routes, { initialUrl: '/gallery?world=reading-dark&theme=light&capture=1' });
 
   expect(await screen.findByRole('heading', { name: FIXTURE_ARTICLE.title })).toBeOnTheScreen();
@@ -145,54 +144,23 @@ test('capture mode shows only the world, filling the screen, for the visual chec
   expect(Uniwind.currentTheme).toBe('light');
 });
 
-describe('capture mode says when its world is ready to be captured (FEE-121)', () => {
-  let log: jest.SpyInstance;
-  beforeEach(() => {
-    jest.useFakeTimers();
-    log = jest.spyOn(console, 'log').mockImplementation(() => {});
-  });
-  afterEach(() => {
-    log.mockRestore();
-    jest.useRealTimers();
-  });
-  const readyLines = () => log.mock.calls.map(([line]) => line).filter((line) => String(line).startsWith(READY_PREFIX));
-
-  test('an ordinary world says so once, by its shot, world and theme, after it shows', async () => {
-    await renderRouter(routes, { initialUrl: '/gallery?world=reading-dark&theme=light&capture=1&shot=17' });
-    expect(await screen.findByRole('heading', { name: FIXTURE_ARTICLE.title })).toBeOnTheScreen();
-    await act(async () => jest.advanceTimersByTime(100));
-
-    expect(readyLines()).toEqual([readyLine('17', 'reading-dark-light')]);
-  });
-
-  test('a world whose new Articles arrive says so only once they are on screen', async () => {
-    await renderRouter(routes, { initialUrl: '/gallery?world=arrive-top&theme=dark&capture=1&shot=3' });
+test("a world's new Articles arrive just after it opens (FEE-102)", async () => {
+  jest.useFakeTimers();
+  try {
+    await renderRouter(routes, { initialUrl: '/gallery?world=arrive-top&theme=dark&capture=1' });
     await act(async () => jest.advanceTimersByTime(50));
     await layOutList('all-list');
-    expect(readyLines()).toEqual([]);
     expect(screen.queryByText(FIXTURE_ARRIVED_ROWS[0].title)).not.toBeOnTheScreen();
-
-    // They stream in one at a time (FEED-219): ready only once the newest, last, is in and settled.
-    let readyBeforeNewest = false;
-    for (let passed = 0; passed < 5000; passed += 50) {
-      await act(async () => jest.advanceTimersByTime(50));
-      if (readyLines().length > 0 && screen.queryByText(FIXTURE_ARRIVED_ROWS[0].title) === null) readyBeforeNewest = true;
-    }
+    // They stream in one at a time, the newest last (FEED-219).
+    for (let passed = 0; passed < 5000; passed += 50) await act(async () => jest.advanceTimersByTime(50));
     await layOutList('all-list');
     expect(screen.getByText(FIXTURE_ARRIVED_ROWS[0].title)).toBeOnTheScreen();
-    expect(readyBeforeNewest).toBe(false);
-    expect(readyLines()).toEqual([readyLine('3', 'arrive-top-dark')]);
-  });
-
-  test('a shot that is not a plain number, or no capture, says nothing (Q25)', async () => {
-    await renderRouter(routes, { initialUrl: `/gallery?world=reading-dark&capture=1&shot=${encodeURIComponent('1; rm -rf')}` });
-    await screen.findByRole('heading', { name: FIXTURE_ARTICLE.title });
-    await act(async () => jest.advanceTimersByTime(500));
-    expect(readyLines()).toEqual([]);
-  });
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
-test('every world in the catalog is in the gallery, once, so the visual check walks them all', () => {
+test('every world in the catalog is in the gallery, once', () => {
   const inCatalog = Object.values(catalog).flatMap((worlds) => worlds.map((world) => world.id));
   const inGallery = GALLERY.flatMap((entry) => entry.worlds.map((world) => world.id));
 

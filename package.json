@@ -80,8 +80,6 @@
     "doctor:full": "react-doctor . --verbose --no-telemetry",
     "security": "mkdir -p .rnsec && rnsec scan --changed-files develop --html .rnsec/changed.html --output .rnsec/changed.json",
     "security:full": "mkdir -p .rnsec && rnsec scan --html .rnsec/full.html --output .rnsec/full.json",
-    "visual:check": "bun scripts/visual-check/run.ts check",
-    "visual:approve": "bun scripts/visual-check/run.ts approve",
     "repos:effect": "scripts/vendor-effect.sh",
     "deps:check": "bun scripts/deps/check.ts",
     "expo:docs": "EXPO_NO_TELEMETRY=1 expo-agent-cli docs:sync",

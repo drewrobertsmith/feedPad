@@ -43,12 +43,13 @@ function ThemedStack() {
       {/* Nothing until the stored session is read, so a signed-in User never sees sign-in flash. */}
       {session === 'loading' ? null : (
         <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Protected guard={session === 'signed-in'}>
+          {/* Each guard names where it sends you: without that, Expo Router opens whichever route comes first (`auth`). */}
+          <Stack.Protected guard={session === 'signed-in'} redirectTo="sign-in">
             <Stack.Screen name="index" />
             {/* The Reading view moves itself (FEE-114): the list stays drawn beneath it while it grows from a row. */}
             <Stack.Screen name="article/[id]" options={{ presentation: 'transparentModal', animation: 'none' }} />
           </Stack.Protected>
-          <Stack.Protected guard={session === 'signed-out'}>
+          <Stack.Protected guard={session === 'signed-out'} redirectTo="index">
             <Stack.Screen name="sign-in" />
           </Stack.Protected>
           {/* The sign-in return link (feedpad://auth), reachable signed in or out. */}

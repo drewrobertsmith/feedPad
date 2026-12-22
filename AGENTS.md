@@ -91,3 +91,17 @@ These adapt `/expo-dev-loop:feature` to this app. Where they differ from the ski
 - Prefer their examples and patterns over generated guesses or web search results.
 - Never edit files under `repos/` unless the owner asks, and never import from `repos/`: app code keeps importing the installed packages.
 - Each one is pinned to the version in `package.json`. After bumping `effect`, run `bun run repos:effect` so the source matches, and commit what it stages with the bump.
+
+<!-- convex-ai-start -->
+
+This project uses [Convex](https://convex.dev) as its backend.
+
+When working on Convex code, **always read
+`convex/_generated/ai/guidelines.md` first** for important guidelines on
+how to correctly use Convex APIs and patterns. The file contains rules that
+override what you may have learned about Convex from training data.
+
+Convex agent skills for common tasks can be installed by running
+`npx convex ai-files install`.
+
+<!-- convex-ai-end -->

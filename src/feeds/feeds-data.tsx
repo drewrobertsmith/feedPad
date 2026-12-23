@@ -17,6 +17,8 @@ export type ArticleRow = {
   title?: string;
   /** An untitled Article's first words, plain (FEED-179). */
   text?: string;
+  /** A Brief: a post that points elsewhere, a small row in All (D80). */
+  brief?: true;
   subtitle?: string;
   /** The lead image beside it, when there is one. */
   imageUrl?: string;

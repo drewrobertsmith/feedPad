@@ -13,7 +13,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { ArticleRowContent } from '@/components/article-row';
-import { READ_IMAGE_OPACITY, ROW_CLASS } from '@/components/article-row-style';
+import { isBriefRow, READ_IMAGE_OPACITY, rowClass } from '@/components/article-row-style';
 import { rectOf, type ViewRef } from '@/navigation/measure';
 import { useEnvironment } from '@/environment';
 import { clearOrigin, getOrigin, measureRow, type Origin } from '@/navigation/article-origin';
@@ -436,7 +436,7 @@ function MovingArticle({ children, ...props }: TransitionProps) {
             pointerEvents="none"
             importantForAccessibility="no-hide-descendants"
             accessibilityElementsHidden
-            className={ROW_CLASS}
+            className={rowClass(isBriefRow(rowShown.article, rowShown.feedNamed))}
             style={[
               { position: 'absolute', left: 0, top: 0, width: rowShown.row.width, transformOrigin: 'left top' },
               styles.rowStyle,

@@ -52,7 +52,7 @@ import {
   FIXTURE_UNEXTRACTED_ARTICLE,
   FIXTURE_UNTITLED_ARTICLE,
 } from '@/worlds/fixtures';
-import type { ArticleView, FeedPreview } from '@/feeds/feeds-data';
+import type { ArticleRow, ArticleView, FeedPreview } from '@/feeds/feeds-data';
 import { RUNWAY_PHOTO } from '@/worlds/fixture-images';
 import { createWorld, type CatalogWorld, type World, type WorldSpec } from '@/worlds/world';
 import { touchAndHold, touchThenScroll } from '../../../test/touch';
@@ -89,34 +89,93 @@ afterEach(() => {
   jest.mocked(WebBrowser.openBrowserAsync).mockClear();
 });
 
-describe("an untitled Article's row (FEED-179)", () => {
+describe("an untitled Article's row on its Feed's page (FEED-179)", () => {
   const [post] = FIXTURE_SOCIAL_ROWS;
 
   test.each([
     [1, 3],
     [2, 6],
   ])("at font scale %d, shows its own words where a title goes, in the author's small voice, %d lines at most", async (fontScale, lines) => {
-    await open({ colorScheme: 'dark', feeds: 'social', fontScale });
+    await open({ colorScheme: 'dark', feeds: 'social', feed: 'fm', fontScale });
     const words = await screen.findByText(post.text!);
     // Literata at the Subtitle's small size, never the headline's (Q29): a post doesn't read as a headline.
     expect(words).toHaveStyle({ fontFamily: 'Literata', fontSize: 15 * fontScale, lineHeight: 22 * fontScale });
     expect(words).toHaveProp('numberOfLines', lines);
-    // A titled Article's row is as it was.
-    expect(await screen.findByText(FIXTURE_ROWS[0].title!)).toHaveStyle({ fontSize: 19 * fontScale });
   });
 
-  test('TalkBack reads it as its words, its Feed and its age', async () => {
-    await open({ colorScheme: 'dark', feeds: 'social' });
-    expect(await screen.findByRole('link', { name: `${post.text}, ${post.feedTitle}, ${publishedAgo(post.publishedAt, FIXTURE_NOW)}` })).toBeOnTheScreen();
+  test('TalkBack reads it as its words and its age', async () => {
+    await open({ colorScheme: 'dark', feeds: 'social', feed: 'fm' });
+    expect(await screen.findByRole('link', { name: `${post.text}, ${publishedAgo(post.publishedAt, FIXTURE_NOW)}` })).toBeOnTheScreen();
   });
 
   test('a post with a picture keeps the lead image beside its words; one without has none', async () => {
-    await open({ colorScheme: 'dark', feeds: 'social' });
+    await open({ colorScheme: 'dark', feeds: 'social', feed: 'fm' });
     const pictured = FIXTURE_SOCIAL_ROWS.find((row) => row.imageUrl)!;
-    const plain = FIXTURE_SOCIAL_ROWS.find((row) => !row.imageUrl)!;
+    const plain = FIXTURE_SOCIAL_ROWS.find((row) => row.feedId === 'fm' && !row.imageUrl)!;
     const row = (r: typeof pictured) => screen.findByRole('link', { name: new RegExp(`^${r.text!.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) });
     expect(within(await row(pictured)).getByTestId('row-image')).toBeOnTheScreen();
     expect(within(await row(plain)).queryByTestId('row-image')).toBeNull();
+  });
+});
+
+describe('a Brief in All (D80)', () => {
+  const linked = FIXTURE_SOCIAL_ROWS.find((row) => row.title && row.authors && row.imageUrl)!;
+  const post = FIXTURE_SOCIAL_ROWS.find((row) => row.text && row.imageUrl)!;
+  const nameOf = (row: ArticleRow) => `${row.title ?? row.text}, ${row.feedTitle}, ${publishedAgo(row.publishedAt, FIXTURE_NOW)}`;
+
+  test.each([
+    [1, 2],
+    [2, 4],
+  ])('at font scale %d, its source, then its words in the small voice, %d lines at most; no byline and no picture', async (fontScale, lines) => {
+    await open({ colorScheme: 'dark', feeds: 'social', fontScale });
+    for (const brief of [linked, post]) {
+      // TalkBack hears what's shown: its words, its Feed and its age.
+      const row = within(await screen.findByRole('link', { name: nameOf(brief) }));
+      expect(row.getByTestId('row-feed-name')).toHaveTextContent(brief.feedTitle);
+      const words = row.getByText((brief.title ?? brief.text)!);
+      expect(words).toHaveStyle({ fontFamily: 'Literata', fontSize: 15 * fontScale, lineHeight: 22 * fontScale });
+      expect(words).toHaveProp('numberOfLines', lines);
+      expect(row.queryByText(/^By /)).toBeNull();
+      expect(row.queryByTestId('row-image')).toBeNull();
+    }
+    // An Article's row is as it was.
+    expect(screen.getByText(FIXTURE_ROWS[0].title!)).toHaveStyle({ fontSize: 19 * fontScale });
+  });
+
+  /** The space between each two rows on screen, in order, with which kinds they are. */
+  const gaps = () => {
+    const small = new Set(FIXTURE_SOCIAL_ROWS.map(nameOf));
+    // Jest leaves spacing as class names, each a step of the scale (D9).
+    const step = (view: { props: { className?: string } }, side: 'pt' | 'py') => {
+      const name = new RegExp(`\\b${side}-(\\w+)`).exec(view.props.className ?? '')?.[1];
+      return name ? spacing[name as keyof typeof spacing] : 0;
+    };
+    const rows = screen.getAllByTestId('row-space').map((space) => {
+      const link = within(space).getByRole('link');
+      return { above: step(space, 'pt'), own: step(link, 'py'), brief: small.has(link.props['aria-label'] ?? link.props.accessibilityLabel) };
+    });
+    return rows.slice(1).map((row, i) => ({ briefs: rows[i].brief && row.brief, mixed: rows[i].brief !== row.brief, gap: rows[i].own + row.above + row.own }));
+  };
+
+  test('Briefs sit 16 apart, and 32 from an Article, as two Articles do; so too once new Articles arrive', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'social', arrivals: 'later' });
+    await screen.findAllByRole('link');
+    const check = () => {
+      const all = gaps();
+      expect(all.some(({ briefs }) => briefs)).toBe(true);
+      expect(all.some(({ mixed }) => mixed)).toBe(true);
+      for (const { briefs, gap } of all) expect(gap).toBe(briefs ? 16 : 32);
+    };
+    check();
+    await act(async () => w.feeds.arrive());
+    await layOutList('all-list');
+    check();
+  });
+
+  test('tapping it opens it', async () => {
+    const w = await open({ colorScheme: 'dark', feeds: 'social' });
+    await userEvent.press(await screen.findByRole('link', { name: nameOf(linked) }));
+    expect(w.feedsLog.read).toEqual([linked.id]);
   });
 });
 
@@ -222,6 +281,7 @@ describe('All', () => {
     'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     // FEED-179: untitled posts take their place among titled Articles, newest first, every one naming its Feed.
+    // D80: they're Briefs, with a link blog's posts.
     'all-social': { ...social, theme: 'dark' },
     'all-social-light': { ...social, theme: 'light' },
     'all-social-largest-font': { ...social, theme: 'dark', titleSize: 48 },

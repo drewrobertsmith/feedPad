@@ -11,7 +11,7 @@ import { usePrefetchArticle, type ArticleRow as Row } from '@/feeds/feeds-data';
 import { byline, publishedAgo } from '@/feeds/format';
 import { recordOrigin, registerRow } from '@/navigation/article-origin';
 import { rectOf, type ViewRef } from '@/navigation/measure';
-import { READ_IMAGE_OPACITY, ROW_CLASS } from '@/components/article-row-style';
+import { isBriefRow, READ_IMAGE_OPACITY, rowClass } from '@/components/article-row-style';
 import { motion } from '@/theme/motion';
 import { themes } from '@/theme/tokens';
 
@@ -24,6 +24,8 @@ const IMAGE = 96;
 const IMAGE_MAX = 120;
 /** A title's lines at the usual size (FEE-132). */
 const TITLE_LINES = 3;
+/** A Brief's lines (D80): enough to say what it points to. */
+const BRIEF_LINES = 2;
 const FAVICON = 16;
 /** How far the title's first line sits below its line box's top, at the reading size. */
 const TITLE_LEAD = 4;
@@ -34,20 +36,20 @@ const TITLE_LEAD = 4;
  * sans meta, the title in Literata, a full-strength sans byline. The Subtitle is the Reading view's, not the row's.
  * `feedNamed` off leaves the Feed's name out where a chip already names it (P20). Opening an Article draws a copy
  * of it to grow from (FEE-114), with `image` "space" while its image travels on its own, so its words wrap exactly
- * as the row's did.
+ * as the row's did. A Brief in All is only its meta line and its words (D80).
  */
 
 /**
  * The row's title: three lines at most, more as the text grows, so large text never cuts a headline short (Q16). An
  * untitled Article shows its own words there instead, in the author's small voice, so a post never reads as a
- * headline (FEED-179, Q29).
+ * headline (FEED-179, Q29), and so does a Brief, titled or not, in two lines (D80).
  */
-function RowWords({ article }: { article: Row }) {
+function RowWords({ article, brief }: { article: Row; brief: boolean }) {
   const { fontScale } = useEnvironment();
   return (
     <AppText
-      variant={article.title === undefined ? 'summary' : 'reading'}
-      numberOfLines={Math.round(TITLE_LINES * fontScale)}
+      variant={brief || article.title === undefined ? 'summary' : 'reading'}
+      numberOfLines={Math.round((brief ? BRIEF_LINES : TITLE_LINES) * fontScale)}
       className={article.read ? 'text-text-muted' : 'text-text'}
     >
       {article.title ?? article.text}
@@ -76,7 +78,8 @@ export function ArticleRowContent({
 }) {
   const { fontScale, now, reduceMotion } = useEnvironment();
   const ago = publishedAgo(article.publishedAt, now());
-  const credit = byline(article.authors);
+  const brief = isBriefRow(article, feedNamed);
+  const credit = brief ? undefined : byline(article.authors);
   const side = Math.min(IMAGE * fontScale, IMAGE_MAX);
   return (
     <View className="flex-1 gap-inside">
@@ -100,7 +103,7 @@ export function ArticleRowContent({
       </View>
       <View className="flex-row items-start gap-group">
         <View className="flex-1 gap-inside">
-          <RowWords article={article} />
+          <RowWords article={article} brief={brief} />
           {/* Who wrote it, where you decide whether to open it (FEE-41). */}
           {credit ? (
             <AppText variant="label" className={article.read ? 'text-text-muted' : 'text-text'} numberOfLines={1}>
@@ -108,7 +111,7 @@ export function ArticleRowContent({
             </AppText>
           ) : null}
         </View>
-        {article.imageUrl ? (
+        {article.imageUrl && !brief ? (
           <View
             ref={thumbRef}
             // Only the space, while the image travels on its own: nothing to see where it was.
@@ -142,6 +145,7 @@ export function ArticleRowContent({
 export function ArticleRow({ article, feedNamed }: { article: Row; feedNamed: boolean }) {
   const { colorScheme, reduceMotion, now } = useEnvironment();
   const theme = themes[colorScheme];
+  const brief = isBriefRow(article, feedNamed);
   const rowRef = useRef<ViewRef>(null);
   const thumbRef = useRef<ViewRef>(null);
   const prefetch = usePrefetchArticle();
@@ -157,7 +161,7 @@ export function ArticleRow({ article, feedNamed }: { article: Row; feedNamed: bo
   const label = [
     // An untitled Article is read as its words (FEED-179).
     article.title ?? article.text,
-    byline(article.authors),
+    brief ? undefined : byline(article.authors),
     feedNamed ? article.feedTitle : undefined,
     publishedAgo(article.publishedAt, now()),
     article.read ? 'Read' : undefined,
@@ -180,7 +184,7 @@ export function ArticleRow({ article, feedNamed }: { article: Row; feedNamed: bo
         router.push(`/article/${article.id}`);
       }}
       android_ripple={{ color: theme.surface }}
-      className={ROW_CLASS}
+      className={rowClass(brief)}
     >
       <ArticleRowContent article={article} feedNamed={feedNamed} thumbRef={thumbRef} />
     </Pressable>

@@ -32,6 +32,8 @@ export type ParsedArticle = {
   imageUrl?: string;
   /** The Feed's full text for the Article, still HTML; `htmlToBlocks` cleans it. */
   html?: string;
+  /** A titled Article's description as HTML, when that's all its feed gives: its links tell a Brief (`isBrief`). */
+  description?: string;
   /** Who wrote it, by name only: an email address is never kept (FEE-41). */
   authors?: string[];
 };
@@ -174,6 +176,7 @@ function article(fields: Omit<ParsedArticle, 'guid'> & { guid: string; text?: st
   if (fields.title && fields.subtitle) out.subtitle = clip(fields.subtitle, MAX_SUBTITLE);
   if (fields.imageUrl) out.imageUrl = fields.imageUrl;
   if (html) out.html = html;
+  else if (fields.text) out.description = fields.text;
   if (fields.authors) out.authors = fields.authors;
   return out;
 }

@@ -10,6 +10,7 @@ import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
 import { ChipSwitch, SlideRow, useChipSwitch } from '@/components/chip-switch';
 import { ArticleRow } from '@/components/article-row';
+import { isBriefRow, spaceAbove } from '@/components/article-row-style';
 import { ArrivalProvider, ArrivingRow } from '@/components/arriving-row';
 import { useScrollLine } from '@/components/scroll-line';
 import { StatusBarBacking } from '@/components/status-bar-backing';
@@ -311,10 +312,12 @@ export function FeedsScreen({
             listPlace.onScroll(event.nativeEvent.contentOffset.y);
           }}
           keyExtractor={(article) => article.id}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <SlideRow>
               <ArrivingRow id={item.id}>
-                <ArticleRow article={item} feedNamed={rowsNameFeeds} />
+                <View testID="row-space" className={spaceAbove(isBriefRow(item, rowsNameFeeds), index > 0 && isBriefRow(newArticles.articles[index - 1], rowsNameFeeds))}>
+                  <ArticleRow article={item} feedNamed={rowsNameFeeds} />
+                </View>
               </ArrivingRow>
             </SlideRow>
           )}

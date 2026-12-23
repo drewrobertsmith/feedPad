@@ -96,6 +96,8 @@ export default defineSchema({
     title: v.optional(v.string()),
     /** An untitled Article's first words, plain, for its row (FEED-179). */
     text: v.optional(v.string()),
+    /** A Brief: a post that points elsewhere, which All shows as a small row (D80). */
+    brief: v.optional(v.literal(true)),
     link: v.optional(v.string()),
     subtitle: v.optional(v.string()),
     publishedAt: v.number(),

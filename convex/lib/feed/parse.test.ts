@@ -313,9 +313,9 @@ describe('an item with no title but text is an untitled Article (FEED-179)', () 
     expect(parse(entry('<title> </title>')).articles).toEqual([]);
   });
 
-  test('a titled item is unchanged: its description stays its Subtitle', () => {
+  test('a titled item keeps its description as its Subtitle, and as HTML to tell a Brief from', () => {
     const xml = `<rss version="2.0"><channel><title>T</title><item><title>Hi</title><guid>1</guid><description>Short.</description></item></channel></rss>`;
-    expect(parse(xml).articles[0]).toEqual({ guid: '1', title: 'Hi', subtitle: 'Short.' });
+    expect(parse(xml).articles[0]).toEqual({ guid: '1', title: 'Hi', subtitle: 'Short.', description: '<p>Short.</p>' });
   });
 });
 

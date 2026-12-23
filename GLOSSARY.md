@@ -33,8 +33,12 @@ One entry published in a Feed.
 _Avoid_: Item, entry, post, story
 
 **Untitled Article**:
-An Article its Feed gave no title, such as a post from a Mastodon or Bluesky account; its text is the whole Article, and its row shows its first words where a title would go.
+An Article its Feed gave no title, such as a post from a Mastodon or Bluesky account; its text is the whole Article, and its row shows its first words where a title would go. In All it's a Brief.
 _Avoid_: Post, status, toot, skeet (in the app's words)
+
+**Brief**:
+An Article that points elsewhere: an Untitled Article, or a short one with a link to another site, like a link blog's post. In All it's a small row: its Feed and age, then its first two lines (D80).
+_Avoid_: Quick post, link post, summary, snippet
 
 **Handle**:
 A Mastodon or other fediverse account's address, `@jane@mastodon.social` or `jane@mastodon.social`, or a Bluesky account's, `@jane.bsky.social` or `@jane.example.com` (one `@`, then a domain). Typed into Add a Feed, it follows that account: feedPad asks the account's server, or for Bluesky bsky.app, for its profile, and the Feed is named after the person (FEED-181, FEED-182). A handle is never logged.

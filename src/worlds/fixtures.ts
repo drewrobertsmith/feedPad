@@ -402,10 +402,12 @@ export const FIXTURE_CHIPS: FeedChip[] = [
 
 /**
  * Posts from a Mastodon and a Bluesky account (FEED-179): untitled Articles, their own words for a title, among All's
- * titled ones. One with a picture, one long enough to run past its lines, and short ones. Made-up people (Q22).
+ * titled ones, and a link blog's: Briefs (D80). Two with a picture, two long enough to run past their lines, and short
+ * ones. Made-up people (Q22).
  */
 const hour = (h: number) => Date.UTC(2026, 10, 21, h);
 const MASTODON_FACE = { feedId: 'fm', feedTitle: 'Jane Example' };
+const DIGEST_FACE = { feedId: 'fl', feedTitle: 'Link Digest' };
 const BLUESKY_FACE = { feedId: 'fb', feedTitle: 'Sam Example' };
 export const FIXTURE_SOCIAL_ROWS: ArticleRow[] = [
   {
@@ -416,6 +418,7 @@ export const FIXTURE_SOCIAL_ROWS: ArticleRow[] = [
     ...MASTODON_FACE,
     publishedAt: hour(13),
     read: false,
+    brief: true,
   },
   {
     id: 's2',
@@ -424,10 +427,22 @@ export const FIXTURE_SOCIAL_ROWS: ArticleRow[] = [
     ...BLUESKY_FACE,
     publishedAt: hour(11),
     read: false,
+    brief: true,
   },
-  { id: 's3', text: 'Reading slowly today.', ...MASTODON_FACE, publishedAt: hour(9), read: false },
-  { id: 's4', text: 'good fall colors', ...BLUESKY_FACE, publishedAt: hour(7), read: false },
-  { id: 's5', text: 'Tea, a window, and a long article. That’s the plan for the afternoon.', ...MASTODON_FACE, publishedAt: Date.UTC(2026, 10, 20, 15), read: false },
+  { id: 's3', text: 'Reading slowly today.', ...MASTODON_FACE, publishedAt: hour(9), read: false, brief: true },
+  // A link blog's post: titled, with an author and a picture, which All leaves out.
+  {
+    id: 's4',
+    title: 'Sources: a small paper buys back its printing press, a decade after selling it to pay for a website (Paper Example)',
+    authors: ['Ana Example'],
+    imageUrl: FRAME_PHOTO,
+    thumbhash: FRAME_THUMBHASH,
+    ...DIGEST_FACE,
+    publishedAt: hour(7),
+    read: false,
+    brief: true,
+  },
+  { id: 's5', text: 'Tea, a window, and a long article. That’s the plan for the afternoon.', ...MASTODON_FACE, publishedAt: Date.UTC(2026, 10, 20, 15), read: false, brief: true },
 ];
 
 /** The first post opened (FEED-179): no title, so no headline; its words are its text, with a link (FEED-180). */
@@ -448,6 +463,7 @@ export const FIXTURE_UNTITLED_ARTICLE: ReadingArticle = {
 export const FIXTURE_SOCIAL_CHIPS: FeedChip[] = [
   { id: 'fm', title: 'Jane Example' },
   { id: 'fb', title: 'Sam Example' },
+  { id: 'fl', title: 'Link Digest' },
 ];
 
 /** The Feed a world's Add a Feed adds: it joins the chips once added (FEE-45). */

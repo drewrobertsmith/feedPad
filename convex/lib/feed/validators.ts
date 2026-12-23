@@ -148,6 +148,8 @@ export const vStoredArticle = v.object({
   title: v.optional(v.string()),
   /** An untitled Article's first words, plain, for its row (FEED-179). */
   text: v.optional(v.string()),
+  /** A Brief: a post that points elsewhere, which All shows as a small row (D80). */
+  brief: v.optional(v.literal(true)),
   link: v.optional(v.string()),
   subtitle: v.optional(v.string()),
   /** Absent when the feed gave no date that can be read: storing it decides when it counts from (FEED-173). */

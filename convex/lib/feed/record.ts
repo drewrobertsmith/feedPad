@@ -134,10 +134,11 @@ export async function storeNewArticles(
       const existing = held[i];
       if (!existing && !added && !firstSeen && fetched[i].publishedAt === undefined && firstHeld >= 0 && i > firstHeld) return 'skipped';
       if (existing) {
-        // Stored before lead images or authors were kept: fill them in, and nothing else changes.
+        // Stored before lead images, authors or Briefs were kept: fill them in, and nothing else changes.
         const backfill = {
           ...(!existing.imageUrl && fields.imageUrl ? { imageUrl: fields.imageUrl } : {}),
           ...(!existing.authors && fields.authors ? { authors: fields.authors } : {}),
+          ...(!existing.brief && fields.brief ? { brief: fields.brief } : {}),
         };
         if (Object.keys(backfill).length > 0) await ctx.db.patch(existing._id, backfill);
         if (backfill.imageUrl) toHash.push(existing._id);

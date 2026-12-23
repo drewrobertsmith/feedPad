@@ -38,6 +38,8 @@ const vRow = v.object({
   /** Absent for an untitled Article, whose row shows its `text` instead (FEED-179). */
   title: v.optional(v.string()),
   text: v.optional(v.string()),
+  /** A Brief: a post that points elsewhere, which All shows as a small row (D80). */
+  brief: v.optional(v.literal(true)),
   subtitle: v.optional(v.string()),
   imageUrl: v.optional(v.string()),
   /** A blur of the lead image's colours, shown while it loads (FEE-167). */
@@ -56,6 +58,8 @@ function rowOf(article: Doc<'articles'>, face: FeedFace) {
     feedId: article.feedId,
     ...(article.title !== undefined ? { title: article.title } : {}),
     ...(article.text !== undefined ? { text: article.text } : {}),
+    // An untitled Article stored before Briefs is one too.
+    ...(article.brief || article.title === undefined ? { brief: true as const } : {}),
     subtitle: article.subtitle,
     imageUrl: article.imageUrl,
     ...(article.thumbhash ? { thumbhash: article.thumbhash } : {}),

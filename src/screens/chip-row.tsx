@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, View, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
+import { Animated, View, type LayoutChangeEvent, type PressableProps, type ScrollViewInstance } from 'react-native';
 import Reanimated, { cubicBezier, Easing, LinearTransition } from 'react-native-reanimated';
 
 import { AppSymbol } from '@/components/app-symbol';
 import { DepthPressable } from '@/components/depth-pressable';
 import { IN_SCROLLER_PRESS_DELAY } from '@/components/press-delay';
 import { FeedIcon } from '@/components/feed-icon';
-import { NativeMenu } from '@/components/native-menu';
-import { useStartState } from '@/navigation/start-state';
 import { useEnvironment, useMinuteClock, useSizeScale } from '@/environment';
 import type { FeedChip } from '@/feeds/feeds-data';
+import { EDIT_ROOM, EditButton, EditRoom, NameField, type ChipEdit, type EditStage } from '@/screens/chip-edit';
 import { useChipMoves } from '@/screens/chip-moves';
 import { chipLabel, chipSettle, chipTone, fadeRanges, notUpdating, revealOffset, transparent, type ChipTone } from '@/screens/chip-row-layout';
 import { motion } from '@/theme/motion';
@@ -27,49 +26,37 @@ const FADE = spacing.section;
 
 /**
  * One chip: a tab in the row. Chosen, it's raised (D27) and springs into place (D7); what it shows, in `chipTone`'s
- * colour (Gold when chosen, D5), is its children: a Feed's icon and name. A Feed's chip also holds Remove: a
- * long-press opens its menu (`onLongPress`), and TalkBack offers it as an action by name (`remove`, Q15).
+ * colour (Gold when chosen, D5), is its children: a Feed's icon and name.
  */
 function Chip({
   accessibleName,
   selected,
   children,
-  onPress,
-  onLayout,
-  onLongPress,
-  remove,
   notUpdating: failing = false,
-  lifted = false,
+  raised = false,
+  ...props
 }: {
   accessibleName: string;
   selected: boolean;
   children: React.ReactNode;
-  onPress: () => void;
-  onLayout?: (event: LayoutChangeEvent) => void;
-  onLongPress?: () => void;
-  remove?: { label: string; onRemove: () => void };
   /** Its Feed has failed every try for a day (FEE-126): a badge on its corner, and its name says so. */
   notUpdating?: boolean;
-  /** It's riding on top while the row reorders (FEE-157): raised, as a chip picked up. */
-  lifted?: boolean;
-}) {
+  /** Raised as a chip picked up: riding on top while the row reorders (FEE-157), or being edited (D79). */
+  raised?: boolean;
+} & Pick<PressableProps, 'onPress' | 'onLongPress' | 'accessible' | 'accessibilityActions' | 'onAccessibilityAction'>) {
   const settle = useChipSettle();
-  // A badged chip makes room on its right, so its name never runs under the badge's notch, at any size.
-  const badgeRoom = (NOTCH / 4) * useSizeScale();
+  const badgeRoom = useBadgeRoom();
   return (
-    <View onLayout={onLayout}>
+    <>
       <DepthPressable
-        level={selected || lifted ? 'raised' : 'soft'}
+        {...props}
+        level={selected || raised ? 'raised' : 'soft'}
         settle={settle}
         role="tab"
         aria-label={failing ? `${accessibleName}, not updating` : accessibleName}
         aria-selected={selected}
         // The row scrolls sideways: a swipe that starts on a chip never sinks it (FEE-147).
         unstable_pressDelay={IN_SCROLLER_PRESS_DELAY}
-        onPress={onPress}
-        onLongPress={onLongPress}
-        accessibilityActions={remove ? [{ name: 'remove', label: remove.label }] : undefined}
-        onAccessibilityAction={remove ? (event) => event.nativeEvent.actionName === 'remove' && remove.onRemove() : undefined}
         // Every chip is an object, not an outline (FEE-74, D27): soft, the chosen one raised, and one under the finger
         // sinks to pressed. Its label identifies it, at 4.5:1 on every face (Q14, D26).
         className="flex-row items-center gap-inside rounded-full px-group py-related"
@@ -78,7 +65,100 @@ function Chip({
         {children}
       </DepthPressable>
       {failing ? <NotUpdatingBadge tone={chipTone({ selected })} /> : null}
-    </View>
+    </>
+  );
+}
+
+/** The room a badged chip makes on its right, so its name never runs under the badge's notch, at any size. */
+function useBadgeRoom() {
+  return (NOTCH / 4) * useSizeScale();
+}
+
+/**
+ * A Feed's chip. A long-press opens it in place (D79), with Remove and Rename at its ends, or closes it again; Rename
+ * turns its name into a field. TalkBack offers both as actions by name (Q15).
+ */
+function FeedChipTab({
+  chip,
+  selected,
+  lifted,
+  failing,
+  stage,
+  edit,
+  onSelect,
+  onRemove,
+  onRename,
+}: {
+  chip: FeedChip;
+  selected: boolean;
+  lifted: boolean;
+  failing: boolean;
+  /** Where its editing is up to, when it's the chip being edited. */
+  stage?: EditStage;
+  edit: ChipEdit;
+  onSelect: () => void;
+  onRemove: () => void;
+  onRename: (name: string) => void;
+}) {
+  const badgeRoom = useBadgeRoom();
+  const open = stage === 'choosing' || stage === 'naming';
+  const naming = stage === 'naming';
+  const [draft, setDraft] = useState<string | null>(null);
+  // Derived during render, as React recommends: a name left unsaved is forgotten.
+  if (!naming && draft !== null) setDraft(null);
+  const save = () => {
+    const name = (draft ?? chip.title).trim();
+    edit.close();
+    if (name !== chip.title) onRename(name);
+  };
+  const remove = () => {
+    edit.close();
+    onRemove();
+  };
+  return (
+    <>
+      <Chip
+        raised={lifted || open}
+        // A Return is told in the chip's name too, so the lit look isn't only visual (FEE-157).
+        accessibleName={chip.returned ? `${chip.title}, new post` : chip.title}
+        selected={selected}
+        notUpdating={failing}
+        // While it holds a field it's no control itself, so TalkBack reaches the field.
+        accessible={!naming}
+        onPress={naming ? undefined : open ? edit.close : onSelect}
+        onLongPress={open ? edit.close : () => edit.edit(chip.id)}
+        accessibilityActions={[
+          { name: 'rename', label: `Rename ${chip.title}` },
+          { name: 'remove', label: `Remove ${chip.title}` },
+        ]}
+        onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+          if (actionName === 'rename') edit.name(chip.id);
+          if (actionName === 'remove') remove();
+        }}
+      >
+        <EditRoom side="left" open={stage === 'choosing'} />
+        <FeedIcon key={chip.faviconUrl} url={chip.faviconUrl} title={chip.title} size={ICON} fallback="none" />
+        {naming ? (
+          <NameField value={draft ?? chip.title} onChange={setDraft} onSubmit={save} />
+        ) : (
+          <ChipLabel label={chipLabel(chip.title)} tone={chipTone({ selected, lit: chip.returned })} />
+        )}
+        <EditRoom side="right" open={open} />
+      </Chip>
+      {stage ? (
+        <>
+          <EditButton side="left" does="remove" label={`Remove ${chip.title}`} shown={stage === 'choosing'} onPress={remove} />
+          <EditButton
+            side="right"
+            inset={failing ? badgeRoom : 0}
+            does={naming ? 'save' : 'rename'}
+            label={naming ? 'Save name' : `Rename ${chip.title}`}
+            shown={open}
+            onPress={naming ? save : () => edit.name(chip.id)}
+          />
+        </>
+      ) : null}
+    </>
   );
 }
 
@@ -135,34 +215,29 @@ function ChipLabel({ label, tone }: { label: string; tone: ChipTone }) {
   );
 }
 
-/** Where a chip sits in the row's content, as it last laid out. */
-type Box = { x: number; y: number; width: number; height: number };
-const NO_BOX: Box = { x: 0, y: 0, width: 0, height: 0 };
-
-/**
- * The chip whose menu is showing (FEE-97), and where it sits: the menu anchors to an empty box laid over
- * it. It stays after the menu closes, so the menu can leave on its own motion.
- */
-type Menu = { id: string; open: boolean; box?: Box };
-
 /**
  * The chip row under the Feeds top bar (P5, P9, D12): All, then the Feeds in the server's order. For
- * choosing what to read: adding a Feed is the floating button (FEED-176), and a Feed's only other action,
- * Remove, waits behind a long-press (FEE-97). Where the row runs off-screen it fades, and a chip chosen
- * from elsewhere (a link) scrolls into view. A world may start with a chip's menu open (FEE-105).
+ * choosing what to read: adding a Feed is the floating button (FEED-176), and a Feed's other actions,
+ * Remove and Rename, wait behind a long-press (D79). Where the row runs off-screen it fades, and a chip chosen
+ * from elsewhere (a link), or opened for editing, scrolls into view.
  */
 export function ChipRow({
   chips,
   selected,
   onSelect,
   onRemove,
+  onRename,
+  edit,
 }: {
   chips: FeedChip[];
   /** The chosen Feed's id, or null for All. */
   selected: string | null;
   onSelect: (feedId: string | null) => void;
-  /** Remove chosen from a Feed's menu, or by TalkBack: the screen asks first (T23). */
+  /** Remove chosen on a Feed's chip, or by TalkBack: the screen asks first (T23). */
   onRemove: (chip: FeedChip) => void;
+  onRename: (chip: FeedChip, name: string) => void;
+  /** The chip being edited, held by the screen, which hears touches outside it (D79). */
+  edit: ChipEdit;
 }) {
   const { colorScheme, reduceMotion } = useEnvironment();
   const background = themes[colorScheme].background;
@@ -172,17 +247,11 @@ export function ChipRow({
   const badgeRoom = (NOTCH / 3) * useSizeScale();
   const scroller = useRef<ScrollViewInstance>(null);
   /** Each chip's place in the row, by Feed id (All is ''), measured as it lays out. */
-  const chipAt = useRef(new Map<string, Box>());
-  const { chipMenu } = useStartState();
-  const [menu, setMenu] = useState<Menu | null>(chipMenu ? { id: chipMenu, open: true } : null);
+  const chipAt = useRef(new Map<string, { x: number; width: number }>());
   const place = (event: LayoutChangeEvent, id: string) => {
-    const { x, y, width, height } = event.nativeEvent.layout;
-    chipAt.current.set(id, { x, y, width, height });
-    // A menu opened before its chip was measured (the gallery's) finds its place now.
-    setMenu((now) => (now?.id === id && !now.box ? { ...now, box: { x, y, width, height } } : now));
+    const { x, width } = event.nativeEvent.layout;
+    chipAt.current.set(id, { x, width });
   };
-  const openMenu = (id: string) => setMenu({ id, open: true, box: chipAt.current.get(id) });
-  const menuChip = menu ? chips.find((chip) => chip.id === menu.id) : undefined;
   const [row, setRow] = useState({ width: 0, content: 0 });
   /** Where the row is scrolled to: native for the fades, a ref for the reveal (no React state on a scroll). */
   const [scroll] = useState(() => new Animated.Value(0));
@@ -194,7 +263,8 @@ export function ChipRow({
   // The row reorders when a Return arrives or ends (FEE-157): chips glide to their places, the furthest-travelling on top.
   const lifted = useChipMoves(chips, reduceMotion);
   const { duration, easing } = motion.chipMove;
-  const move = reduceMotion ? undefined : LinearTransition.duration(duration).easing(Easing.bezier(...easing));
+  // While a chip is being edited its neighbours follow its edge, frame by frame, so nothing glides after them (D79).
+  const move = reduceMotion || edit.stage ? undefined : LinearTransition.duration(duration).easing(Easing.bezier(...easing));
   /** The choice last brought into view; undefined until the row has laid out once. */
   const revealed = useRef<string | null | undefined>(undefined);
 
@@ -210,6 +280,25 @@ export function ChipRow({
     scroller.current?.scrollTo({ x: to, animated: !reduceMotion });
     scrollX.current = Math.min(to, Math.max(0, row.content - row.width));
   }, [selected, reduceMotion, row.width, row.content]);
+
+  // A chip opened for editing is brought wholly into view as it grows, and again once it has: the row's last chip has
+  // nowhere to scroll to until then.
+  const editRoom = 2 * EDIT_ROOM * useSizeScale();
+  const { id: editId, open: editOpen } = edit;
+  useEffect(() => {
+    if (!editOpen || editId === undefined || row.width === 0) return;
+    const reveal = (growth: number) => {
+      const chip = chipAt.current.get(editId);
+      if (!chip) return;
+      const to = revealOffset({ x: chip.x, width: chip.width + growth }, { scrollX: scrollX.current, width: row.width, fade: FADE, edge: spacing.edge });
+      if (to === null) return;
+      scroller.current?.scrollTo({ x: to, animated: !reduceMotion });
+      scrollX.current = to;
+    };
+    reveal(editRoom);
+    const grown = setTimeout(() => reveal(0), motion.chipEdit.duration);
+    return () => clearTimeout(grown);
+  }, [editId, editOpen, editRoom, reduceMotion, row.width]);
 
   return (
     <View>
@@ -228,6 +317,8 @@ export function ChipRow({
         onMomentumScrollEnd={(event) => {
           scrollX.current = event.nativeEvent.contentOffset.x;
         }}
+        // With the keyboard up, the first tap on Save counts (D79).
+        keyboardShouldPersistTaps="handled"
         scrollEventThrottle={16}
         onLayout={(event) => setRow((now) => ({ ...now, width: event.nativeEvent.layout.width }))}
         onContentSizeChange={(content) => setRow((now) => ({ ...now, content }))}
@@ -239,46 +330,37 @@ export function ChipRow({
         contentContainerStyle={{ paddingTop: badgeRoom, paddingBottom: SHADOW_REACH }}
         style={{ marginBottom: spacing.related - SHADOW_REACH }}
       >
-        <Chip accessibleName="All" selected={selected === null} onPress={() => onSelect(null)} onLayout={(event) => place(event, '')}>
-          <ChipLabel label="All" tone={chipTone({ selected: selected === null })} />
-        </Chip>
+        <View onLayout={(event) => place(event, '')}>
+          <Chip accessibleName="All" selected={selected === null} onPress={() => onSelect(null)}>
+            <ChipLabel label="All" tone={chipTone({ selected: selected === null })} />
+          </Chip>
+        </View>
         {/* Every chip stays mounted: a chosen one is measured to scroll into view, and a person's Feeds are tens of small pills. */}
         {/* react-doctor-disable-next-line react-doctor/rn-no-scrollview-mapped-list */}
         {chips.map((chip) => (
-          <Reanimated.View key={chip.id} testID={`chip-slot-${chip.id}`} layout={move} style={{ zIndex: lifted.has(chip.id) ? 1 : 0 }}>
-            <Chip
-              lifted={lifted.has(chip.id)}
-              // A Return is told in the chip's name too, so the lit look isn't only visual (FEE-157).
-              accessibleName={chip.returned ? `${chip.title}, new post` : chip.title}
-              selected={selected === chip.id}
-              onPress={() => onSelect(chip.id)}
-              onLayout={(event) => place(event, chip.id)}
-              onLongPress={() => openMenu(chip.id)}
-              remove={{ label: `Remove ${chip.title}`, onRemove: () => onRemove(chip) }}
-              notUpdating={notUpdating(chip, now)}
-            >
-              <FeedIcon key={chip.faviconUrl} url={chip.faviconUrl} title={chip.title} size={ICON} fallback="none" />
-              <ChipLabel label={chipLabel(chip.title)} tone={chipTone({ selected: selected === chip.id, lit: chip.returned })} />
-            </Chip>
+          <Reanimated.View
+            key={chip.id}
+            testID={`chip-slot-${chip.id}`}
+            layout={move}
+            onLayout={(event) => place(event, chip.id)}
+            style={{ zIndex: lifted.has(chip.id) ? 1 : 0 }}
+          >
+            {/* A plain view, since Reanimated's never takes up a ref given to it later. */}
+            <View ref={edit.id === chip.id ? edit.chipRef : undefined} collapsable={false}>
+              <FeedChipTab
+                chip={chip}
+                selected={selected === chip.id}
+                lifted={lifted.has(chip.id)}
+                failing={notUpdating(chip, now)}
+                stage={edit.id === chip.id ? edit.stage : undefined}
+                edit={edit}
+                onSelect={() => onSelect(chip.id)}
+                onRemove={() => onRemove(chip)}
+                onRename={(name) => onRename(chip, name)}
+              />
+            </View>
           </Reanimated.View>
         ))}
-        {menu && menuChip ? (
-          // The menu's anchor: an empty box over the chip, scrolling with it, that never takes a touch. The chips
-          // themselves stay plain React Native, since Android's host around a chip would clip its shadow (D27).
-          <View
-            pointerEvents="box-none"
-            className="absolute"
-            style={{ left: (menu.box ?? NO_BOX).x, top: (menu.box ?? NO_BOX).y }}
-          >
-            <NativeMenu
-              open={menu.open}
-              onClose={() => setMenu((now) => now && { ...now, open: false })}
-              actions={[{ label: `Remove ${menuChip.title}`, destructive: true, onPress: () => onRemove(menuChip) }]}
-            >
-              <View style={{ width: (menu.box ?? NO_BOX).width, height: (menu.box ?? NO_BOX).height }} />
-            </NativeMenu>
-          </View>
-        ) : null}
       </Animated.ScrollView>
       {/* More chips lie past a faded edge; the fade is the page's own colour, so it never greys. */}
       {fades ? (

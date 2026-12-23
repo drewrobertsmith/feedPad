@@ -57,14 +57,16 @@ export const ALL_WORLDS = [
     label: 'Many Feeds, largest font size',
     spec: { colorScheme: 'light', feeds: 'some', chips: 'many', fontScale: 2 },
   },
-  // FEE-97: a Feed chip's long-press menu, holding Remove (T23).
-  { id: 'feed-menu', label: "A Feed's menu, open", spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1', chipMenu: 'f1' } },
-  { id: 'feed-menu-light', label: "A Feed's menu, light", spec: { colorScheme: 'light', feeds: 'some', feed: 'f1', chipMenu: 'f1' } },
+  // D79: a long-pressed chip opens in place, with Remove and Rename, then its name as a field.
+  { id: 'feed-edit', label: "A Feed's chip, long-pressed", spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1', chipEdit: { id: 'f1' } } },
+  { id: 'feed-edit-light', label: "A Feed's chip, long-pressed, light", spec: { colorScheme: 'light', feeds: 'some', feed: 'f1', chipEdit: { id: 'f1' } } },
   {
-    id: 'feed-menu-largest-font',
-    label: "A Feed's menu, largest font size",
-    spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1', chipMenu: 'f1', fontScale: 2 },
+    id: 'feed-edit-largest-font',
+    label: "A Feed's chip, long-pressed, largest font size",
+    spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1', chipEdit: { id: 'f1' }, fontScale: 2 },
   },
+  { id: 'feed-naming', label: 'Renaming a Feed', spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1', chipEdit: { id: 'f1', naming: true } } },
+  { id: 'feed-naming-light', label: 'Renaming a Feed, light', spec: { colorScheme: 'light', feeds: 'some', feed: 'f1', chipEdit: { id: 'f1', naming: true } } },
   // FEE-167: pictures still on their way, each row's square a blur of its picture's colours.
   { id: 'all-images-loading', label: 'Pictures loading', spec: { colorScheme: 'dark', feeds: 'images-loading' } },
   { id: 'all-images-loading-light', label: 'Pictures loading, light', spec: { colorScheme: 'light', feeds: 'images-loading' } },

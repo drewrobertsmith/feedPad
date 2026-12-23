@@ -9,7 +9,7 @@ import { action, internalMutation, internalQuery, mutation, query, type ActionCt
 import { requireUserId } from './lib/currentUser';
 import { findFeed, findFeedToAdd, findFeedToPreview, type AddAnswer, type Book, type Found, type LinkChoice, type Miss, type Site } from './lib/feed/add';
 import { OFFERED_GROUPS } from './lib/feed/links';
-import { faviconOf } from './lib/feed/face';
+import { faviconOf, nameOf } from './lib/feed/face';
 import { feedName, feedPicture } from './lib/feed/name';
 import type { FeedHttp } from './lib/feed/http';
 import { ServerLayer } from './lib/feed/server';
@@ -241,7 +241,7 @@ export const moveFeed = internalMutation({
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', url))
       .first();
-    if (other && other._id !== feedId) return { ok: false as const, reason: 'already-added' as const, title: other.title, feedId: other._id };
+    if (other && other._id !== feedId) return { ok: false as const, reason: 'already-added' as const, title: nameOf(other), feedId: other._id };
     await ctx.db.patch(feedId, { url, ...(siteUrl ? { siteUrl } : {}) });
     await storeNewArticles(ctx, userId, feedId, articles, now, { added: false });
     await markWorking(ctx, feedId, now, { validators: { etag, lastModified }, maxAgeMs });
@@ -317,7 +317,7 @@ export const followed = internalQuery({
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', url))
       .first();
-    return feed ? { title: feed.title, feedId: feed._id } : null;
+    return feed ? { title: nameOf(feed), feedId: feed._id } : null;
   },
 });
 
@@ -382,7 +382,7 @@ export const store = internalMutation({
       .query('feeds')
       .withIndex('by_user_url', (q) => q.eq('userId', userId).eq('url', url))
       .first();
-    if (existing) return { title: existing.title, feedId: existing._id, added: false };
+    if (existing) return { title: nameOf(existing), feedId: existing._id, added: false };
     // The Account was deleted while this add was fetching: store nothing for it (P18, Q28).
     if ((await ctx.db.get(userId)) === null) return null;
     const feedId = await ctx.db.insert('feeds', { userId, url, title, siteUrl, iconUrl, ...(linkGroups ? { linkGroups } : {}) });
@@ -445,7 +445,7 @@ export const chips = query({
         failing?: { since: number; reason: FetchFailure; siteUrl?: string };
       } = {
         id: feed._id,
-        title: feed.title,
+        title: nameOf(feed),
         returned: back !== undefined,
       };
       const faviconUrl = faviconOf(feed);
@@ -458,6 +458,30 @@ export const chips = query({
       }
       return chip;
     });
+  },
+});
+
+/** The longest name a User can give a Feed; the app's field stops there too. */
+const MAX_NAME = 100;
+
+/**
+ * Names one of the signed-in User's Feeds (D79): its chip, its Articles, everywhere. An empty name, or its site's own,
+ * gives it back its site's name, which its fetches keep up to date (T68).
+ */
+export const rename = mutation({
+  args: { id: v.string(), name: v.string() },
+  returns: v.union(
+    v.object({ ok: v.literal(true) }),
+    v.object({ ok: v.literal(false), reason: v.union(v.literal('not-found'), v.literal('invalid-name')) }),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const feed = await ownFeed(ctx, userId, args.id);
+    if (!feed) return { ok: false as const, reason: 'not-found' as const };
+    const name = args.name.replace(/\s+/g, ' ').trim();
+    if (name.length > MAX_NAME) return { ok: false as const, reason: 'invalid-name' as const };
+    await ctx.db.patch(feed._id, { givenName: name === '' || name === feed.title ? undefined : name });
+    return { ok: true as const };
   },
 });
 

@@ -154,7 +154,7 @@ describe('All', () => {
     refreshing: boolean;
     theme: 'dark' | 'light';
     titleSize: number;
-    selected: string;
+    selected: string | null;
     /** Rows that name their Feed: none when one Feed is chosen, since its chip names it (FEE-42). */
     feedNames: number;
     /** The line under the Feeds title (FEE-47): when All was last updated, or that it's updating. */
@@ -162,7 +162,7 @@ describe('All', () => {
     /** A chosen Feed with no Articles yet offers Remove, by its name (Q34, FEE-97); null otherwise. */
     remove: string | null;
     /** The chip's menu, open: its one action, by name (FEE-97); null when closed. */
-    menu: string | null;
+    renames: string | null;
     /** How a row's picture replaces its thumbhash's blur when it arrives (FEE-167): a short fade, or at once. */
     imageSwap: 'fade' | 'instant';
     /** The floating Add a Feed button (FEED-176): there once there are Feeds; the empty state has its own. */
@@ -173,26 +173,26 @@ describe('All', () => {
   const VERGE_ROWS = FIXTURE_ROWS.filter((r) => r.feedId === 'f1').length;
   const SOCIAL_ROWS = ROWS + FIXTURE_SOCIAL_ROWS.length;
   const MASTODON_ROWS = FIXTURE_SOCIAL_ROWS.filter((r) => r.feedId === 'fm').length;
-  const social = { rows: SOCIAL_ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: SOCIAL_ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true } as const;
-  const pictures = { rows: ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true } as const;
+  const social = { rows: SOCIAL_ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: SOCIAL_ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true } as const;
+  const pictures = { rows: ROWS, read: READ, empty: false, refreshing: false, titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true } as const;
   const SHOWS: Record<AllWorldId, Shows> = {
-    'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade', fab: false },
-    'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, menu: null, imageSwap: 'fade', fab: false },
-    'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-feed': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-feed-light': { rows: 1, read: 0, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Calm Notes', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-dark': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, renames: null, imageSwap: 'fade', fab: false },
+    'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, renames: null, imageSwap: 'fade', fab: false },
+    'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-feed': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-feed-light': { rows: 1, read: 0, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Calm Notes', feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     // FEE-93: empty only for a Feed that has never had an Article.
-    'all-feed-empty': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Farnam Street', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove Farnam Street', menu: null, imageSwap: 'fade', fab: true },
+    'all-feed-empty': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Farnam Street', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove Farnam Street', renames: null, imageSwap: 'fade', fab: true },
     // FEE-93: a rare writer's last two posts, months old, one Read; never an empty page.
-    'feed-rare': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'feed-rare-light': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'feed-rare': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'feed-rare-light': { rows: 2, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'Daring Fireball', feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     // FEE-93: a frequent site shows its whole last 30 days, more than five.
-    'feed-frequent': { rows: VERGE_ROWS + 4, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-many-feeds': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'feed-frequent': { rows: VERGE_ROWS + 4, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-many-feeds': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     'all-many-feeds-largest-font': {
       rows: ROWS,
       read: READ,
@@ -204,21 +204,23 @@ describe('All', () => {
       feedNames: ROWS,
       updated: 'Updated 5 min ago',
       remove: null,
-      menu: null,
+      renames: null,
       imageSwap: 'fade',
       fab: true,
     },
-    // FEE-97: a Feed chip's long-press menu, holding Remove.
-    'feed-menu': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade', fab: true },
-    'feed-menu-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade', fab: true },
-    'feed-menu-largest-font': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: null, menu: 'Remove The Verge', imageSwap: 'fade', fab: true },
-    'all-remove-animations': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, menu: null, imageSwap: 'instant', fab: true },
+    // D79: a long-pressed chip holds Remove and Rename; naming it, only its field and Save.
+    'feed-edit': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove The Verge', renames: 'Rename The Verge', imageSwap: 'fade', fab: true },
+    'feed-edit-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove The Verge', renames: 'Rename The Verge', imageSwap: 'fade', fab: true },
+    'feed-edit-largest-font': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'The Verge', feedNames: 0, updated: 'Updated 5 min ago', remove: 'Remove The Verge', renames: 'Rename The Verge', imageSwap: 'fade', fab: true },
+    'feed-naming': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: null, feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'feed-naming-light': { rows: VERGE_ROWS, read: 1, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: null, feedNames: 0, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-remove-animations': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'instant', fab: true },
     // FEE-167: the pictures are still on their way; each square is its picture's blur until it arrives.
     'all-images-loading': { ...pictures, theme: 'dark' },
     'all-images-loading-light': { ...pictures, theme: 'light' },
     'all-images-loading-remove-animations': { ...pictures, theme: 'dark', imageSwap: 'instant', fab: true },
-    'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
-    'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, menu: null, imageSwap: 'fade', fab: true },
+    'all-offline': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
+    'all-offline-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Offline · updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     // FEED-179: untitled posts take their place among titled Articles, newest first, every one naming its Feed.
     'all-social': { ...social, theme: 'dark' },
     'all-social-light': { ...social, theme: 'light' },
@@ -229,8 +231,15 @@ describe('All', () => {
   test.each(ALL_WORLDS)('$label', async ({ id, spec }) => {
     const shows = SHOWS[id];
     await open(spec);
-    // A world with a chip's menu open: the gallery opens it at once; here, a long-press does (FEE-97).
-    if ('chipMenu' in spec) await userEvent.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
+    // A world with a chip being edited: the gallery opens it at once; here, a long-press does, then the pencil (D79).
+    if ('chipEdit' in spec) {
+      await userEvent.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
+      if ('naming' in spec.chipEdit) {
+        await userEvent.press(screen.getByRole('button', { name: 'Rename The Verge' }));
+        expect(screen.getByLabelText('Name')).toHaveProp('value', 'The Verge');
+        expect(screen.getByRole('button', { name: 'Save name' })).toBeOnTheScreen();
+      }
+    }
     expect(await screen.findByRole('heading', { name: 'Feeds' })).toHaveStyle({ fontSize: shows.titleSize });
     expect(screen.queryAllByRole('link')).toHaveLength(shows.rows);
     expect(screen.queryAllByRole('link', { name: /, Read$/ })).toHaveLength(shows.read);
@@ -258,12 +267,13 @@ describe('All', () => {
     }
     if (shows.updated) expect(screen.getByTestId('updated-line')).toHaveAccessibleName(shows.updated);
     else expect(screen.queryByTestId('updated-line')).not.toBeOnTheScreen();
-    // Nothing manages Feeds any more but Remove (FEE-97).
+    // Nothing manages Feeds any more but a chip's own Remove and Rename (D79).
     expect(screen.queryByText(/Manage/)).not.toBeOnTheScreen();
     expect(screen.queryAllByRole('button', { name: /^Remove / })).toHaveLength(shows.remove ? 1 : 0);
     if (shows.remove) expect(screen.getByRole('button', { name: shows.remove })).toBeOnTheScreen();
-    expect(screen.queryAllByRole('menuitem')).toHaveLength(shows.menu ? 1 : 0);
-    if (shows.menu) expect(screen.getByRole('menuitem', { name: shows.menu })).toBeOnTheScreen();
+    expect(screen.queryAllByRole('button', { name: /^Rename / })).toHaveLength(shows.renames ? 1 : 0);
+    if (shows.renames) expect(screen.getByRole('button', { name: shows.renames })).toBeOnTheScreen();
+    expect(screen.queryByRole('menuitem')).not.toBeOnTheScreen();
     if (shows.selected) expect(screen.getByRole('tab', { selected: true })).toHaveAccessibleName(shows.selected);
     expect(screen.queryAllByTestId('row-feed-name')).toHaveLength(shows.feedNames);
     // Every row picture with a thumbhash draws its blur, cropped like the picture, until the picture replaces it (FEE-167).
@@ -299,7 +309,10 @@ describe('All', () => {
       expect(tabs[0].props.onLongPress).toBeUndefined();
       expect(tabs[0].props.accessibilityActions ?? []).toEqual([]);
       tabs.slice(1).forEach((tab, i) =>
-        expect(tab.props.accessibilityActions).toEqual([{ name: 'remove', label: `Remove ${names[i + 1]}` }]),
+        expect(tab.props.accessibilityActions).toEqual([
+          { name: 'rename', label: `Rename ${names[i + 1]}` },
+          { name: 'remove', label: `Remove ${names[i + 1]}` },
+        ]),
       );
     },
   );
@@ -1710,7 +1723,7 @@ describe('on a Feed, chips change place only when you arrive (FEE-154, Q1); on A
     const { w } = await openWatching(ON_A_FEED);
     await act(async () => w.feeds.reorder());
     await userEvent.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
-    await userEvent.press(screen.getByRole('menuitem', { name: 'Remove The Verge' }));
+    await userEvent.press(screen.getByRole('button', { name: 'Remove The Verge' }));
     await userEvent.press(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
     await expectChips(['All', 'Daring Fireball', 'Calm Notes']);
   });
@@ -1920,7 +1933,7 @@ describe('a Feed that stops updating shows a badge on its chip (FEE-126)', () =>
     await screen.findAllByRole('link');
     await userEvent.press(verge(BADGED));
     expect(await screen.findByRole('tab', { name: BADGED, selected: true })).toBeOnTheScreen();
-    expect(verge(BADGED).props.accessibilityActions).toEqual([{ name: 'remove', label: 'Remove The Verge' }]);
+    expect(verge(BADGED).props.accessibilityActions).toContainEqual({ name: 'remove', label: 'Remove The Verge' });
   });
 
   test('when the Feed starts working again, the badge goes by itself', async () => {
@@ -2584,21 +2597,20 @@ describe('Remove, from a Feed\'s chip (FEE-97, T23, Q32)', () => {
   const confirm = async (text: 'Remove' | 'Cancel') =>
     userEvent.press(within(screen.getByRole('alertdialog')).getByRole('button', { name: text }));
 
-  test('a long-press on a Feed\'s chip opens its menu, with Remove by name; All has none', async () => {
+  test('a long-press on a Feed\'s chip offers Remove by name', async () => {
     const user = userEvent.setup();
     await open({ colorScheme: 'dark', feeds: 'some', feed: 'f1' });
-    expect(screen.queryByRole('menuitem')).not.toBeOnTheScreen();
+    expect(screen.queryByRole('button', { name: 'Remove The Verge' })).not.toBeOnTheScreen();
     await user.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
-    expect(screen.getByRole('menuitem', { name: 'Remove The Verge' })).toBeOnTheScreen();
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Remove The Verge' })).toBeOnTheScreen();
   });
 
   test('Remove asks first, saying its Articles go too; confirming removes it and shows All', async () => {
     const user = userEvent.setup();
     const w = await open({ colorScheme: 'dark', feeds: 'some', feed: 'f1' });
     await user.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
-    await user.press(screen.getByRole('menuitem', { name: 'Remove The Verge' }));
-    expect(screen.queryByRole('menuitem')).not.toBeOnTheScreen();
+    await user.press(screen.getByRole('button', { name: 'Remove The Verge' }));
+    expect(screen.queryByRole('button', { name: 'Remove The Verge' })).not.toBeOnTheScreen();
     expect(w.feedsLog.removed).toEqual([]);
     const dialog = screen.getByRole('alertdialog', { name: 'Remove The Verge?' });
     expect(within(dialog).getByText('Its Articles go too.')).toBeOnTheScreen();
@@ -2613,7 +2625,7 @@ describe('Remove, from a Feed\'s chip (FEE-97, T23, Q32)', () => {
     const user = userEvent.setup();
     const w = await open({ colorScheme: 'dark', feeds: 'some', feed: 'f1' });
     await user.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
-    await user.press(screen.getByRole('menuitem', { name: 'Remove The Verge' }));
+    await user.press(screen.getByRole('button', { name: 'Remove The Verge' }));
     await confirm('Cancel');
     expect(screen.queryByRole('alertdialog')).not.toBeOnTheScreen();
     expect(w.feedsLog.removed).toEqual([]);
@@ -2641,7 +2653,7 @@ describe('Remove, from a Feed\'s chip (FEE-97, T23, Q32)', () => {
     const user = userEvent.setup();
     const w = await open({ colorScheme: 'dark', feeds: 'some', feed: 'f1', removes: 'fail' });
     await user.longPress(await screen.findByRole('tab', { name: 'The Verge' }));
-    await user.press(screen.getByRole('menuitem', { name: 'Remove The Verge' }));
+    await user.press(screen.getByRole('button', { name: 'Remove The Verge' }));
     await confirm('Remove');
     expect(toast).toHaveBeenCalledWith("Couldn't remove The Verge. Try again.", ToastAndroid.SHORT);
     expect(w.feedsLog.removed).toEqual([]);

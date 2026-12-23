@@ -12,7 +12,10 @@ export default defineSchema({
   feeds: defineTable({
     userId: v.id('users'),
     url: v.string(),
+    /** Its site's name, kept up to date by its fetches (T68). What's shown is `nameOf`. */
     title: v.string(),
+    /** The name its User gave it (D79), shown instead of `title`; a fetch never touches it. */
+    givenName: v.optional(v.string()),
     /** The site's origin, from the Feed's own link (not the secret feed URL); its favicon lives there. */
     siteUrl: v.optional(v.string()),
     /** The icon the site names for itself (T21); else `/favicon.ico` on `siteUrl`. */

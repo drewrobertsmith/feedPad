@@ -78,6 +78,8 @@ export type ChipsView = { status: 'loading' } | { status: 'ready'; chips: FeedCh
  * reach the server (offline, or an error), so nothing changed (Q5).
  */
 export type RemoveFeed = (id: string) => Promise<'ok' | 'failed'>;
+/** Naming a Feed (D79); an empty name gives it back its site's. `failed` when nothing changed (Q5). */
+export type RenameFeed = (id: string, name: string) => Promise<'ok' | 'failed'>;
 /**
  * Try again on a not-updating Feed's page (FEE-128): `trying` while its fetch runs on the server, so it isn't
  * tapped twice. What it finds reaches the screen through the chips, as any fetch's does.
@@ -167,6 +169,8 @@ export type FeedsData = {
   useChips: () => ChipsView;
   /** Removing a Feed, from its chip (FEE-97). */
   useRemoveFeed: () => RemoveFeed;
+  /** Naming a Feed, from its chip (D79). */
+  useRenameFeed: () => RenameFeed;
   /** Fetching one Feed now, from its not-updating notice (FEE-128). */
   useTryAgain: (feedId: string) => TryAgain;
   useArticle: (id: string) => ArticleView;
@@ -232,6 +236,12 @@ export function useChips(): ChipsView {
 /** Removing a Feed. */
 export function useRemoveFeed(): RemoveFeed {
   const { useRemoveFeed: read } = useFeedsData();
+  return read();
+}
+
+/** Naming a Feed. */
+export function useRenameFeed(): RenameFeed {
+  const { useRenameFeed: read } = useFeedsData();
   return read();
 }
 

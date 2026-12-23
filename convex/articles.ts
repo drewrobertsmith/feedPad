@@ -4,7 +4,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { mutation, query, type QueryCtx } from './_generated/server';
 import { requireUserId } from './lib/currentUser';
 import { ownFeed } from './feeds';
-import { faviconOf } from './lib/feed/face';
+import { faviconOf, nameOf } from './lib/feed/face';
 import { endsReturn } from './lib/feed/returns';
 import { RETENTION } from './lib/feed/record';
 import { type ReadingPage, vBlock, vImageSize, vOmittedKind, vReadingPage } from './lib/feed/validators';
@@ -23,7 +23,7 @@ async function feedFaces(ctx: QueryCtx, feedIds: Id<'feeds'>[]) {
     ids.flatMap((id, i) => {
       const feed = feeds[i];
       if (!feed) return [];
-      const face: FeedFace = { title: feed.title };
+      const face: FeedFace = { title: nameOf(feed) };
       const faviconUrl = faviconOf(feed);
       if (faviconUrl) face.faviconUrl = faviconUrl;
       return [[id, face] as const];
@@ -158,7 +158,7 @@ export const get = query({
     return {
       ...(article.title !== undefined ? { title: article.title } : {}),
       feedId: feed._id,
-      feedTitle: feed.title,
+      feedTitle: nameOf(feed),
       publishedAt: article.publishedAt,
       link: article.link,
       subtitle: article.subtitle,

@@ -11,7 +11,7 @@ import { NativeMenu } from '@/components/native-menu';
 import { NativeSheet } from '@/components/native-sheet';
 import { READ_IMAGE_OPACITY } from '@/components/article-row-style';
 import { publishedAgo, publishedDate } from '@/feeds/format';
-import { depth, depthStyle } from '@/theme/depth';
+import { CHIP_CORNER, depth, depthStyle, ON_CHOSEN } from '@/theme/depth';
 import { codeThemes, themes } from '@/theme/tokens';
 import { spacing } from '@/theme/spacing';
 import {
@@ -423,36 +423,47 @@ describe('All', () => {
     await fireEvent(screen.getByRole('tab', { name: 'Kottke' }).parent!, 'layout', layout(90, 1100));
     await fireEvent(row, 'layout', layout(400));
     await fireEvent(row, 'contentSizeChange', 1200, 48);
-    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ x: 1100 - spacing.edge }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ x: 1100 - spacing.section }));
     scrollTo.mockRestore();
   });
 
 
-  // FEE-74: chips are objects with depth, not outlines (D27). Each is checked as its level from the theme.
-  test.each(['dark', 'light'] as const)('in %s, the chosen chip is raised, the rest soft, and none has an outline', async (colorScheme) => {
+  /** A pill's corner: half its height, a 20-point line grown with the font size (Jest's phone has its own), and 8 above and below. */
+  const pillCorner = (fontScale = 1) => Math.max(40, 20 * fontScale * Dimensions.get('window').fontScale + 16) / 2;
+
+  // FEED-234: the chosen chip is Gold and a rounded square, the rest flat pills. Each is checked as its level from the theme.
+  test.each(['dark', 'light'] as const)('in %s, the chosen chip is filled Gold with squarer corners, the rest are flat pills, and none has an outline', async (colorScheme) => {
     await open({ colorScheme, feeds: 'some' });
     await screen.findAllByRole('tab');
     const all = screen.getByRole('tab', { name: 'All' });
     const calm = screen.getByRole('tab', { name: 'Calm Notes' });
-    expect(faceOf(all)).toMatchObject(depthStyle(colorScheme, 'raised'));
-    expect(faceOf(calm)).toMatchObject(depthStyle(colorScheme, 'soft'));
+    expect(faceOf(all)).toMatchObject({ ...depthStyle(colorScheme, 'chosen'), borderRadius: CHIP_CORNER.chosen });
+    expect(faceOf(calm)).toMatchObject({ ...depthStyle(colorScheme, 'tonal'), borderRadius: pillCorner() });
     for (const chip of [all, calm]) expect(chip).not.toHaveStyle({ borderWidth: expect.any(Number) });
-    // Still quieter than the chosen one: muted text, with Gold only on the chosen label (D5).
+    // Still quieter than the chosen one: muted text on its face, and Midnight on Gold.
     expect(within(calm).getByText('Calm Notes')).toHaveStyle({ color: themes[colorScheme].textMuted });
-    expect(within(all).getByText('All')).toHaveStyle({ color: themes[colorScheme].accent });
+    expect(within(all).getByText('All')).toHaveStyle({ color: ON_CHOSEN.text });
   });
 
-  test.each(['dark', 'light'] as const)('in %s, a chip under the finger sinks to the pressed level, and rises again when let go', async (colorScheme) => {
+  test('at the largest font size a chip grows with its name, and is still a pill (Q16)', async () => {
+    await open({ colorScheme: 'dark', feeds: 'some', fontScale: 2 });
+    expect(faceOf((await screen.findAllByRole('tab', { name: 'Calm Notes' }))[0])).toMatchObject({ borderRadius: pillCorner(2) });
+  });
+
+  test.each(['dark', 'light'] as const)('in %s, a chip under the finger takes the pressed face and tighter corners, until let go', async (colorScheme) => {
     await open({ colorScheme, feeds: 'some' });
     const calm = (await screen.findAllByRole('tab', { name: 'Calm Notes' }))[0];
     await fireEvent(calm, 'pressIn');
-    expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject(depthStyle(colorScheme, 'pressed'));
+    expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject({
+      ...depthStyle(colorScheme, 'pressed'),
+      borderRadius: CHIP_CORNER.pressed,
+    });
     await fireEvent(calm, 'pressOut');
-    expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject(depthStyle(colorScheme, 'soft'));
+    expect(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))).toMatchObject({ ...depthStyle(colorScheme, 'tonal'), borderRadius: pillCorner() });
   });
 
-  // FEE-148: the chip row scrolls, so it clips what's drawn outside it; the chosen chip's shadow must fit inside.
-  test.each(['dark', 'light'] as const)('in %s, the chosen chip\'s shadow is drawn in full, and the first row sits where it did', async (colorScheme) => {
+  // FEE-148: the chip row scrolls, so it clips what's drawn outside it; a lifted chip's shadow must fit inside.
+  test.each(['dark', 'light'] as const)('in %s, a lifted chip\'s shadow is drawn in full, and the first row sits where it did', async (colorScheme) => {
     await open({ colorScheme, feeds: 'some' });
     const row = await screen.findByTestId('chip-row');
     const below = StyleSheet.flatten(row.props.contentContainerStyle).paddingBottom as number;
@@ -467,7 +478,7 @@ describe('All', () => {
     const calm = (await screen.findAllByRole('tab', { name: 'Calm Notes' }))[0];
     const sank = jest.fn();
     await touchThenScroll(calm, 50, () => sank(faceOf(screen.getByRole('tab', { name: 'Calm Notes' }))));
-    expect(sank).toHaveBeenCalledWith(expect.objectContaining(depthStyle('dark', 'soft')));
+    expect(sank).toHaveBeenCalledWith(expect.objectContaining(depthStyle('dark', 'tonal')));
   });
 
   test('a finger that stays on a chip still sinks it, a moment after it lands', async () => {
@@ -547,8 +558,8 @@ describe('All', () => {
       await act(async () => jest.advanceTimersByTime(200));
       const chip = screen.getByRole('tab', { name: 'Calm Notes' });
       expect(chip).toBeSelected();
-      expect(faceOf(chip)).toMatchObject(depthStyle('dark', 'raised'));
-      expect(within(chip).getByText('Calm Notes')).toHaveStyle({ color: themes.dark.accent });
+      expect(faceOf(chip)).toMatchObject({ ...depthStyle('dark', 'chosen'), borderRadius: CHIP_CORNER.chosen });
+      expect(within(chip).getByText('Calm Notes')).toHaveStyle({ color: ON_CHOSEN.text });
       expect(spring).not.toHaveBeenCalled();
       expect(JSON.stringify(StyleSheet.flatten(chip.props.style) ?? {})).not.toContain('scale');
     });
@@ -1813,7 +1824,7 @@ describe('a Return lights its chip (FEE-157)', () => {
   type Shows = {
     /** The chips after All, in order, as TalkBack hears them. */
     chips: string[];
-    /** The chips whose label shows at full strength (lit); the chosen one is Gold instead. */
+    /** The chips whose label shows at full strength (lit); the chosen one is on Gold instead. */
     lit: string[];
     chosen: string;
     theme: 'dark' | 'light';
@@ -1824,7 +1835,7 @@ describe('a Return lights its chip (FEE-157)', () => {
     'return-light': { chips: DF_BACK, lit: ['Daring Fireball'], chosen: 'All', theme: 'light' },
     // With the failing badge it says both (D52).
     'return-failing': { chips: ['The Verge, new post, not updating', 'Calm Notes', 'Daring Fireball'], lit: ['The Verge'], chosen: 'All', theme: 'dark' },
-    // Chosen beats lit: Gold, not full strength.
+    // Chosen beats lit: Midnight on Gold.
     'return-chosen': { chips: DF_BACK, lit: [], chosen: 'Daring Fireball, new post', theme: 'dark' },
     'returns-several': {
       chips: ['Six Colors, new post', 'Daring Fireball, new post', 'The Verge - Full RSS for subscribers | The Verge', 'Calm Notes', 'Farnam Street', 'Stratechery', 'MacStories', 'Kottke'],
@@ -1851,7 +1862,7 @@ describe('a Return lights its chip (FEE-157)', () => {
     // Every other Feed's label stays quiet, and no Return adds a mark, a count or Gold (D5, P7).
     const quiet = ['Calm Notes'].filter((name) => !shows.lit.includes(name));
     for (const name of quiet) expect(label(name)).toHaveStyle({ color: theme.textMuted });
-    if (id === 'return-chosen') expect(label('Daring Fireball')).toHaveStyle({ color: theme.accent });
+    if (id === 'return-chosen') expect(label('Daring Fireball')).toHaveStyle({ color: ON_CHOSEN.text });
   });
 
   test('reading a post from the Return quiets its chip at once; on a Feed, it keeps its place', async () => {
@@ -1879,7 +1890,7 @@ describe('a Return lights its chip (FEE-157)', () => {
     await act(async () => w.feeds.setReturned(['f3']));
     const chip = screen.getByRole('tab', { name: 'Daring Fireball, new post' });
     expect(screen.getAllByRole('tab')[1]).toBe(chip);
-    expect(faceOf(chip)).toMatchObject(depthStyle('dark', 'soft'));
+    expect(faceOf(chip)).toMatchObject(depthStyle('dark', 'tonal'));
     expect(screen.getByTestId('chip-slot-f3').props.layout).toBeUndefined();
   });
 });

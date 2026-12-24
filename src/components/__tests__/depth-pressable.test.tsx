@@ -25,3 +25,18 @@ test('a press also sinks the control to pressed, and letting go raises it again'
   await fireEvent(screen.getByRole('button', { name: 'Go' }), 'pressOut');
   expect(faceOf(screen.getByRole('button', { name: 'Go' }))).toMatchObject(depthStyle('dark', 'soft'));
 });
+
+// FEED-234: a chosen control stays Gold under the finger, and corners tighten instead.
+test('a chosen control keeps its face while pressed, and its corners tighten until let go', async () => {
+  await render(
+    <EnvironmentProvider environment={worldEnvironment({ colorScheme: 'dark' })}>
+      <DepthPressable level="chosen" corner={12} pressedCorner={8} role="button" aria-label="Go" onPress={() => {}} />
+    </EnvironmentProvider>,
+  );
+  const face = () => faceOf(screen.getByRole('button', { name: 'Go' }));
+  expect(face()).toMatchObject({ ...depthStyle('dark', 'chosen'), borderRadius: 12 });
+  await fireEvent(screen.getByRole('button', { name: 'Go' }), 'pressIn');
+  expect(face()).toMatchObject({ ...depthStyle('dark', 'chosen'), borderRadius: 8 });
+  await fireEvent(screen.getByRole('button', { name: 'Go' }), 'pressOut');
+  expect(face()).toMatchObject({ borderRadius: 12 });
+});

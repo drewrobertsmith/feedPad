@@ -34,6 +34,8 @@ export function useControlFace(): string | undefined {
 export function DepthPressable({
   level,
   shape = 'round',
+  corner = SHAPE_RADIUS[shape],
+  pressedCorner = corner,
   frameClassName,
   className,
   style,
@@ -47,13 +49,16 @@ export function DepthPressable({
   children,
   ...props
 }: Omit<PressableProps, 'style' | 'children'> & {
-  /** How it sits at rest: soft for buttons and chips, raised for the chosen chip (D27). */
+  /** How it sits at rest (D27, FEED-234): soft for buttons, tonal for chips, chosen for the chosen one. */
   level: Exclude<DepthLevel, 'pressed'>;
   /** A pill or circle (`round`), or a card's corners for a control holding a few lines. */
   shape?: DepthShape;
+  /** Its corner in points, over `shape`'s, for one that eases to another; and the corner while the finger is down. */
+  corner?: number;
+  pressedCorner?: number;
   /**
-   * How it changes level, as a Material control changes state (FEE-117): its face and shadow ease from one to
-   * the other over `duration` ms on `easing`. Without it, the face changes at once.
+   * How it changes level, as a Material control changes state (FEE-117): its face, shadow and corners ease from one
+   * to the other over `duration` ms on `easing`. Without it, the face changes at once.
    */
   settle?: { duration: number; easing: readonly [number, number, number, number] };
   /** Classes placing the control in its parent, such as `self-start`. */
@@ -65,7 +70,8 @@ export function DepthPressable({
 }) {
   const { colorScheme } = useEnvironment();
   const [pressed, setPressed] = useState(false);
-  const shown: DepthLevel = pressed ? 'pressed' : level;
+  // Gold says it's chosen, so it stays under the finger: only the ripple and the corners answer (FEED-234).
+  const shown: DepthLevel = pressed && level !== 'chosen' ? 'pressed' : level;
   const handlers = {
     onPress,
     onLongPress,
@@ -86,9 +92,9 @@ export function DepthPressable({
       <Animated.View
         style={[
           depthStyle(colorScheme, shown),
-          { borderRadius: SHAPE_RADIUS[shape], overflow: 'hidden' },
+          { borderRadius: pressed ? pressedCorner : corner, overflow: 'hidden' },
           settle && {
-            transitionProperty: ['backgroundColor', 'boxShadow'],
+            transitionProperty: ['backgroundColor', 'boxShadow', 'borderRadius'],
             transitionDuration: settle.duration,
             transitionTimingFunction: cubicBezier(...settle.easing),
           },
@@ -97,7 +103,7 @@ export function DepthPressable({
         <Pressable
           {...handlers}
           accessible={false}
-          android_ripple={{ color: rippleColor(colorScheme), borderless: false }}
+          android_ripple={{ color: rippleColor(colorScheme, level), borderless: false }}
           className={className}
           style={style}
         >

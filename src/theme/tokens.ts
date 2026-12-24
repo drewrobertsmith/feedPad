@@ -9,12 +9,16 @@ export const palette = {
   midnightDeep: '#161C27',
   /** Between Midnight and Navy: the face of a soft control on Midnight (FEE-74). */
   dusk: '#272F40',
+  /** A flat control's face on Midnight (FEED-234). */
+  duskRaised: '#2A3345',
   navy: '#333D5F',
   forest: '#2D423E',
   sage: '#50716C',
   gold: '#CBB07B',
   /** Gold fails contrast on cream (1.8:1), so light mode uses this deeper gold. */
   goldDeep: '#6F5626',
+  /** Gold as a fill on cream: the chosen chip in light mode (FEED-234). */
+  goldLight: '#E2C98D',
   cream: '#F3ECDD',
   creamMuted: '#B9B2A4',
   sand: '#E8DECA',

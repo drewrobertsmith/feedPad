@@ -25,22 +25,22 @@ export function fadeRanges(width: number, contentWidth: number, fade: number) {
 }
 
 /**
- * Where to scroll so the chosen chip sits wholly clear of the fades, an `edge` from the row's start; null when it
+ * Where to scroll so the chosen chip sits wholly clear of the fades, just past the start one; null when it
  * already does (FEE-44). The start fade only shows once the row is scrolled.
  */
 export function revealOffset(
   chip: { x: number; width: number },
-  at: { scrollX: number; width: number; fade: number; edge: number },
+  at: { scrollX: number; width: number; fade: number },
 ): number | null {
   const left = at.scrollX <= 1 ? 0 : at.scrollX + at.fade;
   const right = at.scrollX + at.width - at.fade;
   if (chip.x >= left && chip.x + chip.width <= right) return null;
-  return Math.max(0, chip.x - at.edge);
+  return Math.max(0, chip.x - at.fade);
 }
 
 export { transparent } from '@/theme/tokens';
 
-/** The theme colour a chip's label takes (D5). */
+/** The theme colour a chip's label takes, and its badge; the chosen one's label sits on Gold, so it's drawn in `ON_CHOSEN` (FEED-234). */
 export type ChipTone = 'accent' | 'text' | 'textMuted';
 
 /**

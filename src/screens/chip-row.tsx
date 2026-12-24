@@ -13,11 +13,13 @@ import { useChipMoves } from '@/screens/chip-moves';
 import { chipLabel, chipSettle, chipTone, fadeRanges, notUpdating, revealOffset, transparent, type ChipTone } from '@/screens/chip-row-layout';
 import { motion } from '@/theme/motion';
 import { typeScale } from '@/theme/type';
-import { SHADOW_REACH } from '@/theme/depth';
+import { CHIP_CORNER, ON_CHOSEN, SHADOW_REACH } from '@/theme/depth';
 import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
 
-const ICON = 16;
+const ICON = 20;
+/** A chip's height at the default font size; larger text makes it taller (Q16). */
+const HEIGHT = 40;
 /** The not-updating badge: its glyph, and the notch of page colour it sits in on the chip's corner (FEE-126). */
 const BADGE = 16;
 const NOTCH = 24;
@@ -25,8 +27,8 @@ const NOTCH = 24;
 const FADE = spacing.section;
 
 /**
- * One chip: a tab in the row. Chosen, it's raised (D27) and springs into place (D7); what it shows, in `chipTone`'s
- * colour (Gold when chosen, D5), is its children: a Feed's icon and name.
+ * One chip: a tab in the row. A flat pill, or filled Gold with squarer corners when chosen (FEED-234), so shape says it
+ * as well as colour; what it shows is its children: a Feed's icon and name.
  */
 function Chip({
   accessibleName,
@@ -41,26 +43,28 @@ function Chip({
   children: React.ReactNode;
   /** Its Feed has failed every try for a day (FEE-126): a badge on its corner, and its name says so. */
   notUpdating?: boolean;
-  /** Raised as a chip picked up: riding on top while the row reorders (FEE-157), or being edited (D79). */
+  /** Raised as a chip picked up: riding on top while the row reorders (FEE-157), or being edited (D79). Gold stays Gold. */
   raised?: boolean;
 } & Pick<PressableProps, 'onPress' | 'onLongPress' | 'accessible' | 'accessibilityActions' | 'onAccessibilityAction'>) {
   const settle = useChipSettle();
   const badgeRoom = useBadgeRoom();
+  const pill = Math.max(HEIGHT, typeScale.chip.lineHeight * useSizeScale() + 2 * spacing.related) / 2;
   return (
     <>
       <DepthPressable
         {...props}
-        level={selected || raised ? 'raised' : 'soft'}
+        level={selected ? 'chosen' : raised ? 'raised' : 'tonal'}
+        corner={selected ? CHIP_CORNER.chosen : pill}
+        pressedCorner={CHIP_CORNER.pressed}
         settle={settle}
         role="tab"
         aria-label={failing ? `${accessibleName}, not updating` : accessibleName}
         aria-selected={selected}
         // The row scrolls sideways: a swipe that starts on a chip never sinks it (FEE-147).
         unstable_pressDelay={IN_SCROLLER_PRESS_DELAY}
-        // Every chip is an object, not an outline (FEE-74, D27): soft, the chosen one raised, and one under the finger
-        // sinks to pressed. Its label identifies it, at 4.5:1 on every face (Q14, D26).
-        className="flex-row items-center gap-inside rounded-full px-group py-related"
-        style={failing ? { paddingRight: spacing.group + badgeRoom } : undefined}
+        // Its label identifies it, at 4.5:1 on every face (Q14, D26).
+        className="flex-row items-center gap-inside px-group py-related"
+        style={[{ minHeight: HEIGHT }, failing && { paddingRight: spacing.group + badgeRoom }]}
       >
         {children}
       </DepthPressable>
@@ -139,7 +143,7 @@ function FeedChipTab({
         <EditRoom side="left" open={stage === 'choosing'} />
         <FeedIcon key={chip.faviconUrl} url={chip.faviconUrl} title={chip.title} size={ICON} fallback="none" />
         {naming ? (
-          <NameField value={draft ?? chip.title} onChange={setDraft} onSubmit={save} />
+          <NameField onGold={selected} value={draft ?? chip.title} onChange={setDraft} onSubmit={save} />
         ) : (
           <ChipLabel label={chipLabel(chip.title)} tone={chipTone({ selected, lit: chip.returned })} />
         )}
@@ -147,8 +151,9 @@ function FeedChipTab({
       </Chip>
       {stage ? (
         <>
-          <EditButton side="left" does="remove" label={`Remove ${chip.title}`} shown={stage === 'choosing'} onPress={remove} />
+          <EditButton onGold={selected} side="left" does="remove" label={`Remove ${chip.title}`} shown={stage === 'choosing'} onPress={remove} />
           <EditButton
+            onGold={selected}
             side="right"
             inset={failing ? badgeRoom : 0}
             does={naming ? 'save' : 'rename'}
@@ -189,13 +194,13 @@ function useChipSettle() {
 }
 
 /**
- * A chip's words, in `chipTone`'s colour (Gold when chosen, D5), easing with the chip's face (FEE-117). Drawn
- * as the label variant (D6), like `AppText`, which takes no style to ease. TalkBack hears the chip's own name.
+ * A chip's words, in `chipTone`'s colour (Midnight on the chosen chip's Gold), easing with the chip's face (FEE-117). Drawn
+ * as the chip variant (D6), like `AppText`, which takes no style to ease. TalkBack hears the chip's own name.
  */
 function ChipLabel({ label, tone }: { label: string; tone: ChipTone }) {
   const { colorScheme, fontScale } = useEnvironment();
   const { duration, easing } = useChipSettle();
-  const { fontSize, lineHeight, ...face } = typeScale.label;
+  const { fontSize, lineHeight, ...face } = typeScale.chip;
   return (
     <Reanimated.Text
       accessible={false}
@@ -204,7 +209,7 @@ function ChipLabel({ label, tone }: { label: string; tone: ChipTone }) {
         ...face,
         fontSize: fontSize * fontScale,
         lineHeight: lineHeight * fontScale,
-        color: themes[colorScheme][tone],
+        color: tone === 'accent' ? ON_CHOSEN.text : themes[colorScheme][tone],
         transitionProperty: 'color',
         transitionDuration: duration,
         transitionTimingFunction: cubicBezier(...easing),
@@ -275,7 +280,7 @@ export function ChipRow({
     const chip = chipAt.current.get(selected ?? '');
     if (!chip || row.width === 0) return;
     revealed.current = selected;
-    const to = revealOffset(chip, { scrollX: scrollX.current, width: row.width, fade: FADE, edge: spacing.edge });
+    const to = revealOffset(chip, { scrollX: scrollX.current, width: row.width, fade: FADE });
     if (to === null) return;
     scroller.current?.scrollTo({ x: to, animated: !reduceMotion });
     scrollX.current = Math.min(to, Math.max(0, row.content - row.width));
@@ -290,7 +295,7 @@ export function ChipRow({
     const reveal = (growth: number) => {
       const chip = chipAt.current.get(editId);
       if (!chip) return;
-      const to = revealOffset({ x: chip.x, width: chip.width + growth }, { scrollX: scrollX.current, width: row.width, fade: FADE, edge: spacing.edge });
+      const to = revealOffset({ x: chip.x, width: chip.width + growth }, { scrollX: scrollX.current, width: row.width, fade: FADE });
       if (to === null) return;
       scroller.current?.scrollTo({ x: to, animated: !reduceMotion });
       scrollX.current = to;

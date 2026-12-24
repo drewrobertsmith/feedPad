@@ -34,13 +34,13 @@ describe('where the chip row fades (FEE-44)', () => {
 });
 
 describe('bringing the chosen chip into view (FEE-44)', () => {
-  const view = { scrollX: 0, width: 400, fade: 32, edge: 16 };
+  const view = { scrollX: 0, width: 400, fade: 32 };
   test.each([
     ['a chip in full view stays put', { x: 100, width: 80 }, view, null],
     ['the first chip, at rest at the start', { x: 16, width: 60 }, view, null],
-    ['a chip past the end scrolls to sit an edge from the start', { x: 1100, width: 90 }, view, 1084],
-    ['a chip clipped by the end fade scrolls in', { x: 300, width: 90 }, view, 284],
-    ['a chip under the start fade, once scrolled, scrolls back', { x: 220, width: 90 }, { ...view, scrollX: 200 }, 204],
+    ['a chip past the end scrolls to sit clear of the start fade', { x: 1100, width: 90 }, view, 1068],
+    ['a chip clipped by the end fade scrolls in', { x: 300, width: 90 }, view, 268],
+    ['a chip under the start fade, once scrolled, scrolls back', { x: 220, width: 90 }, { ...view, scrollX: 200 }, 188],
     ['a chip behind the scroll scrolls back, never below 0', { x: 10, width: 60 }, { ...view, scrollX: 300 }, 0],
   ])('%s', (_case, chip, at, to) => {
     expect(revealOffset(chip, at)).toBe(to);

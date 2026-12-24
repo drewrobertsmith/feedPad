@@ -2,6 +2,8 @@ import * as Sentry from '@sentry/react-native';
 
 import { renderHook } from '@testing-library/react-native';
 
+import { StrictMode } from 'react';
+
 import { initSentry, useScreenTracking } from '@/monitoring/sentry';
 
 import type { ExpoConfig } from 'expo/config';
@@ -143,6 +145,14 @@ describe('initSentry: screens, traces and profiles', () => {
     await renderHook(() => useScreenTracking());
     const container = register.mock.calls[0][0];
     expect(container.getCurrentRoute()).toEqual({ name: 'article/[id]', key: 'article-1' });
+  });
+
+  // FEED-160: Sentry adds its listeners again for each container it's given, so a second one would trace every screen twice.
+  test('registers it once when development runs effects twice', async () => {
+    mockNavigationRef.current = fakeContainer();
+    const register = registered();
+    await renderHook(() => useScreenTracking(), { wrapper: StrictMode });
+    expect(register).toHaveBeenCalledTimes(1);
   });
 
   // FEE-139: Expo Router 58's container emits only `state`, never the dispatch event (`__unsafe_action__`) Sentry

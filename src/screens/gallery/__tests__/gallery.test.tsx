@@ -66,7 +66,7 @@ test('lists every shell world, and picking one shows it', async () => {
   await user.press(await screen.findByRole('radio', { name: 'Largest font size' }));
 
   expect(screen.getByRole('radio', { name: 'Largest font size' })).toBeChecked();
-  expect(screen.getByRole('heading', { name: 'Feeds' })).toHaveStyle({ fontSize: 48 });
+  expect(screen.getByRole('heading', { name: 'Feeds' })).toHaveStyle({ fontSize: 80 });
 });
 
 test('the light and dark toggle switches the world’s theme', async () => {

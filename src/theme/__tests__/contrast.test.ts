@@ -87,7 +87,7 @@ const DRAWN_ON: Record<DepthLevel, (scheme: 'dark' | 'light') => { labels: strin
   soft: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
   raised: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted], icons: [themes[scheme].destructive] }),
   pressed: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
-  tonal: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].destructive] }),
+  tonal: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
   chosen: () => ({ labels: [ON_CHOSEN.text], icons: [ON_CHOSEN.destructive] }),
   action: (scheme) => ({ labels: [themes[scheme].onAction] }),
 };

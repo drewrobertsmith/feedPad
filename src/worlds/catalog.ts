@@ -44,6 +44,14 @@ export const ALL_WORLDS = [
   { id: 'all-largest-font', label: 'All, largest font size', spec: { colorScheme: 'dark', feeds: 'some', fontScale: 2 } },
   { id: 'all-feed', label: 'One Feed chosen', spec: { colorScheme: 'dark', feeds: 'some', feed: 'f1' } },
   { id: 'all-feed-light', label: 'One Feed chosen, light', spec: { colorScheme: 'light', feeds: 'some', feed: 'f2' } },
+  // FEED-237: the title is the Feed's name, on one line however long.
+  { id: 'feed-long-name', label: 'A very long Feed name', spec: { colorScheme: 'dark', feeds: 'some', chips: 'many', feed: 'f1' } },
+  { id: 'feed-long-name-light', label: 'A very long Feed name, light', spec: { colorScheme: 'light', feeds: 'some', chips: 'many', feed: 'f1' } },
+  {
+    id: 'feed-long-name-largest-font',
+    label: 'A very long Feed name, largest font size',
+    spec: { colorScheme: 'dark', feeds: 'some', chips: 'many', feed: 'f1', fontScale: 2 },
+  },
   // FEE-93: a Feed's page is empty only when the Feed has never had an Article.
   { id: 'all-feed-empty', label: 'A Feed with no Articles yet', spec: { colorScheme: 'dark', feeds: 'some', chips: 'many', feed: 'f4' } },
   // FEE-93: a rare writer's page shows its last posts, months old; a frequent site's shows its last 30 days.

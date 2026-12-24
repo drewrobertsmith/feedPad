@@ -1,6 +1,6 @@
 import * as Sentry from '@sentry/react-native';
 import { useNavigationContainerRef } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 // The DSN identifies the project to send to; it ships in the app and isn't a secret (FEE-20).
 const dsn =
@@ -65,8 +65,13 @@ function dispatchOnStateChange(container: Container) {
 /** Connects Expo Router's navigation container to Sentry. Call once, in the root layout. */
 export function useScreenTracking() {
   const ref = useNavigationContainerRef();
+  // Sentry can't tell it's the same container inside a new Proxy, and development runs effects twice (FEED-160).
+  const registered = useRef<Container | null>(null);
   useEffect(() => {
-    if (ref.current) navigation.registerNavigationContainer(dispatchOnStateChange(ref.current));
+    const container = ref.current;
+    if (!container || container === registered.current) return;
+    registered.current = container;
+    navigation.registerNavigationContainer(dispatchOnStateChange(container));
   }, [ref]);
 }
 

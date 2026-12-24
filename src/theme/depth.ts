@@ -6,25 +6,20 @@ import { palette, themes, type ThemeName } from '@/theme/tokens';
  * How physical a control looks (FEE-74, D27), in Android's terms (D29): a tonal face a step off the
  * page and a soft shadow below it, stepped together on named levels, as Material 3's elevated chips and
  * buttons are. No light down the face and no top-edge sheen: Material lights no surface from above.
- * Buttons are soft, a chip lifted or opened for editing raised, and a control under the
- * finger is pressed (with Android's ripple, from `rippleColor`). Chips are flat (FEED-234): tonal, and the chosen one
- * filled Gold, which it stays under the finger. What's set into the page rather than
- * standing on it, the Pinned group's tray and the text fields, is inset (FEE-83): a face a step darker
- * than the page and the shadow reversed, a soft inner shadow from the top edge and none below.
- * Articles, rows and pages have none.
+ * Ordinary controls, chips and buttons, are flat and tonal (FEED-234, FEED-236). Two fills carry a meaning, and stay
+ * under the finger: chosen, in Gold, and action, in Forest, the main thing to do, which floats. A chip lifted or opened
+ * for editing is raised, a card to choose or a main button that isn't ready soft, and any other control under the
+ * finger pressed (with Android's ripple, from `rippleColor`). Articles, rows and pages have none.
  * The only source of shadows in the app (Q19).
  */
-export const DEPTH_LEVELS = ['soft', 'raised', 'pressed', 'inset', 'tonal', 'chosen'] as const;
+export const DEPTH_LEVELS = ['soft', 'raised', 'pressed', 'tonal', 'chosen', 'action'] as const;
 export type DepthLevel = (typeof DEPTH_LEVELS)[number];
 
 type Layers = {
   /** The control's own colour; its label reads on it at 4.5:1 (Q14, D26). */
   face: string;
-  /**
-   * A soft shadow: offset `y` and `blur` in points, and how dark (0–1). Below the control, or with
-   * `inset`, inside it, falling from its top edge (FEE-83).
-   */
-  shadow: { y: number; blur: number; alpha: number; inset?: true };
+  /** A soft shadow below the control: offset `y` and `blur` in points, and how dark (0–1). */
+  shadow: { y: number; blur: number; alpha: number };
 };
 
 /**
@@ -39,6 +34,12 @@ export type DepthShape = keyof typeof SHAPE_RADIUS;
  * finger. Any other chip is a pill, whose corner is half its height.
  */
 export const CHIP_CORNER = { chosen: 12, pressed: 8 } as const;
+
+/** The shared button's corners in points (FEED-236): rounder when it's the main one, which tightens under the finger. */
+export const BUTTON_CORNER = { plain: 20, primary: 28, primaryPressed: 12 } as const;
+
+/** The floating button's corners in points (FEED-236): a rounded square as +, tighter under the finger. As ↑ it's a circle. */
+export const FAB_CORNER = { add: 16, pressed: 12 } as const;
 
 /** What's drawn on Gold, in both themes (FEED-234): Midnight, and the deep brick for an icon that removes (D19). */
 export const ON_CHOSEN = { text: palette.midnight, destructive: palette.brickDeep } as const;
@@ -56,7 +57,7 @@ export const depth: Record<ThemeName, Record<DepthLevel, Layers>> = {
     pressed: { face: palette.dusk, shadow: NO_SHADOW },
     tonal: { face: palette.duskRaised, shadow: NO_SHADOW },
     chosen: { face: palette.gold, shadow: NO_SHADOW },
-    inset: { face: palette.midnightDeep, shadow: { y: 2, blur: 4, alpha: 0.5, inset: true } },
+    action: { face: palette.forestRaised, shadow: { y: 3, blur: 8, alpha: 0.5 } },
   },
   light: {
     soft: { face: palette.paper, shadow: { y: 1, blur: 2, alpha: 0.16 } },
@@ -64,8 +65,7 @@ export const depth: Record<ThemeName, Record<DepthLevel, Layers>> = {
     pressed: { face: palette.sand, shadow: NO_SHADOW },
     tonal: { face: palette.sand, shadow: NO_SHADOW },
     chosen: { face: palette.goldLight, shadow: NO_SHADOW },
-    // Sand, like pressed: on cream both are below the page; inset alone has the inner shadow (D34).
-    inset: { face: palette.sand, shadow: { y: 2, blur: 4, alpha: 0.14, inset: true } },
+    action: { face: palette.forest, shadow: { y: 3, blur: 10, alpha: 0.24 } },
   },
 };
 
@@ -74,7 +74,7 @@ export const depth: Record<ThemeName, Record<DepthLevel, Layers>> = {
  * blur. Anything that clips, such as a scroller, leaves this much room under its controls so no shadow is cut.
  */
 export const SHADOW_REACH = Math.max(
-  ...Object.values(depth).flatMap((levels) => Object.values(levels).map(({ shadow }) => (shadow.inset ? 0 : shadow.y + shadow.blur))),
+  ...Object.values(depth).flatMap((levels) => Object.values(levels).map(({ shadow }) => shadow.y + shadow.blur)),
 );
 
 /** `#RRGGBB` at `alpha`, as React Native's styles take it. */
@@ -94,7 +94,6 @@ export function depthStyle(scheme: ThemeName, level: DepthLevel): ViewStyle {
         offsetY: shadow.y,
         blurRadius: shadow.blur,
         color: withAlpha(SHADOW[scheme], shadow.alpha),
-        ...(shadow.inset && { inset: true }),
       },
     ],
   };
@@ -102,5 +101,6 @@ export function depthStyle(scheme: ThemeName, level: DepthLevel): ViewStyle {
 
 /** Android's press ripple on a control at `level`: its label's colour at Material's pressed-state strength. */
 export function rippleColor(scheme: ThemeName, level?: DepthLevel): string {
-  return withAlpha(level === 'chosen' ? ON_CHOSEN.text : themes[scheme].text, PRESSED_STATE);
+  const label = level === 'chosen' ? ON_CHOSEN.text : level === 'action' ? themes[scheme].onAction : themes[scheme].text;
+  return withAlpha(label, PRESSED_STATE);
 }

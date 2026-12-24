@@ -16,6 +16,7 @@
       --color-accent: #CBB07B;
       --color-destructive: #E8A08A;
       --color-decor: #50716C;
+      --color-on-action: #F3ECDD;
     }
 
     @variant light {
@@ -27,6 +28,7 @@
       --color-accent: #6F5626;
       --color-destructive: #8E2F23;
       --color-decor: #50716C;
+      --color-on-action: #F3ECDD;
     }
   }
 }

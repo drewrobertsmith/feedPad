@@ -12,7 +12,7 @@ import { NativeSheet } from '@/components/native-sheet';
 import { READ_IMAGE_OPACITY } from '@/components/article-row-style';
 import { publishedAgo, publishedDate } from '@/feeds/format';
 import { CHIP_CORNER, depth, depthStyle, ON_CHOSEN } from '@/theme/depth';
-import { codeThemes, themes } from '@/theme/tokens';
+import { codeThemes, palette, themes } from '@/theme/tokens';
 import { spacing } from '@/theme/spacing';
 import {
   ADD_FEED_WORLDS,
@@ -239,6 +239,8 @@ describe('All', () => {
     'all-light': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     'all-read': { rows: ROWS, read: ROWS, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
     'all-empty': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, renames: null, imageSwap: 'fade', fab: false },
+    'all-empty-light': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'light', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, renames: null, imageSwap: 'fade', fab: false },
+    'all-empty-largest-font': { rows: 0, read: 0, empty: true, refreshing: false, theme: 'dark', titleSize: 48, selected: '', feedNames: 0, updated: null, remove: null, renames: null, imageSwap: 'fade', fab: false },
     'all-loading': { rows: 0, read: 0, empty: false, refreshing: false, theme: 'dark', titleSize: 24, selected: '', feedNames: 0, updated: null, remove: null, renames: null, imageSwap: 'fade', fab: false },
     'all-refreshing': { rows: ROWS, read: READ, empty: false, refreshing: true, theme: 'light', titleSize: 24, selected: 'All', feedNames: ROWS, updated: 'Updating…', remove: null, renames: null, imageSwap: 'fade', fab: true },
     'all-largest-font': { rows: ROWS, read: READ, empty: false, refreshing: false, theme: 'dark', titleSize: 48, selected: 'All', feedNames: ROWS, updated: 'Updated 5 min ago', remove: null, renames: null, imageSwap: 'fade', fab: true },
@@ -308,17 +310,21 @@ describe('All', () => {
     const fab = screen.queryByTestId('floating-button');
     if (shows.fab) {
       const button = within(fab!).getByRole('button', { name: 'Add a Feed' });
-      // A raised object over the rows, its + in the text colour, not Gold (D5, D27).
-      expect(faceOf(button)).toMatchObject(depthStyle(shows.theme, 'raised'));
+      // Forest, "do this" (FEED-236), over the rows: a rounded square, its + in cream in both themes.
+      expect(faceOf(button)).toMatchObject({ ...depthStyle(shows.theme, 'action'), borderRadius: 16 });
       for (const stroke of within(fab!).getAllByTestId('plus-arrow-stroke', { includeHiddenElements: true })) {
-        expect(stroke).toHaveStyle({ backgroundColor: themes[shows.theme].text });
+        expect(stroke).toHaveStyle({ backgroundColor: palette.cream });
       }
     } else {
       expect(fab).not.toBeOnTheScreen();
     }
     if (shows.empty) {
       expect(screen.getByText('Add a Feed to see its Articles here.')).toBeOnTheScreen();
-      expect(screen.getByRole('button', { name: 'Add a Feed' })).toBeEnabled();
+      const add = screen.getByRole('button', { name: 'Add a Feed' });
+      expect(add).toBeEnabled();
+      // The one thing to do here (FEED-236): Forest, across the page.
+      expect(faceOf(add)).toMatchObject({ ...depthStyle(shows.theme, 'action'), borderRadius: 28 });
+      expect(add).toHaveProp('className', expect.stringContaining('self-stretch'));
     } else {
       expect(screen.queryByText('Add a Feed to see its Articles here.')).not.toBeOnTheScreen();
     }
@@ -948,9 +954,15 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(w.feedsLog.looked).toEqual([]);
   });
 
-  test('Preview waits for an address', async () => {
+  test('Preview waits for an address: quiet until there is one, then Forest (FEED-236)', async () => {
+    const user = userEvent.setup();
     await openSheet({ colorScheme: 'dark' });
-    expect(await screen.findByRole('button', { name: 'Preview' })).toBeDisabled();
+    const preview = await screen.findByRole('button', { name: 'Preview' });
+    expect(preview).toBeDisabled();
+    expect(faceOf(preview)).toMatchObject(depthStyle('dark', 'soft'));
+    await user.type(screen.getByLabelText(FIELD), 'kottke.org');
+    expect(preview).toBeEnabled();
+    expect(faceOf(preview)).toMatchObject(depthStyle('dark', 'action'));
   });
 
   test('text that isn’t an address says so and keeps the sheet open, rather than searching (FEE-96)', async () => {
@@ -1212,6 +1224,9 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     expect(FAR_DOWN_OFFSET).toBeGreaterThan(FAR);
   });
 
+  /** Half the button's height, so its ends are fully round: its 24-point icon grown with the font size (Jest's phone has its own), and 16 around. */
+  const roundCorner = (fontScale: number) => (24 * fontScale * Dimensions.get('window').fontScale + 32) / 2;
+
   // `backing`: the strip behind the status bar, the page's colour at the top and tinted scrolled (FEED-193).
   type Shows = { button: typeof ADD | typeof NEW; theme: 'dark' | 'light'; labelSize: number; backing: 'page' | 'tinted' };
   const SHOWS: Record<NewArticlesWorldId, Shows> = {
@@ -1237,23 +1252,24 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     // There's no other note: the button is the one place that says New Articles (D46, FEED-178).
     expect(screen.getAllByText(/New Articles/, { includeHiddenElements: true })).toHaveLength(1);
     const face = button(shows.button)!;
-    // A raised object over the rows it floats above, full-strength, not Gold (D5, D27).
-    expect(faceOf(face)).toMatchObject(depthStyle(shows.theme, 'raised'));
+    // Forest over the rows it floats above (FEED-236): a rounded square as +, with fully round ends as New Articles.
+    const corner = shows.button === ADD ? 16 : roundCorner(shows.labelSize / 13);
+    expect(faceOf(face)).toMatchObject({ ...depthStyle(shows.theme, 'action'), borderRadius: corner });
     const label = within(screen.getByTestId('floating-button')).getByText('New Articles', { includeHiddenElements: true });
     if (shows.button === NEW) {
       // Says only that there are new Articles, never how many (P7).
       expect(label).toHaveStyle({ fontSize: shows.labelSize });
-      expect(label).toHaveProp('className', expect.stringContaining('text-text'));
-      expect(label).not.toHaveProp('className', expect.stringContaining('text-accent'));
+      expect(label).toHaveProp('className', expect.stringContaining('text-on-action'));
       expect(within(screen.getByTestId('floating-button')).queryByText(/\d/)).not.toBeOnTheScreen();
     }
   });
 
-  type FarShows = { theme: 'dark' | 'light' };
+  type FarShows = { theme: 'dark' | 'light'; fontScale: number };
   const FAR_SHOWS: Record<FarDownWorldId, FarShows> = {
-    'far-down': { theme: 'dark' },
-    'far-down-light': { theme: 'light' },
-    'far-down-largest-font': { theme: 'dark' },
+    'far-down': { theme: 'dark', fontScale: 1 },
+    'far-down-light': { theme: 'light', fontScale: 1 },
+    // Taller with the font size, and still a circle.
+    'far-down-largest-font': { theme: 'dark', fontScale: 2 },
   };
 
   // A world opened far down is where the app opens after a restart, far down a long list (Q4).
@@ -1261,7 +1277,13 @@ describe('the floating button: Add a Feed near the top, Back to top far down, Ne
     await open(spec);
     await screen.findAllByRole('link');
     expect(shown()).toBe(TOP);
-    expect(faceOf(button(TOP)!)).toMatchObject(depthStyle(FAR_SHOWS[id].theme, 'raised'));
+    // A Forest circle, so its shape says it's no longer + (FEED-236).
+    const { theme, fontScale } = FAR_SHOWS[id];
+    const face = () => faceOf(button(TOP)!);
+    expect(face()).toMatchObject({ ...depthStyle(theme, 'action'), borderRadius: roundCorner(fontScale) });
+    await fireEvent(button(TOP)!, 'pressIn');
+    expect(face()).toMatchObject({ ...depthStyle(theme, 'action'), borderRadius: 12 });
+    await fireEvent(button(TOP)!, 'pressOut');
     // Rows pass under an opaque strip, a tone off the page, never under the status bar's icons (Q18, FEED-193).
     expectBacking(FAR_SHOWS[id].theme, 'tinted');
   });
@@ -2733,15 +2755,16 @@ describe('Remove, from a Feed\'s chip (FEE-97, T23, Q32)', () => {
   });
 });
 
-describe('buttons have depth, not outlines (FEE-75, D27)', () => {
+describe('lesser buttons are flat and tonal (FEED-236)', () => {
   test.each([
-    ['Add a Feed', { colorScheme: 'dark', feeds: 'none' }],
+    ['Try again', { colorScheme: 'light', feeds: 'some', failing: 'day', feed: 'f1' }],
+    ['Remove The Verge', { colorScheme: 'dark', feeds: 'some', failing: 'day', feed: 'f1' }],
     ['Open original', { colorScheme: 'light', section: 'article', article: 'unextracted' }],
     // The way to the original at the end of an Article that was read in full.
     ['Open original', { colorScheme: 'dark', section: 'article' }],
-  ] as const)('%s is soft', async (name, spec) => {
+  ] as const)('%s', async (name, spec) => {
     await open(spec);
-    expect(faceOf(await screen.findByRole('button', { name }))).toMatchObject(depthStyle(spec.colorScheme, 'soft'));
+    expect(faceOf(await screen.findByRole('button', { name }))).toMatchObject({ ...depthStyle(spec.colorScheme, 'tonal'), borderRadius: 20 });
   });
 });
 

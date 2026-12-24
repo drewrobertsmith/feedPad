@@ -37,6 +37,8 @@ export const ALL_WORLDS = [
   { id: 'all-light', label: 'All, light', spec: { colorScheme: 'light', feeds: 'some' } },
   { id: 'all-read', label: 'All, everything Read', spec: { colorScheme: 'dark', feeds: 'read' } },
   { id: 'all-empty', label: 'No Feeds yet', spec: { colorScheme: 'dark', feeds: 'none' } },
+  { id: 'all-empty-light', label: 'No Feeds yet, light', spec: { colorScheme: 'light', feeds: 'none' } },
+  { id: 'all-empty-largest-font', label: 'No Feeds yet, largest font size', spec: { colorScheme: 'dark', feeds: 'none', fontScale: 2 } },
   { id: 'all-loading', label: 'All, loading', spec: { colorScheme: 'dark', feeds: 'loading' } },
   { id: 'all-refreshing', label: 'All, refreshing', spec: { colorScheme: 'light', feeds: 'some', refreshing: true } },
   { id: 'all-largest-font', label: 'All, largest font size', spec: { colorScheme: 'dark', feeds: 'some', fontScale: 2 } },

@@ -362,6 +362,7 @@ function SheetButton({
   const busy = looking ? 'Looking…' : labels.busyLabel;
   return (
     <AppButton
+      tone="primary"
       label={adding || looking ? busy : resting}
       accessibleName={previewed === undefined || adding || looking ? undefined : labels.heard?.(previewed)}
       onPress={onPress}

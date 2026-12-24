@@ -5,7 +5,7 @@
  */
 export const palette = {
   midnight: '#1D2532',
-  /** A step darker than Midnight: the face of something set into the page (FEE-83). */
+  /** A step darker than Midnight: the surface code sits on (FEE-149). */
   midnightDeep: '#161C27',
   /** Between Midnight and Navy: the face of a soft control on Midnight (FEE-74). */
   dusk: '#272F40',
@@ -13,6 +13,8 @@ export const palette = {
   duskRaised: '#2A3345',
   navy: '#333D5F',
   forest: '#2D423E',
+  /** Forest lifted for Midnight: the main thing to do, in dark mode (FEED-236). */
+  forestRaised: '#456660',
   sage: '#50716C',
   gold: '#CBB07B',
   /** Gold fails contrast on cream (1.8:1), so light mode uses this deeper gold. */
@@ -58,8 +60,10 @@ type TextRole = (typeof TEXT_ROLES)[number];
 type SurfaceRole = (typeof SURFACE_ROLES)[number];
 /** Never used for text: hairlines and decoration only. */
 type DecorRole = 'decor';
+/** What's drawn on Forest, the main thing to do (FEED-236): cream in both themes, and on nothing else. */
+type ActionRole = 'onAction';
 
-export type Theme = Record<TextRole | SurfaceRole | DecorRole, string>;
+export type Theme = Record<TextRole | SurfaceRole | DecorRole | ActionRole, string>;
 export type ThemeName = 'dark' | 'light';
 
 export const themes: Record<ThemeName, Theme> = {
@@ -72,6 +76,7 @@ export const themes: Record<ThemeName, Theme> = {
     accent: palette.gold,
     destructive: palette.brickLight,
     decor: palette.sage,
+    onAction: palette.cream,
   },
   light: {
     background: palette.cream,
@@ -82,6 +87,7 @@ export const themes: Record<ThemeName, Theme> = {
     accent: palette.goldDeep,
     destructive: palette.brickDeep,
     decor: palette.sage,
+    onAction: palette.cream,
   },
 };
 

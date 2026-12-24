@@ -275,7 +275,7 @@ export function FeedsScreen({
           <AppText variant="reading" className="text-text-muted">
             Add a Feed to see its Articles here.
           </AppText>
-          <AppButton label="Add a Feed" onPress={addFeed} />
+          <AppButton label="Add a Feed" tone="primary" onPress={addFeed} />
         </View>
         <StatusBarBacking raised={false} />
         {addSheet}

@@ -49,7 +49,7 @@ export function DepthPressable({
   children,
   ...props
 }: Omit<PressableProps, 'style' | 'children'> & {
-  /** How it sits at rest (D27, FEED-234): soft for buttons, tonal for chips, chosen for the chosen one. */
+  /** How it sits at rest (D27): tonal for an ordinary control, chosen for what's chosen, action for the main thing to do. */
   level: Exclude<DepthLevel, 'pressed'>;
   /** A pill or circle (`round`), or a card's corners for a control holding a few lines. */
   shape?: DepthShape;
@@ -70,8 +70,9 @@ export function DepthPressable({
 }) {
   const { colorScheme } = useEnvironment();
   const [pressed, setPressed] = useState(false);
-  // Gold says it's chosen, so it stays under the finger: only the ripple and the corners answer (FEED-234).
-  const shown: DepthLevel = pressed && level !== 'chosen' ? 'pressed' : level;
+  // Gold says it's chosen and Forest that it's the main thing to do, so they stay under the finger: only the ripple and
+  // the corners answer (FEED-234, FEED-236).
+  const shown: DepthLevel = pressed && level !== 'chosen' && level !== 'action' ? 'pressed' : level;
   const handlers = {
     onPress,
     onLongPress,

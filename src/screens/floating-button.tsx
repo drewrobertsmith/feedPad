@@ -7,6 +7,7 @@ import { AppText } from '@/components/app-text';
 import { DepthPressable } from '@/components/depth-pressable';
 import { PlusArrow } from '@/components/plus-arrow';
 import { useEnvironment, useSizeScale } from '@/environment';
+import { FAB_CORNER } from '@/theme/depth';
 import { motion } from '@/theme/motion';
 import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
@@ -43,10 +44,10 @@ const transitionOf = (
 /**
  * Feeds' floating button (FEED-176, FEED-178), bottom right, always in the same spot, above the navigation bar (Q18):
  * + to Add a Feed near the top, ↑ to go back to the top far down, extended to "↑ New Articles" when they wait there
- * (`mode`), never with a count (P7). A raised face on Material's proportions with card corners and Android's ripple
- * (D27, D29), its icon and label in the text colour, not Gold (D5); it grows with the font size (Q16).
+ * (`mode`), never with a count (P7). Forest, the main thing to do, on Material's proportions with Android's ripple, its
+ * icon and label cream (FEED-236); it grows with the font size (Q16).
  *
- * + and ↑ are one drawing that morphs; extending, the face grows to the left while the ↑ keeps its shape and the label
+ * + and ↑ are one drawing that morphs, and with it the face, from a rounded square to a circle; extending, the face grows to the left while the ↑ keeps its shape and the label
  * fades in beside it. While the Add a Feed sheet is open (`sunk`), it sinks under it and is out of reach of touch and
  * TalkBack. With Remove animations on, every change is instant (Q17).
  */
@@ -71,6 +72,7 @@ export function FloatingButton({
   const extended = mode === 'new';
   const sink = sinkTransition(sunk, reduceMotion);
   const extend = extendTransition(extended, reduceMotion);
+  const morph = morphTransition(reduceMotion);
   const { drop, scale } = motion.fabSink;
   return (
     <Animated.View
@@ -84,7 +86,17 @@ export function FloatingButton({
         transitionOf(['opacity', 'transform'], sink),
       ]}
     >
-      <DepthPressable level="raised" shape="card" role="button" aria-label={LABEL[mode]} onPress={mode === 'add' ? onAdd : onTop} style={{ padding: PADDING }}>
+      <DepthPressable
+        level="action"
+        // Half its height as ↑, rather than a pill's huge radius, so the corner eases evenly.
+        corner={mode === 'add' ? FAB_CORNER.add : (icon + 2 * PADDING) / 2}
+        pressedCorner={FAB_CORNER.pressed}
+        settle={morph ?? undefined}
+        role="button"
+        aria-label={LABEL[mode]}
+        onPress={mode === 'add' ? onAdd : onTop}
+        style={{ padding: PADDING }}
+      >
         {/* The ↑ stays put on the face while the face grows: only the label's side changes (FEED-178). */}
         <Animated.View
           style={[
@@ -92,7 +104,7 @@ export function FloatingButton({
             transitionOf(['width'], extend && { ...extend.face, easing: extend.easing }),
           ]}
         >
-          <PlusArrow color={themes[colorScheme].text} arrow={mode !== 'add'} transition={morphTransition(reduceMotion)} />
+          <PlusArrow color={themes[colorScheme].onAction} arrow={mode !== 'add'} transition={morph} />
           <Animated.View
             aria-hidden
             className="absolute items-start justify-center"
@@ -104,7 +116,7 @@ export function FloatingButton({
             ]}
           >
             <View onLayout={(event) => setLabelWidth(event.nativeEvent.layout.width)}>
-              <AppText variant="label" numberOfLines={1} className="text-text">
+              <AppText variant="label" numberOfLines={1} className="text-on-action">
                 New Articles
               </AppText>
             </View>

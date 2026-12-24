@@ -87,9 +87,9 @@ const DRAWN_ON: Record<DepthLevel, (scheme: 'dark' | 'light') => { labels: strin
   soft: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
   raised: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted], icons: [themes[scheme].destructive] }),
   pressed: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
-  inset: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted] }),
-  tonal: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted] }),
+  tonal: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].destructive] }),
   chosen: () => ({ labels: [ON_CHOSEN.text], icons: [ON_CHOSEN.destructive] }),
+  action: (scheme) => ({ labels: [themes[scheme].onAction] }),
 };
 
 // Q14 (D26): a control is found by its label, which reads at 4.5:1 on its own face at every depth level (FEE-74).
@@ -108,10 +108,10 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
     expect(depth[scheme][level].shadow.alpha).toBe(0);
   });
 
-  // FEED-176: the floating button is icon-only, so its + identifies it: 3:1 on its raised face, and its face
-  // pressed under the finger (Q14).
-  test.each(['raised', 'pressed'] as const)("the floating button's + reads at 3:1 on its %s face", (level) => {
-    expect(contrastRatio(theme.text, depth[scheme][level].face)).toBeGreaterThanOrEqual(3);
+  // FEED-236: Forest says "do this", apart from Gold, which says "chosen" (D5, Q30), and it floats.
+  test('the action face is a Forest of its own, with a shadow', () => {
+    expect(depth[scheme].action.face).toBe({ dark: '#456660', light: palette.forest }[scheme]);
+    expect(depth[scheme].action.shadow.alpha).toBeGreaterThan(0);
   });
 
   test('raised stands one level above soft: a deeper, longer shadow', () => {
@@ -126,22 +126,13 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
     expect(contrastRatio(depth[scheme][level].face, theme.background)).toBeGreaterThan(1.03);
   });
 
-  // FEE-83: inset is set into the page, not standing on it, so its face is darker than the page in both
-  // themes, and a soft chip inside a tray stands clear of it.
-  test('inset sits below the page: a darker face, distinct from a soft chip\'s', () => {
-    expect(DEPTH_LEVELS).toContain('inset');
-    const { inset, soft } = depth[scheme];
-    expect(contrastRatio(inset.face, palette.black)).toBeLessThan(contrastRatio(theme.background, palette.black));
-    expect(contrastRatio(inset.face, soft.face)).toBeGreaterThan(1.03);
-  });
-
   test('pressed sinks: no shadow', () => {
     expect(depth[scheme].pressed.shadow.alpha).toBe(0);
   });
 
   // D29: Android's terms. Material lights no surface from above, so there's no gradient or top-edge
   // sheen, only a tonal face and a soft shadow; and a press shows Android's ripple.
-  test.each(DEPTH_LEVELS.filter((level) => level !== 'inset'))(
+  test.each(DEPTH_LEVELS)(
     'the %s level is a face and a shadow below only, in Material\'s terms',
     (level) => {
       const style = depthStyle(scheme, level);
@@ -151,20 +142,6 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
     },
   );
 
-  // FEE-83: the shadow reversed. A soft inner shadow falls from the top edge, and nothing casts below.
-  test('the inset level is a face and a soft inner shadow along the top edge only, in Material\'s terms', () => {
-    const style = depthStyle(scheme, 'inset');
-    expect(style).not.toHaveProperty('backgroundImage');
-    expect(style.boxShadow).toEqual([
-      expect.objectContaining({ inset: true, offsetX: 0, offsetY: expect.any(Number), blurRadius: expect.any(Number) }),
-    ]);
-    // Falls from the top edge (down, not up), soft (blurred past its offset) and there to see.
-    const { shadow } = depth[scheme].inset;
-    expect(shadow.y).toBeGreaterThan(0);
-    expect(shadow.blur).toBeGreaterThan(shadow.y);
-    expect(shadow.alpha).toBeGreaterThan(0);
-  });
-
   test('the ripple is the text colour at Material\'s pressed-state strength', () => {
     // Cream on Midnight, Midnight on cream, each at 10%.
     expect(rippleColor(scheme)).toBe({ dark: 'rgba(243, 236, 221, 0.1)', light: 'rgba(29, 37, 50, 0.1)' }[scheme]);
@@ -172,6 +149,10 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
 
   test('on Gold, the ripple is Midnight in both themes, as its label is (FEED-234)', () => {
     expect(rippleColor(scheme, 'chosen')).toBe('rgba(29, 37, 50, 0.1)');
+  });
+
+  test('on Forest, the ripple is cream in both themes, as its label is (FEED-236)', () => {
+    expect(rippleColor(scheme, 'action')).toBe('rgba(243, 236, 221, 0.1)');
   });
 });
 

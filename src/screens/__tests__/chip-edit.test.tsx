@@ -3,8 +3,11 @@ import { screen } from 'expo-router/testing-library';
 import { BackHandler, DeviceEventEmitter, ToastAndroid } from 'react-native';
 
 import * as measure from '@/navigation/measure';
+import { depthStyle, ON_CHOSEN } from '@/theme/depth';
 import { motion } from '@/theme/motion';
+import { themes } from '@/theme/tokens';
 import { createWorld, type World, type WorldSpec } from '@/worlds/world';
+import { faceOf } from '../../../test/depth';
 import { layOutList, renderWorld } from '../../../test/world-router';
 
 let world: World | undefined;
@@ -180,4 +183,29 @@ test('chips keep still under the growing chip, and glide again once it has close
   await edit();
   await act(async () => jest.advanceTimersByTime(motion.chipEdit.duration));
   expect(screen.getByTestId('chip-slot-f2').props.layout).toBeDefined();
+});
+
+// FEED-234: an open chip is Gold when it's the chosen one, so what's drawn on it takes Gold's own colours.
+describe('what an open chip is drawn in (Q14)', () => {
+  /** The colours a button's symbol is drawn in. */
+  const inks = (name: string) => JSON.stringify(screen.getByRole('button', { name }).children, (key, value) => (key === 'parent' ? undefined : value));
+
+  test.each(['dark', 'light'] as const)('chosen, in %s: Midnight and the deep brick, on Gold', async (colorScheme) => {
+    await open({ colorScheme, feed: 'f1' });
+    await edit();
+    expect(faceOf(await chip())).toMatchObject(depthStyle(colorScheme, 'chosen'));
+    expect(inks('Remove The Verge')).toContain(ON_CHOSEN.destructive);
+    expect(inks('Rename The Verge')).toContain(ON_CHOSEN.text);
+    await userEvent.press(screen.getByRole('button', { name: 'Rename The Verge' }));
+    expect(screen.getByLabelText('Name')).toHaveStyle({ color: ON_CHOSEN.text });
+  });
+
+  test.each(['dark', 'light'] as const)('not chosen, in %s: the theme’s own, on a raised chip', async (colorScheme) => {
+    await open({ colorScheme });
+    await edit();
+    expect(faceOf(await chip())).toMatchObject(depthStyle(colorScheme, 'raised'));
+    expect(inks('Remove The Verge')).toContain(themes[colorScheme].destructive);
+    await userEvent.press(screen.getByRole('button', { name: 'Rename The Verge' }));
+    expect(screen.getByLabelText('Name')).toHaveStyle({ color: themes[colorScheme].text });
+  });
 });

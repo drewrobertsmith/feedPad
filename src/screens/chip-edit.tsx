@@ -6,7 +6,7 @@ import { AppSymbol } from '@/components/app-symbol';
 import { useEnvironment, useSizeScale } from '@/environment';
 import { rectOf, type ViewRef } from '@/navigation/measure';
 import { useStartState } from '@/navigation/start-state';
-import { rippleColor } from '@/theme/depth';
+import { ON_CHOSEN, rippleColor } from '@/theme/depth';
 import { motion } from '@/theme/motion';
 import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
@@ -115,6 +115,7 @@ const SYMBOLS = {
  * its touch isn't clipped to the chip's face. It fades in once the chip has begun to open, and out as it closes.
  */
 export function EditButton({
+  onGold,
   side,
   inset = 0,
   does,
@@ -122,6 +123,8 @@ export function EditButton({
   shown,
   onPress,
 }: {
+  /** Its chip is the chosen one, filled Gold (FEED-234). */
+  onGold: boolean;
   side: 'left' | 'right';
   /** Kept clear of the chip's end, for the not-updating badge. */
   inset?: number;
@@ -131,7 +134,7 @@ export function EditButton({
   onPress: () => void;
 }) {
   const { colorScheme, reduceMotion } = useEnvironment();
-  const theme = themes[colorScheme];
+  const ink = onGold ? ON_CHOSEN : themes[colorScheme];
   // It leaves as what it was: a tick never turns back into a pencil on its way out.
   const [drawn, setDrawn] = useState(does);
   if (shown && drawn !== does) setDrawn(does);
@@ -156,21 +159,34 @@ export function EditButton({
         role="button"
         aria-label={label}
         hitSlop={{ top: REACH, bottom: REACH }}
-        android_ripple={{ color: rippleColor(colorScheme), borderless: true, radius: ICON }}
+        android_ripple={{ color: rippleColor(colorScheme, onGold ? 'chosen' : undefined), borderless: true, radius: ICON }}
         onPress={onPress}
         className="flex-1 items-center justify-center"
       >
-        <AppSymbol name={SYMBOLS[drawn]} size={ICON} tintColor={drawn === 'remove' ? theme.destructive : theme.text} />
+        <AppSymbol name={SYMBOLS[drawn]} size={ICON} tintColor={drawn === 'remove' ? ink.destructive : ink.text} />
       </Pressable>
     </Reanimated.View>
   );
 }
 
 /** A Feed's name as a field, where its chip's label was: all of it selected, so typing replaces it. */
-export function NameField({ value, onChange, onSubmit }: { value: string; onChange: (text: string) => void; onSubmit: () => void }) {
+export function NameField({
+  onGold,
+  value,
+  onChange,
+  onSubmit,
+}: {
+  /** Its chip is the chosen one, filled Gold (FEED-234). */
+  onGold: boolean;
+  value: string;
+  onChange: (text: string) => void;
+  onSubmit: () => void;
+}) {
   const { colorScheme, fontScale } = useEnvironment();
   const theme = themes[colorScheme];
-  const { fontSize, lineHeight, ...face } = typeScale.label;
+  // On Gold everything is Midnight: neither the muted text nor the accent reads there.
+  const { text, textMuted, accent } = onGold ? { text: ON_CHOSEN.text, textMuted: ON_CHOSEN.text, accent: ON_CHOSEN.text } : theme;
+  const { fontSize, lineHeight, ...face } = typeScale.chip;
   // As tall as the label it stands in for, so the chip keeps its height.
   const height = lineHeight * useSizeScale();
   return (
@@ -178,7 +194,7 @@ export function NameField({ value, onChange, onSubmit }: { value: string; onChan
       aria-label="Name"
       // Shown once it's cleared, since saving nothing brings the site's name back.
       placeholder="Site’s own name"
-      placeholderTextColor={theme.textMuted}
+      placeholderTextColor={textMuted}
       autoFocus
       selectTextOnFocus
       autoCapitalize="words"
@@ -187,11 +203,11 @@ export function NameField({ value, onChange, onSubmit }: { value: string; onChan
       value={value}
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
-      cursorColor={theme.accent}
-      selectionColor={`${theme.accent}4D`}
+      cursorColor={accent}
+      selectionColor={`${accent}4D`}
       underlineColorAndroid="transparent"
       className="p-0"
-      style={{ ...face, fontSize: fontSize * fontScale, height, color: theme.text, includeFontPadding: false }}
+      style={{ ...face, fontSize: fontSize * fontScale, height, color: text, includeFontPadding: false }}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { DEPTH_LEVELS, depth, depthStyle, rippleColor } from '@/theme/depth';
+import { DEPTH_LEVELS, depth, depthStyle, ON_CHOSEN, rippleColor, type DepthLevel } from '@/theme/depth';
 import { googleButton } from '@/theme/google';
 import { CODE_ROLES, codeThemes, contrastRatio, menuFace, palette, TEXT_ROLES, SURFACE_ROLES, themes } from '@/theme/tokens';
 
@@ -79,15 +79,33 @@ test.each(['dark', 'light'] as const)('the not-updating badge reaches 3:1 on the
   }
 });
 
-// Q14 (D26): a control is found by its label, which reads at 4.5:1 on its own face at every depth level
-// (FEE-74). Icons use the muted text colour, so they clear 3:1 too. Gold, the chosen label, on every face.
+/**
+ * What's drawn on each face (FEED-234): labels, which read at 4.5:1, and icons alone, at 3:1 (Q14). Only the pairs in use,
+ * since Gold's own labels aren't the theme's. A level added without its pairs doesn't compile, or fails below.
+ */
+const DRAWN_ON: Record<DepthLevel, (scheme: 'dark' | 'light') => { labels: string[]; icons?: string[] }> = {
+  soft: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
+  raised: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted], icons: [themes[scheme].destructive] }),
+  pressed: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted, themes[scheme].accent, themes[scheme].destructive] }),
+  inset: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted] }),
+  tonal: (scheme) => ({ labels: [themes[scheme].text, themes[scheme].textMuted] }),
+  chosen: () => ({ labels: [ON_CHOSEN.text], icons: [ON_CHOSEN.destructive] }),
+};
+
+// Q14 (D26): a control is found by its label, which reads at 4.5:1 on its own face at every depth level (FEE-74).
 describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
   const theme = themes[scheme];
-  test.each(DEPTH_LEVELS)('every label colour reads at 4.5:1 on the %s face', (level) => {
+  test.each(DEPTH_LEVELS)('every label drawn on the %s face reads at 4.5:1, and every icon at 3:1', (level) => {
     const face = depth[scheme][level].face;
-    for (const role of ['text', 'textMuted', 'accent'] as const) {
-      expect(contrastRatio(theme[role], face)).toBeGreaterThanOrEqual(4.5);
-    }
+    const { labels, icons = [] } = DRAWN_ON[level](scheme);
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) expect(contrastRatio(label, face)).toBeGreaterThanOrEqual(4.5);
+    for (const icon of icons) expect(contrastRatio(icon, face)).toBeGreaterThanOrEqual(3);
+  });
+
+  // FEED-234: chips are flat; Gold and a squarer corner mark the chosen one, not a shadow.
+  test.each(['tonal', 'chosen'] as const)('the %s level casts no shadow', (level) => {
+    expect(depth[scheme][level].shadow.alpha).toBe(0);
   });
 
   // FEED-176: the floating button is icon-only, so its + identifies it: 3:1 on its raised face, and its face
@@ -96,7 +114,7 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
     expect(contrastRatio(theme.text, depth[scheme][level].face)).toBeGreaterThanOrEqual(3);
   });
 
-  test('the chosen chip stands one level above the others: a deeper, longer shadow', () => {
+  test('raised stands one level above soft: a deeper, longer shadow', () => {
     const { soft, raised } = depth[scheme];
     expect(raised.shadow.blur).toBeGreaterThan(soft.shadow.blur);
     expect(raised.shadow.y).toBeGreaterThan(soft.shadow.y);
@@ -150,6 +168,10 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
   test('the ripple is the text colour at Material\'s pressed-state strength', () => {
     // Cream on Midnight, Midnight on cream, each at 10%.
     expect(rippleColor(scheme)).toBe({ dark: 'rgba(243, 236, 221, 0.1)', light: 'rgba(29, 37, 50, 0.1)' }[scheme]);
+  });
+
+  test('on Gold, the ripple is Midnight in both themes, as its label is (FEED-234)', () => {
+    expect(rippleColor(scheme, 'chosen')).toBe('rgba(29, 37, 50, 0.1)');
   });
 });
 

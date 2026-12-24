@@ -9,6 +9,25 @@ import { motion } from '@/theme/motion';
 /** A button's least height; larger text makes it taller (Q16). */
 const HEIGHT = 40;
 
+const TONAL = { level: 'tonal', corner: BUTTON_CORNER.plain, frame: 'self-start', box: 'py-related' } as const;
+const PRIMARY = {
+  level: 'action',
+  corner: BUTTON_CORNER.primary,
+  pressedCorner: BUTTON_CORNER.primaryPressed,
+  // Its face eases from quiet to Forest once it's ready.
+  settle: motion.chipSelect,
+  frame: 'self-stretch',
+  box: 'items-center py-group',
+  colour: 'text-on-action',
+} as const;
+const LOOKS = {
+  plain: { ...TONAL, colour: 'text-text' },
+  destructive: { ...TONAL, colour: 'text-destructive' },
+  primary: PRIMARY,
+  /** The main button before it can be used: quiet, so it doesn't ask to be tapped. */
+  primaryWaiting: { ...PRIMARY, level: 'soft', colour: 'text-text' },
+} as const;
+
 /**
  * The shared button (FEED-236): flat and tonal, or Forest and full width for the one main thing to do. Never Gold, which
  * marks only what's chosen or yours (D5). Its label identifies it, at 4.5:1 on its face (Q14, D26).
@@ -41,22 +60,19 @@ export function AppButton({
 }) {
   const off = disabled || busy;
   const { reduceMotion } = useEnvironment();
-  const primary = tone === 'primary';
-  const colour = tone === 'destructive' ? 'text-destructive' : primary && !disabled ? 'text-on-action' : 'text-text';
+  const { colour, frame, box, settle, ...face } = { settle: undefined, ...LOOKS[tone === 'primary' && disabled ? 'primaryWaiting' : tone] };
   return (
     <DepthPressable
-      level={!primary ? 'tonal' : disabled ? 'soft' : 'action'}
-      corner={primary ? BUTTON_CORNER.primary : BUTTON_CORNER.plain}
-      pressedCorner={primary ? BUTTON_CORNER.primaryPressed : undefined}
-      settle={primary && !reduceMotion ? motion.chipSelect : undefined}
+      {...face}
+      settle={reduceMotion ? undefined : settle}
       role="button"
       aria-label={busy && busyLabel ? busyLabel : accessibleName}
       aria-disabled={off}
       aria-busy={busy}
       disabled={off}
       onPress={onPress}
-      frameClassName={primary ? 'self-stretch' : 'self-start'}
-      className={`justify-center px-group ${primary ? 'items-center py-group' : 'py-related'} ${off ? 'opacity-60' : ''}`}
+      frameClassName={frame}
+      className={`justify-center px-group ${box} ${off ? 'opacity-60' : ''}`}
       style={{ minHeight: HEIGHT }}
     >
       {busyLabel ? (

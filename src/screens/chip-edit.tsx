@@ -204,7 +204,8 @@ export function NameField({
       onChangeText={onChange}
       onSubmitEditing={onSubmit}
       cursorColor={accent}
-      selectionColor={`${accent}4D`}
+      // Lighter on Gold, so the Midnight name still reads at 4.5:1 on it.
+      selectionColor={`${accent}${onGold ? '33' : '4D'}`}
       underlineColorAndroid="transparent"
       className="p-0"
       style={{ ...face, fontSize: fontSize * fontScale, height, color: text, includeFontPadding: false }}

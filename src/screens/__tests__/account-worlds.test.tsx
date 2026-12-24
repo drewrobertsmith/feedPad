@@ -1,6 +1,7 @@
 import { faceOf } from '../../../test/depth';
 import { depthStyle } from '@/theme/depth';
 import { act, userEvent, within } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
 import { Uniwind } from 'uniwind';
 
@@ -119,7 +120,7 @@ const sheet = () => screen.getByTestId('account-sheet');
 
 /** Both tabs are mounted, as on a phone: the circle is the one in the shown section's top bar. */
 async function circle(shows: Shows) {
-  const bar = await screen.findByTestId(`top-bar-${shows.section}`);
+  const bar = await screen.findByTestId('top-bar');
   return within(bar).getByRole('button', { name: shows.circle });
 }
 
@@ -130,8 +131,8 @@ describe.each(ACCOUNT_WORLDS)('$label', ({ id, spec }) => {
     const world = createWorld(spec);
     await renderWorld(world);
 
-    const bar = await screen.findByTestId(`top-bar-${shows.section}`);
-    expect(within(bar).getByRole('heading', { name: shows.section })).toHaveStyle({ fontSize: 24 * shows.fontScale });
+    const bar = await screen.findByTestId('top-bar');
+    expect(within(bar).getByRole('heading', { name: shows.section })).toHaveStyle({ fontSize: 40 * shows.fontScale });
     expect(within(await circle(shows)).getByText(shows.initial)).toBeOnTheScreen();
     // Manage Feeds is gone (FEE-97): not in the top bar either.
     expect(screen.queryByRole('button', { name: 'Manage Feeds' })).toBeNull();
@@ -143,10 +144,15 @@ describe.each(ACCOUNT_WORLDS)('$label', ({ id, spec }) => {
     world.dispose();
   });
 
-  test('the circle is soft, like the chips beside it (FEE-75, D27)', async () => {
+  test('the circle is flat and tonal, like the chips, and its target is at least 48 (FEED-237, Q15)', async () => {
     const world = createWorld(spec);
     await renderWorld(world);
-    expect(faceOf(await circle(shows))).toMatchObject(depthStyle(shows.theme, 'soft'));
+    const button = await circle(shows);
+    expect(faceOf(button)).toMatchObject(depthStyle(shows.theme, 'tonal'));
+    // 40 at the default font size (Jest's phone has its own), and larger with it (Q16).
+    const size = 40 * shows.fontScale * Dimensions.get('window').fontScale;
+    expect(within(button).getByText(shows.initial).parent).toHaveStyle({ width: size, height: size });
+    expect(40 + 2 * button.props.hitSlop).toBeGreaterThanOrEqual(48);
     world.dispose();
   });
 
@@ -201,7 +207,7 @@ describe.each(ACCOUNT_WORLDS)('$label', ({ id, spec }) => {
     await act(async () => onClose());
 
     expect(jest.mocked(NativeSheet)).toHaveBeenLastCalledWith(expect.objectContaining({ open: false }), undefined);
-    expect(within(screen.getByTestId(`top-bar-${shows.section}`)).getByRole('heading', { name: shows.section })).toBeOnTheScreen();
+    expect(within(screen.getByTestId('top-bar')).getByRole('heading', { name: shows.section })).toBeOnTheScreen();
 
     world.dispose();
   });

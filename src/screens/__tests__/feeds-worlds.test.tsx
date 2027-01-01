@@ -1,4 +1,5 @@
 import { faceOf } from '../../../test/depth';
+import { panelOf } from '../../../test/panel';
 import { act, fireEvent, userEvent, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { screen } from 'expo-router/testing-library';
@@ -794,6 +795,7 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
   });
   const SHOWS: Record<AddFeedWorldId, Shows> = {
     'add-idle': { ...base, button: 'Preview', theme: 'dark', kinds: true },
+    'add-idle-light': { ...base, button: 'Preview', theme: 'light', kinds: true },
     'add-idle-largest-font': { ...base, button: 'Preview', titleSize: 48, theme: 'dark', kinds: true },
     'add-looking': { ...base, button: 'Looking…', theme: 'dark' },
     'add-preview': { ...base, button: 'Add Kottke', preview: kottke, theme: 'dark' },
@@ -890,6 +892,15 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     const kinds = new RegExp(`^(${FIELD}|${KINDS.join('|')})$`);
     expect(screen.queryAllByLabelText(kinds).map((node) => node.props['aria-label'] ?? node.props.accessibilityLabel ?? FIELD)).toEqual(
       shows.kinds ? [FIELD, ...KINDS] : [FIELD],
+    );
+    // What it can add, and a preview's Articles, are each one group of panels, round only at its ends (FEED-238).
+    const grouped = shows.kinds
+      ? KINDS.map((kind) => screen.getByLabelText(kind))
+      : shows.preview && id !== 'add-preview-empty'
+        ? within(preview!).getAllByLabelText(/./).filter((node) => node.props.role !== 'menuitem').slice(1)
+        : [];
+    grouped.forEach((row, i) =>
+      expect(panelOf(row)).toEqual({ face: depth[shows.theme].soft.face, top: i === 0 ? 20 : 4, bottom: i === grouped.length - 1 ? 20 : 4 }),
     );
     expect(Uniwind.currentTheme).toBe(shows.theme);
   });

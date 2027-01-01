@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import type { SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import { useAuth } from '@/auth/auth-context';
 import { ChoiceDialog, type Choice } from '@/components/choice-dialog';
@@ -11,16 +11,18 @@ import { AppSymbol } from '@/components/app-symbol';
 import { AppText } from '@/components/app-text';
 import { DepthPressable } from '@/components/depth-pressable';
 import { NativeSheet } from '@/components/native-sheet';
+import { TonalGroup } from '@/components/tonal-group';
 import { buildLine } from '@/screens/account/build-line';
 import { useEnvironment, useSizeScale } from '@/environment';
+import { rippleColor } from '@/theme/depth';
 import { spacing } from '@/theme/spacing';
 import { useThemeChoice, type ThemeChoice } from '@/theme/theme-choice';
 import { themes } from '@/theme/tokens';
 
 const CIRCLE = 40;
 const ICON = 24;
-/** A row tall enough for a thumb (Android's 48 dp). */
-const ROW = 48;
+/** A row's least height: Material's list item, past a thumb's 48 dp (FEED-238). */
+const ROW = 56;
 
 /** Which build is installed (FEE-140), worked out once: it can't change while the app runs. */
 const BUILD = buildLine({
@@ -71,8 +73,8 @@ function SheetRow({
       aria-disabled={busy}
       disabled={busy}
       onPress={onPress}
-      android_ripple={{ color: themes[colorScheme].background }}
-      className={busy ? 'flex-row items-center gap-group px-edge opacity-60' : 'flex-row items-center gap-group px-edge'}
+      android_ripple={{ color: rippleColor(colorScheme) }}
+      className={busy ? 'flex-row items-center gap-group px-group py-related opacity-60' : 'flex-row items-center gap-group px-group py-related'}
       style={{ minHeight: ROW }}
     >
       {/* The icon grows with the text, as its words do, and never shrinks to make room (Q16). */}
@@ -97,12 +99,11 @@ function SheetRow({
 }
 
 /**
- * The Account sheet (P17): who is signed in, the Theme (FEED-191), then, behind a divider, Sign out and
- * Delete account last (Q32), and below them which build this is (FEE-140). Manage Feeds is gone (FEE-97).
+ * The Account sheet (P17): who is signed in, the Theme (FEED-191), then, in a group of their own, Sign out and
+ * Delete account last (Q32, FEED-238), and below them which build this is (FEE-140). Manage Feeds is gone (FEE-97).
  */
 function AccountSheetContent({ onDelete, onTheme }: { onDelete: () => void; onTheme: () => void }) {
   const { account, signOut, signingOut, deletion } = useAuth();
-  const { colorScheme } = useEnvironment();
   const { choice } = useThemeChoice();
 
   return (
@@ -120,29 +121,34 @@ function AccountSheetContent({ onDelete, onTheme }: { onDelete: () => void; onTh
           ) : null}
         </View>
       ) : null}
-      {/* Settings above the divider, as Manage Feeds was (D17); Sign out and Delete account stay last (Q32). */}
-      <SheetRow
-        label="Theme"
-        value={THEME_CHOICES.find((theme) => theme.value === choice)?.label}
-        icon={{ ios: 'circle.lefthalf.filled', android: 'contrast' }}
-        onPress={onTheme}
-      />
-      <View className="mx-edge" style={{ height: StyleSheet.hairlineWidth, backgroundColor: themes[colorScheme].decor }} />
-      <SheetRow
-        label="Sign out"
-        busyLabel="Signing out"
-        busy={signingOut}
-        icon={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout' }}
-        onPress={() => void signOut()}
-      />
-      <SheetRow
-        label="Delete account"
-        busyLabel="Deleting account"
-        busy={deletion === 'deleting'}
-        tone="destructive"
-        icon={{ ios: 'trash', android: 'delete' }}
-        onPress={onDelete}
-      />
+      {/* Settings in the first group (D17); Sign out and Delete account stay last, in their own (Q32). */}
+      <View className="gap-related px-edge">
+        <TonalGroup>
+          <SheetRow
+            label="Theme"
+            value={THEME_CHOICES.find((theme) => theme.value === choice)?.label}
+            icon={{ ios: 'circle.lefthalf.filled', android: 'contrast' }}
+            onPress={onTheme}
+          />
+        </TonalGroup>
+        <TonalGroup>
+          <SheetRow
+            label="Sign out"
+            busyLabel="Signing out"
+            busy={signingOut}
+            icon={{ ios: 'rectangle.portrait.and.arrow.right', android: 'logout' }}
+            onPress={() => void signOut()}
+          />
+          <SheetRow
+            label="Delete account"
+            busyLabel="Deleting account"
+            busy={deletion === 'deleting'}
+            tone="destructive"
+            icon={{ ios: 'trash', android: 'delete' }}
+            onPress={onDelete}
+          />
+        </TonalGroup>
+      </View>
       {deletion === 'failed' ? (
         // Nothing was deleted and the User is still signed in: say so, and what to do (P18).
         <AppText variant="label" role="alert" className="px-edge text-text">

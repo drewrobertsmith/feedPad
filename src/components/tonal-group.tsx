@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { useEnvironment } from '@/environment';
@@ -10,7 +10,7 @@ import { depth, GROUP_CORNER } from '@/theme/depth';
  */
 export function TonalGroup({ children }: { children: ReactNode }) {
   const { face } = depth[useEnvironment().colorScheme].soft;
-  const rows = Children.toArray(children);
+  const rows = Children.toArray(children).filter(isValidElement);
   return (
     <View className="gap-inside">
       {rows.map((row, i) => {
@@ -18,7 +18,7 @@ export function TonalGroup({ children }: { children: ReactNode }) {
         const bottom = i === rows.length - 1 ? GROUP_CORNER.outer : GROUP_CORNER.inner;
         return (
           <View
-            key={i}
+            key={row.key}
             className="overflow-hidden"
             style={{
               backgroundColor: face,

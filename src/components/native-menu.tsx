@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 
 import { useEnvironment } from '@/environment';
 import { menuFace } from '@/theme/tokens';
+import { typeScale } from '@/theme/type';
 
 /**
  * One thing a menu does; a destructive one is brick (Q30). A menu of choices marks the current one (`selected`): its
@@ -32,8 +33,11 @@ export function NativeMenu({
   over?: 'page' | 'sheet';
   children: ReactElement;
 }) {
-  const { colorScheme } = useEnvironment();
+  const { colorScheme, fontScale } = useEnvironment();
   const face = menuFace(colorScheme, over);
+  // In the app's face, as the text field is (FEED-240), not Material's own.
+  const { fontFamily, fontSize, lineHeight } = typeScale.action;
+  const words = { fontFamily, fontSize: fontSize * fontScale, lineHeight: lineHeight * fontScale };
   const choose = (action: MenuAction) => () => {
     onClose();
     action.onPress();
@@ -53,7 +57,7 @@ export function NativeMenu({
                 onClick={choose(action)}
               >
                 <DropdownMenuItem.Text>
-                  <Text>{action.label}</Text>
+                  <Text style={words}>{action.label}</Text>
                 </DropdownMenuItem.Text>
               </DropdownMenuItem>
             ) : (
@@ -69,11 +73,15 @@ export function NativeMenu({
                 }}
                 onClick={choose(action)}
               >
+                {/* The tick's room, kept in every item, so their names line up. */}
+                <SelectableDropdownMenuItem.LeadingIcon>
+                  <Icon source={CHECK} size={24} tint="transparent" />
+                </SelectableDropdownMenuItem.LeadingIcon>
                 <SelectableDropdownMenuItem.SelectedLeadingIcon>
                   <Icon source={CHECK} size={24} tint={face.text} />
                 </SelectableDropdownMenuItem.SelectedLeadingIcon>
                 <SelectableDropdownMenuItem.Text>
-                  <Text>{action.label}</Text>
+                  <Text style={words}>{action.label}</Text>
                 </SelectableDropdownMenuItem.Text>
               </SelectableDropdownMenuItem>
             ),

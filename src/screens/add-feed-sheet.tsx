@@ -12,25 +12,26 @@ import { NativeTextField } from '@/components/native-text-field';
 import { TonalGroup } from '@/components/tonal-group';
 import { DepthPressable } from '@/components/depth-pressable';
 import { FeedIcon } from '@/components/feed-icon';
-import { useEnvironment } from '@/environment';
+import { useEnvironment, useSizeScale } from '@/environment';
 import { useAddFeed, useNewAddress, type AddFeedReason, type AddressForm, type FeedChoice, type FeedPreview, type LinkGroup, type PreviewArticle, type SiteFeeds } from '@/feeds/feeds-data';
 import { useStartState } from '@/navigation/start-state';
 import { publishedAgo } from '@/feeds/format';
+import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
 import { typeScale } from '@/theme/type';
 
 /** What went wrong, and what to do next. */
 const ERRORS: Record<AddFeedReason, string> = {
   'invalid-url': 'Enter an address or a Handle, like theverge.com or @jane@mastodon.social.',
-  unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
+  unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed address.',
   timeout: 'That address took too long to answer. Try again in a moment.',
   'too-large': 'That feed is too large for feedPad.',
-  'not-a-feed': 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed URL.',
-  'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
+  'not-a-feed': 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed address.',
+  'no-feed-found': 'No feed found at that address. Try the site’s feed address.',
   // A fediverse handle its instance has no account for (FEED-181).
   'handle-not-found': 'No account found for that handle. Check the spelling.',
   // Past the User's allowance of adds (T60): nothing was fetched, so a short wait is all it takes.
-  limited: 'Try again in a few minutes.',
+  limited: 'Too many tries. Wait a few minutes.',
 };
 
 /** One of a site's feeds, to choose (T21): its title, and the site it's on. */
@@ -64,6 +65,7 @@ function Choice({ choice, onChoose }: { choice: FeedChoice; onChoose: (url: stri
 function LinkChoices({ groups, state, onPreview }: { groups: LinkGroup[]; state: SheetState; onPreview: (links: string[]) => void }) {
   const [chosen, setChosen] = useState<string[]>([]);
   const theme = themes[useEnvironment().colorScheme];
+  const firstLine = typeScale.action.lineHeight * useSizeScale();
   const ticked = new Set(chosen);
   const toggle = (shape: string) => setChosen(ticked.has(shape) ? chosen.filter((other) => other !== shape) : [...chosen, shape]);
   return (
@@ -71,34 +73,40 @@ function LinkChoices({ groups, state, onPreview }: { groups: LinkGroup[]; state:
       <AppText variant="label" className="text-text-muted">
         This page has no feed. Choose which of its links to follow.
       </AppText>
-      {groups.map((group) => {
-        const on = ticked.has(group.shape);
-        return (
-          <Pressable
-            key={group.shape}
-            role="checkbox"
-            aria-checked={on}
-            aria-label={`${group.name}, ${group.count} links: ${group.samples.join(', ')}`}
-            onPress={() => toggle(group.shape)}
-            android_ripple={{ color: theme.background }}
-            className="flex-row gap-related py-related"
-          >
-            {/* The row takes the touch, so the box itself has none (Material's pattern, as ChoiceDialog's radios). */}
-            <Host matchContents pointerEvents="none" importantForAccessibility="no-hide-descendants">
-              <Checkbox value={on} colors={{ checkedColor: theme.accent, uncheckedColor: theme.textMuted, checkmarkColor: theme.background }} />
-            </Host>
-            <View className="shrink" accessible={false}>
-              <AppText variant="action" className="text-text">
-                {group.name}
-              </AppText>
-              <AppText variant="label" numberOfLines={2} className="text-text-muted">
-                {[`${group.count} links`, ...group.samples].join(' · ')}
-              </AppText>
-            </View>
-          </Pressable>
-        );
-      })}
-      <SheetButton labels={PREVIEW_LABELS} state={state} disabled={chosen.length === 0} onPress={() => onPreview(chosen)} />
+      <TonalGroup>
+        {groups.map((group) => {
+          const on = ticked.has(group.shape);
+          return (
+            <Pressable
+              key={group.shape}
+              role="checkbox"
+              aria-checked={on}
+              aria-label={`${group.name}, ${group.count} links: ${group.samples.join(', ')}`}
+              onPress={() => toggle(group.shape)}
+              android_ripple={{ color: theme.background }}
+              className="flex-row gap-related px-group py-related"
+            >
+              {/* The row takes the touch, so the box itself has none (Material's pattern, as ChoiceDialog's radios). */}
+              <View className="justify-center" style={{ height: firstLine }}>
+                <Host matchContents pointerEvents="none" importantForAccessibility="no-hide-descendants">
+                  <Checkbox value={on} colors={{ checkedColor: theme.accent, uncheckedColor: theme.textMuted, checkmarkColor: theme.background }} />
+                </Host>
+              </View>
+              <View className="shrink" accessible={false}>
+                <AppText variant="action" className="text-text">
+                  {group.name}
+                </AppText>
+                <AppText variant="label" numberOfLines={2} className="text-text-muted">
+                  {[`${group.count} links`, ...group.samples].join(' · ')}
+                </AppText>
+              </View>
+            </Pressable>
+          );
+        })}
+      </TonalGroup>
+      <View className="pt-related">
+        <SheetButton labels={PREVIEW_LABELS} state={state} disabled={chosen.length === 0} onPress={() => onPreview(chosen)} />
+      </View>
     </View>
   );
 }
@@ -231,6 +239,7 @@ function SiteFeedHeader({ preview, site, onPick }: { preview: FeedPreview; site:
         accessibilityHint="Shows the site’s other feeds"
         onPress={() => setOpen(true)}
         android_ripple={{ color: themes[colorScheme].background }}
+        hitSlop={spacing.inside}
         className="flex-row items-center gap-related"
       >
         <PreviewFace preview={preview} line={line} arrow />

@@ -5,11 +5,12 @@ import { DepthPressable } from '@/components/depth-pressable';
 import { useEnvironment } from '@/environment';
 import { BUTTON_CORNER } from '@/theme/depth';
 import { motion } from '@/theme/motion';
+import { spacing } from '@/theme/spacing';
 
 /** A button's least height; larger text makes it taller (Q16). */
 const HEIGHT = 40;
 
-const TONAL = { level: 'tonal', corner: BUTTON_CORNER.plain, frame: 'self-start', box: 'py-related' } as const;
+const TONAL = { level: 'tonal', corner: BUTTON_CORNER.plain, frame: 'self-start', box: 'py-related', type: 'label' } as const;
 const PRIMARY = {
   level: 'action',
   corner: BUTTON_CORNER.primary,
@@ -19,6 +20,7 @@ const PRIMARY = {
   frame: 'self-stretch',
   box: 'items-center py-group',
   colour: 'text-on-action',
+  type: 'action',
 } as const;
 const LOOKS = {
   plain: { ...TONAL, colour: 'text-text' },
@@ -60,7 +62,7 @@ export function AppButton({
 }) {
   const off = disabled || busy;
   const { reduceMotion } = useEnvironment();
-  const { colour, frame, box, settle, ...face } = { settle: undefined, ...LOOKS[tone === 'primary' && disabled ? 'primaryWaiting' : tone] };
+  const { colour, type, frame, box, settle, ...face } = { settle: undefined, ...LOOKS[tone === 'primary' && disabled ? 'primaryWaiting' : tone] };
   return (
     <DepthPressable
       {...face}
@@ -71,6 +73,8 @@ export function AppButton({
       aria-busy={busy}
       disabled={off}
       onPress={onPress}
+      // Drawn 40 tall, touched at 48 (FEED-240).
+      hitSlop={spacing.inside}
       frameClassName={frame}
       className={`justify-center px-group ${box} ${off ? 'opacity-60' : ''}`}
       style={{ minHeight: HEIGHT }}
@@ -78,15 +82,15 @@ export function AppButton({
       {busyLabel ? (
         // Both labels lie in one cell, centred; only the one that applies shows, and only it is heard.
         <View>
-          <AppText variant="label" aria-hidden={!busy} className={`text-center ${colour} ${busy ? '' : 'opacity-0'}`}>
+          <AppText variant={type} aria-hidden={!busy} className={`text-center ${colour} ${busy ? '' : 'opacity-0'}`}>
             {busyLabel}
           </AppText>
-          <AppText variant="label" aria-hidden={busy} className={`absolute inset-x-0 text-center ${colour} ${busy ? 'opacity-0' : ''}`}>
+          <AppText variant={type} aria-hidden={busy} className={`absolute inset-x-0 text-center ${colour} ${busy ? 'opacity-0' : ''}`}>
             {label}
           </AppText>
         </View>
       ) : (
-        <AppText variant="label" className={colour}>
+        <AppText variant={type} className={colour}>
           {label}
         </AppText>
       )}

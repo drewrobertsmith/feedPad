@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppButton } from '@/components/app-button';
 import { AppText } from '@/components/app-text';
+import { ArticleSkeleton } from '@/components/skeleton';
 import { useScrollLine } from '@/components/scroll-line';
 import { StatusBarBacking } from '@/components/status-bar-backing';
 import { useSizeScale } from '@/environment';
@@ -97,38 +98,41 @@ function ArticleMeta({ article }: { article: ReadingArticle }) {
           {deck}
         </AppText>
       ) : null}
-      {/* The credit, at full strength; the Feed and date sit quieter beneath it (FEE-41). */}
-      {credit ? (
-        <AppText variant="label" className="text-text">
-          {credit}
-        </AppText>
-      ) : null}
-      <View className="flex-row items-baseline gap-related pt-inside">
-        {/* A breadcrumb to the Feed (FEE-47): back to Feeds with its chip chosen. A removed Feed's name stays, unlinked (T23). */}
-        {feedId ? (
-          <Pressable
-            role="link"
-            aria-label={`${feedTitle}, open its Articles`}
-            // The page closes first, then Feeds shows the Feed chosen, so the two never move at once (FEE-115).
-            onPress={() => leave(() => router.dismissTo({ pathname: '/', params: { feed: feedId } }))}
-            hitSlop={spacing.related}
-            className="shrink flex-row items-baseline gap-inside"
-          >
-            <AppText variant="label" className="shrink text-text-muted" numberOfLines={1} accessible={false}>
+      {/* Who, where and when, as one group: the credit at full strength, the Feed and date quieter beneath it (FEE-41). */}
+      <View className="gap-inside pt-related">
+        {credit ? (
+          <AppText variant="label" className="text-text">
+            {credit}
+          </AppText>
+        ) : null}
+        <View className="flex-row items-baseline gap-related">
+          {/* A breadcrumb to the Feed (FEE-47): back to Feeds with its chip chosen. A removed Feed's name stays, unlinked (T23). */}
+          {feedId ? (
+            <Pressable
+              role="link"
+              aria-label={`${feedTitle}, open its Articles`}
+              // The page closes first, then Feeds shows the Feed chosen, so the two never move at once (FEE-115).
+              onPress={() => leave(() => router.dismissTo({ pathname: '/', params: { feed: feedId } }))}
+              // One line of small text, touched at 48 (FEED-240).
+              hitSlop={{ top: spacing.group, bottom: spacing.group, left: spacing.related, right: spacing.related }}
+              className="shrink flex-row items-baseline gap-inside"
+            >
+              <AppText variant="label" className="shrink text-text-muted" numberOfLines={1} accessible={false}>
+                {feedTitle}
+              </AppText>
+              <AppText variant="label" className="text-text-muted" accessible={false}>
+                ›
+              </AppText>
+            </Pressable>
+          ) : (
+            <AppText variant="label" className="shrink text-text-muted" numberOfLines={1}>
               {feedTitle}
             </AppText>
-            <AppText variant="label" className="text-text-muted" accessible={false}>
-              ›
-            </AppText>
-          </Pressable>
-        ) : (
-          <AppText variant="label" className="shrink text-text-muted" numberOfLines={1}>
-            {feedTitle}
+          )}
+          <AppText variant="label" className="text-text-muted">
+            {publishedDate(publishedAt)}
           </AppText>
-        )}
-        <AppText variant="label" className="text-text-muted">
-          {publishedDate(publishedAt)}
-        </AppText>
+        </View>
       </View>
     </>
   );
@@ -212,7 +216,8 @@ function useArticlePlace(id: string, status: ArticleView['status']) {
     // Kept in memory only; written when the app leaves the screen (Q21).
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => keeper.update({ articleOffset: event.nativeEvent.contentOffset.y }),
     onContentSizeChange: (_width: number, height: number) => {
-      if (pending.current > 0 && height > pending.current) {
+      // Only the Article itself: the shapes before it are too short to scroll to the place (FEED-240).
+      if (status === 'ready' && pending.current > 0 && height > pending.current) {
         scroller.current?.scrollTo({ y: pending.current, animated: false });
         pending.current = 0;
       }
@@ -244,16 +249,13 @@ export function ReadingScreen({ id }: { id: string }) {
       </ArticleTransition>
     );
   }
-  // While it loads, the title its row had (FEE-48); opened from a link, nothing until the Article arrives.
+  // While it loads, the title its row had (FEE-48); opened from a link, the headline's shape too (D85).
   const article = view.status === 'ready' ? view.article : undefined;
   const title = article?.title ?? (view.status === 'loading' ? view.title : undefined);
   return (
     // Opened from a row, the page grows from it and goes back into it (FEE-114).
     <ArticleTransition id={id} articleReady={ready} hasLead={!!article && opensWithImage(article)}>
-      {!article && title === undefined && !offline ? (
-        <View className="flex-1 bg-background" />
-      ) : (
-        <View className="flex-1 bg-background">
+      <View className="flex-1 bg-background">
         <ScrollView
           ref={scroller}
           testID="reading-scroll"
@@ -274,6 +276,7 @@ export function ReadingScreen({ id }: { id: string }) {
           <View className="w-full gap-section" style={{ maxWidth: MEASURE * scale }}>
             {title !== undefined || article ? <ArticleHeader title={title} article={article} /> : null}
             {article ? <ArticleBody article={article} /> : null}
+            <ArticleSkeleton waiting={!article && !offline} titled={title !== undefined} />
             {/* Offline before the text arrived: a calm line, never a blank page or an endless wait (FEE-32, Q5). */}
             {!article && offline ? (
               <AppText variant="reading" className="text-text-muted">
@@ -284,8 +287,7 @@ export function ReadingScreen({ id }: { id: string }) {
         </ScrollView>
         {/* Edge-to-edge (Q18): the text scrolls behind the status bar, under this strip. */}
         <StatusBarBacking raised={scrolled} />
-        </View>
-      )}
+      </View>
     </ArticleTransition>
   );
 }

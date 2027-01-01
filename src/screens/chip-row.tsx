@@ -62,6 +62,8 @@ function Chip({
         aria-selected={selected}
         // The row scrolls sideways: a swipe that starts on a chip never sinks it (FEE-147).
         unstable_pressDelay={IN_SCROLLER_PRESS_DELAY}
+        // Drawn 40 tall, touched at 48 (FEED-240): half the gap to the next chip, so two never overlap.
+        hitSlop={spacing.inside}
         // Its label identifies it, at 4.5:1 on every face (Q14, D26).
         className="flex-row items-center gap-inside px-group py-related"
         style={[{ minHeight: HEIGHT }, failing && { paddingRight: spacing.group + badgeRoom }]}

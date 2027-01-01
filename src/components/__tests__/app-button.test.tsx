@@ -22,6 +22,8 @@ describe.each(['dark', 'light'] as const)('the shared button in %s (FEED-236)', 
     expect(faceOf(button)).toMatchObject({ ...depthStyle(scheme, 'action'), borderRadius: 28 });
     expect(button).toHaveProp('className', expect.stringContaining('self-stretch'));
     expect(screen.getByText('Go')).toHaveProp('className', expect.stringContaining('text-on-action'));
+    // A bigger button, so bigger words (FEED-240).
+    expect(screen.getByText('Go')).toHaveStyle({ fontSize: 16 });
   });
 
   test("not ready, it's quiet, heard as disabled, and does nothing", async () => {
@@ -46,5 +48,6 @@ describe.each(['dark', 'light'] as const)('the shared button in %s (FEED-236)', 
     expect(faceOf(button)).toMatchObject({ ...depthStyle(scheme, 'tonal'), borderRadius: 20 });
     expect(button).toHaveProp('className', expect.stringContaining('self-start'));
     expect(screen.getByText('Go')).toHaveProp('className', expect.stringContaining(colour));
+    expect(screen.getByText('Go')).toHaveStyle({ fontSize: 13 });
   });
 });

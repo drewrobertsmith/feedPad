@@ -6,6 +6,7 @@ Findings from rnsec (`security`, `security:full`), the dependency audit and any 
 
 | Date | Tool | Rule / advisory | Where | Verdict | Why |
 |---|---|---|---|---|---|
+| 2027-01-01 | review | New dependency for FEED-201: `expo-dev-client@58.0.23` | package.json | accepted | Expo's own module, released 2026-12-12, for the `development` EAS profile. It loads code from a dev server in debug builds only; release builds leave it out. |
 | 2027-01-01 | review | New dependency for FEED-199: `expo-application@58.1.2` | package.json | accepted | Expo's own module, released 2026-10-16; the app reads only the installed version and build number from it. |
 | 2026-12-22 | review | The minimum release age cut from two weeks to 48 hours for every package, and Expo's exemption (the row below) removed (T92) | bunfig.toml, `scripts/deps/` | accepted risk (Drew Smith, 2026-12-22) | Two weeks held updates back too long. A compromised release that takes more than 48 hours to be caught can now be installed; exact versions in `bun.lock`, no lifecycle scripts and the owner merging each round limit that. |
 | 2026-12-22 | review | Expo's own packages exempted from the two-week rule for good (T91) | bunfig.toml | accepted risk (Drew Smith, 2026-12-22) | Expo releases more often than every two weeks. Every unscoped name on the list was checked on npm: Expo's repository and maintainers. A compromised Expo release could now be installed on day one; exact versions in `bun.lock`, no lifecycle scripts and the owner moving the SDK set by hand limit that. |

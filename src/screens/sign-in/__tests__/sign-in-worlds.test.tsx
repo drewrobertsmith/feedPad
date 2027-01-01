@@ -49,6 +49,9 @@ test.each(SIGN_IN_WORLDS)('$label', async ({ id, spec }) => {
   expect(await screen.findByRole('heading', { name: 'feedPad' })).toHaveStyle({ fontSize: shows.titleSize });
   expect(screen.getByText('Your feeds, calm and readable.')).toBeOnTheScreen();
   const button = screen.getByRole('button', { name: 'Sign in with Google' });
+  // Google draws it 40 tall; the touch area reaches 48 (Q27, FEED-240).
+  expect(button).toHaveStyle({ minHeight: 40 });
+  expect(button).toHaveProp('hitSlop', 4);
   if (shows.busy) expect(button).toBeDisabled();
   else expect(button).toBeEnabled();
   if (shows.error) expect(screen.getByRole('alert')).toHaveTextContent(shows.error);

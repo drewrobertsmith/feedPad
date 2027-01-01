@@ -9,6 +9,8 @@ import { spacing } from '@/theme/spacing';
 
 /** The mark, at the size of Android's launcher icon art. */
 const MARK_SIZE = 96;
+/** The empty space left of the mark in its 1024-wide image, so the mark itself starts on the text's left edge. */
+const MARK_INSET = (180 / 1024) * MARK_SIZE;
 
 const ERRORS = {
   'not-allowed': 'This Google account can’t use feedPad yet.',
@@ -26,7 +28,7 @@ export function SignInScreen() {
       style={{ paddingTop: insets.top + spacing.section, paddingBottom: insets.bottom + spacing.section }}
     >
       <View className="flex-1 justify-center gap-group">
-        <Image source={require('../../../assets/images/splash-icon.png')} style={{ width: MARK_SIZE, height: MARK_SIZE }} accessible={false} />
+        <Image source={require('../../../assets/images/splash-icon.png')} style={{ width: MARK_SIZE, height: MARK_SIZE, marginLeft: -MARK_INSET }} accessible={false} />
         <View className="gap-related">
           <AppText variant="title">feedPad</AppText>
           <AppText variant="reading" className="text-text-muted">

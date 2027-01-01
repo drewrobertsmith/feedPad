@@ -6,6 +6,7 @@ import { AppText } from '@/components/app-text';
 import { useEnvironment } from '@/environment';
 import type { Block } from '@/feeds/feeds-data';
 import { openLink } from '@/feeds/open-link';
+import { spacing } from '@/theme/spacing';
 import { themes } from '@/theme/tokens';
 
 /** The glyph beside a post's source, at the label's size: it opens elsewhere. */
@@ -36,7 +37,8 @@ export function PostBlock({ post, children }: { post: Post; children: ReactNode 
         role="link"
         aria-label={label}
         onPress={() => openLink(post.url)}
-        hitSlop={8}
+        // At least 48 tall (FEED-240), reaching further down than up, where the post's own links are.
+        hitSlop={{ top: spacing.related, bottom: spacing.group, left: spacing.related, right: spacing.related }}
         className="flex-row flex-wrap items-center gap-inside self-start py-inside"
       >
         <AppText variant="label" className="text-text">

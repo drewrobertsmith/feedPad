@@ -14,6 +14,7 @@ import { isBriefRow, spaceAbove } from '@/components/article-row-style';
 import { ArrivalProvider, ArrivingRow } from '@/components/arriving-row';
 import { useScrollLine } from '@/components/scroll-line';
 import { StatusBarBacking } from '@/components/status-bar-backing';
+import { ArticleRowsSkeleton, ChipRowSkeleton } from '@/components/skeleton';
 import { TopBar } from '@/components/top-bar';
 import { useEnvironment } from '@/environment';
 import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, useRenameFeed, type FeedChip } from '@/feeds/feeds-data';
@@ -229,6 +230,8 @@ export function FeedsScreen({
   const { refreshing, onRefresh, offline } = usePullUnlessOffline();
   const theme = themes[colorScheme];
   const noFeeds = chipsView.status === 'ready' && chips.length === 0;
+  // Offline, nothing is on its way: the "Updated" line says so instead (Q5).
+  const onItsWay = (view: { status: string }) => !offline && view.status === 'loading';
   const empty = all.status === 'ready' && all.articles.length === 0;
 
   const listPlace = useListPlace(list, selection, startAtOffset);
@@ -256,7 +259,9 @@ export function FeedsScreen({
       />
       {chips.length > 0 ? (
         <ChipRow chips={chips} selected={selection} onSelect={choose} onRemove={confirmRemove} onRename={renameChip} edit={chipEdit} />
-      ) : null}
+      ) : (
+        <ChipRowSkeleton waiting={onItsWay(chipsView)} />
+      )}
       {selectedChip && selection === selectedChip.id ? (
         // A Feed's page: whether it's not updating (FEE-127), and never a dead end when it has no Articles (Q34).
         <FeedPageTop
@@ -330,6 +335,7 @@ export function FeedsScreen({
           // Rows hold small state (a favicon that failed): a reused row must start fresh.
           recycleItems={false}
           ListHeaderComponent={header}
+          ListEmptyComponent={<ArticleRowsSkeleton waiting={onItsWay(all)} />}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}

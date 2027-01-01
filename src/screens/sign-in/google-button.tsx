@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, Text } from 'react-native';
 
 import { useEnvironment } from '@/environment';
 import { googleButton } from '@/theme/google';
+import { spacing } from '@/theme/spacing';
 
 const { layout, label } = googleButton;
 
@@ -19,6 +20,8 @@ export function GoogleSignInButton({ busy, onPress }: { busy: boolean; onPress: 
       aria-busy={busy}
       disabled={busy}
       onPress={onPress}
+      // Google draws it 40 tall; only its touch area reaches 48 (Q27, FEED-240).
+      hitSlop={spacing.inside}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',

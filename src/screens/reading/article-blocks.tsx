@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
-import { Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/app-text';
@@ -12,6 +12,7 @@ import { LeadSlot } from '@/screens/reading/lead-slot';
 import { PostBlock } from '@/screens/reading/post-block';
 import { PlayingVideoProvider, VideoBlock } from '@/screens/reading/video-block';
 import { useLeadDisplayed } from '@/screens/reading/lead-slot-context';
+import { spacing } from '@/theme/spacing';
 import { PICTURE_CORNER } from '@/theme/depth';
 
 const OMITTED: Record<OmittedKind, string> = {
@@ -56,9 +57,12 @@ function ImageFrame({ size, lead, children }: { size?: ImageSize; lead: boolean;
 
 function OpenOriginal({ link }: { link: string }) {
   return (
-    <AppText variant="label" role="link" onPress={() => openLink(link)} className="text-text underline">
-      Open original
-    </AppText>
+    // One line of small text, touched at 48 (FEED-240).
+    <Pressable role="link" aria-label="Open original" onPress={() => openLink(link)} hitSlop={spacing.group} className="self-start">
+      <AppText variant="label" className="text-text underline">
+        Open original
+      </AppText>
+    </Pressable>
   );
 }
 

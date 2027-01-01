@@ -311,6 +311,9 @@ describe('All', () => {
     // The title names what's on screen (FEED-237): the chosen Feed, or Feeds on All, on one line.
     const title = shows.selected === null ? 'The Verge' : ['', 'All'].includes(shows.selected) ? 'Feeds' : shows.selected;
     const heading = within(await screen.findByTestId('top-bar')).getByRole('heading', { name: title });
+    // A wait is never blank (FEED-240): the page's shape, in grey, once it has lasted a moment.
+    if (id === 'all-loading') expect(await screen.findByRole('progressbar', { name: 'Loading Articles' })).toBeOnTheScreen();
+    else expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
     expect(heading).toHaveStyle({ fontSize: shows.titleSize });
     expect(heading).toHaveProp('numberOfLines', 1);
     expect(screen.queryAllByRole('link')).toHaveLength(shows.rows);
@@ -524,10 +527,26 @@ describe('All', () => {
     expect(screen.getByText('Daring Fireball')).toHaveProp('numberOfLines', 1);
   });
 
+  test('a wait that ends quickly never shows the grey shapes; offline, they never show at all (FEED-240)', async () => {
+    jest.useFakeTimers();
+    try {
+      await open({ colorScheme: 'dark', feeds: 'loading' });
+      await act(async () => jest.advanceTimersByTime(400));
+      expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
+      await act(async () => jest.advanceTimersByTime(200));
+      expect(screen.getByRole('progressbar', { name: 'Loading Articles' })).toBeOnTheScreen();
+      await act(async () => world!.feeds.setNetwork('offline'));
+      await act(async () => jest.advanceTimersByTime(3000));
+      expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   // FEE-93: a Feed's page is empty only when the Feed has never had an Article, and says so plainly.
   test('a Feed with no Articles yet says so, by name', async () => {
     await open({ colorScheme: 'dark', feeds: 'some', chips: 'many', feed: 'f4' });
-    expect(await screen.findByText('No Articles from Farnam Street yet.')).toBeOnTheScreen();
+    expect(await screen.findByText('No Articles from Farnam Street yet. New posts will appear here.')).toBeOnTheScreen();
   });
 
   test("a rare writer's page shows its last posts, newest first, though they're months old; All doesn't", async () => {
@@ -751,12 +770,12 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(jest.mocked(NativeSheet)).toHaveBeenLastCalledWith(expect.objectContaining({ open }), undefined);
   beforeEach(() => jest.mocked(NativeSheet).mockClear());
   const ERRORS = {
-    'not-a-feed': 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed URL.',
-    unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed URL.',
+    'not-a-feed': 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed address.',
+    unreachable: 'Couldn’t reach that address. Check it, or enter the site’s feed address.',
     'invalid-url': 'Enter an address or a Handle, like theverge.com or @jane@mastodon.social.',
-    'no-feed-found': 'No feed found at that address. Try the site’s feed URL.',
+    'no-feed-found': 'No feed found at that address. Try the site’s feed address.',
     'handle-not-found': 'No account found for that handle. Check the spelling.',
-    limited: 'Try again in a few minutes.',
+    limited: 'Too many tries. Wait a few minutes.',
   };
   /** What the idle sheet says it can add (FEED-207), each read by TalkBack as one item, in this order. */
   const KINDS = [
@@ -893,8 +912,10 @@ describe('Add a Feed, in its sheet over Feeds (FEE-45)', () => {
     expect(screen.queryAllByLabelText(kinds).map((node) => node.props['aria-label'] ?? node.props.accessibilityLabel ?? FIELD)).toEqual(
       shows.kinds ? [FIELD, ...KINDS] : [FIELD],
     );
-    // What it can add, and a preview's Articles, are each one group of panels, round only at its ends (FEED-238).
-    const grouped = shows.kinds
+    // What it can add, a page's groups (FEED-240) and a preview's Articles are each one group of panels, round only at its ends (FEED-238).
+    const grouped = shows.groups.length
+      ? boxes
+      : shows.kinds
       ? KINDS.map((kind) => screen.getByLabelText(kind))
       : shows.preview && id !== 'add-preview-empty'
         ? within(preview!).getAllByLabelText(/./).filter((node) => node.props.role !== 'menuitem').slice(1)
@@ -1712,6 +1733,34 @@ describe('your place comes back after Android closes the app (FEE-130, Q4)', () 
     expect(await screen.findByRole('heading', { name: 'Feeds' })).toBeOnTheScreen();
   });
 
+  test('your place waits for the Article itself, not the grey shapes before it (FEED-240)', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo');
+    let arrive: () => void = () => {};
+    const world = createWorld({ colorScheme: 'dark', section: 'article', place: { article: ARTICLE.id, listOffset: 0, articleOffset: 200 } });
+    const feeds = {
+      ...world.feeds,
+      useArticle: (id: string): ArticleView => {
+        const real = world.feeds.useArticle(id);
+        const [arrived, setArrived] = useState(false);
+        arrive = () => setArrived(true);
+        return arrived ? real : { status: 'loading' };
+      },
+    };
+    await renderWorld({ ...world, feeds });
+    const grows = (height: number) => act(async () => fireEvent(screen.getByTestId('reading-scroll'), 'contentSizeChange', 412, height));
+    await screen.findByTestId('reading-scroll');
+    // Tall enough for the place, but too short to scroll: going there now would lose it.
+    await grows(600);
+    const toPlace = { y: 200, animated: false };
+    expect(scrollTo).not.toHaveBeenCalledWith(toPlace);
+    await act(async () => arrive());
+    await screen.findByRole('heading', { name: ARTICLE.title });
+    await grows(3000);
+    expect(scrollTo).toHaveBeenCalledWith(toPlace);
+    scrollTo.mockRestore();
+    world.dispose();
+  });
+
   test('a chip that is no longer yours opens All (Q25)', async () => {
     await open({ colorScheme: 'dark', feeds: 'some', place: { feed: 'gone', listOffset: 0, articleOffset: 0 } });
     expect(await screen.findByRole('tab', { name: 'All', selected: true })).toBeOnTheScreen();
@@ -1981,6 +2030,9 @@ describe('a Feed that stops updating shows a badge on its chip (FEE-126)', () =>
   };
   const verge = (name: string) => screen.getByRole('tab', { name });
 
+  /** The fixes offered, in order. */
+  const fixes = () => screen.getAllByRole('button', { name: /^(New address|Try again|Trying again…|Open site)$/ }).map((node) => node.props['aria-label'] ?? node.props.accessibilityLabel);
+
   test.each(NOT_UPDATING_WORLDS)('$label', async ({ id, spec }) => {
     const shows = SHOWS[id];
     await open(spec);
@@ -1997,7 +2049,8 @@ describe('a Feed that stops updating shows a badge on its chip (FEE-126)', () =>
     expect(screen.queryAllByRole('button', { name: 'Open site' })).toHaveLength(shows.notice.openSite ? 1 : 0);
     // New address, always there (FEE-129).
     expect(screen.getByRole('button', { name: 'New address' })).toBeOnTheScreen();
-    // Try again is the first fix, always there (FEE-128).
+    // A dead address needs a new one, so that fix leads (D85); Try again is always there (FEE-128).
+    expect(fixes()).toEqual(['New address', shows.notice.tryAgain === 'busy' ? 'Trying again…' : 'Try again', ...(shows.notice.openSite ? ['Open site'] : [])]);
     if (shows.notice.tryAgain === 'busy') expect(screen.getByRole('button', { name: 'Trying again…', busy: true, disabled: true })).toBeOnTheScreen();
     else expect(screen.getByRole('button', { name: 'Try again', busy: false, disabled: false })).toBeOnTheScreen();
     // One Remove, last, never a second one from the empty line (Q32).
@@ -2024,7 +2077,8 @@ describe('a Feed that stops updating shows a badge on its chip (FEE-126)', () =>
     expect(screen.queryByText(NOT_A_FEED)).not.toBeOnTheScreen();
     expect(screen.getByText(SINCE)).toBeOnTheScreen();
     expect(screen.getByTestId('not-updating-badge')).toBeOnTheScreen();
-    // Ready to try again.
+    // Ready to try again, which leads once the address isn't known to be dead (D54, D85).
+    expect(fixes()).toEqual(['Try again', 'New address', 'Open site']);
     expect(screen.getByRole('button', { name: 'Try again', disabled: false })).toBeOnTheScreen();
   });
 
@@ -2090,7 +2144,7 @@ describe('New address, from a not-updating Feed’s page (FEE-129)', () => {
     'new-address-preview': { ...base, button: 'Use this address', typed: 'kottke.org', preview: true },
     'new-address-busy': { ...base, button: 'Moving…' },
     'new-address-choose': { ...base, choices: FIXTURE_CHOICES.length },
-    'new-address-not-a-feed': { ...base, error: 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed URL.' },
+    'new-address-not-a-feed': { ...base, error: 'That address isn’t an RSS, Atom or JSON feed. Try the site’s feed address.' },
     'new-address-already': base,
     'new-address-largest-font': { ...base, choices: FIXTURE_CHOICES.length, titleSize: 48 },
   };
@@ -2272,7 +2326,8 @@ describe('the Reading view', () => {
     images: readonly number[];
     /** The Feed name, a link to that Feed (FEE-47); null when there's no Article. */
     feed: string | null;
-    /** The floating Save or Done (FEE-30); null when there's no Article. */
+    /** Still on its way: the text's shape, in grey (FEED-240). */
+    waiting?: true;
   };
   const ARTICLE = FIXTURE_ARTICLE.title;
   const CALM = FIXTURE_EXTRACTING_ARTICLE.title;
@@ -2371,6 +2426,25 @@ describe('the Reading view', () => {
       leadImage: false,
       images: [],
       feed: null,
+      waiting: true,
+    },
+    // Opened from a link, with no row to take a headline from: the headline's shape too (FEED-240).
+    'reading-linked': {
+      heading: null,
+      body: null,
+      omittedLines: 0,
+      code: 0,
+      posts: 0,
+      videos: 0,
+      titleSize: 30,
+      theme: 'light',
+      note: null,
+      byline: null,
+      openButton: false,
+      leadImage: false,
+      images: [],
+      feed: null,
+      waiting: true,
     },
     // Offline before the text arrived (FEE-32): the headline, and a calm line instead of an endless wait.
     'reading-offline-opening': {
@@ -2400,11 +2474,13 @@ describe('the Reading view', () => {
   test.each(READING_WORLDS)('$label', async ({ id, spec }) => {
     const shows = SHOWS[id];
     await open(spec);
+    if (shows.waiting) expect(await screen.findByRole('progressbar', { name: 'Loading the Article' })).toBeOnTheScreen();
     if (shows.heading === null) {
-      expect(await screen.findByText(shows.body!)).toBeOnTheScreen();
+      if (shows.body) expect(await screen.findByText(shows.body)).toBeOnTheScreen();
       expect(screen.queryAllByRole('heading')).toHaveLength(0);
     } else expect(await screen.findByRole('heading', { name: shows.heading })).toHaveStyle({ fontSize: shows.titleSize });
     if (shows.body) expect(screen.getByText(shows.body)).toBeOnTheScreen();
+    if (!shows.waiting) expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
     expect(screen.queryAllByText(/isn’t shown here\./)).toHaveLength(shows.omittedLines);
     expect(screen.queryAllByTestId('block-code')).toHaveLength(shows.code);
     expect(screen.queryAllByTestId('block-post')).toHaveLength(shows.posts);

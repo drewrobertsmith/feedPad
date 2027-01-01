@@ -8,6 +8,9 @@ const REASONS: Record<FetchFailure, string> = {
   'invalid-url': 'Its address no longer works.',
 };
 
+/** Whether the address itself is what's wrong, so a new one is the likelier fix (D85). */
+export const needsNewAddress = (reason: FetchFailure) => reason === 'not-a-feed' || reason === 'invalid-url';
+
 /** Why a Feed is not updating, in plain words (FEE-127). Never its address (Q9). */
 export function notUpdatingReason(reason: FetchFailure): string {
   return REASONS[reason];

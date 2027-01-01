@@ -37,6 +37,7 @@ function Line({ type, width }: { type: TypeVariant; width: DimensionValue }) {
   );
 }
 
+/** A chip's least height, as the real ones'; larger text makes it taller (Q16). */
 const CHIP = 40;
 const CHIPS = [52, 124, 108, 120];
 
@@ -44,6 +45,7 @@ const CHIPS = [52, 124, 108, 120];
 export function ChipRowSkeleton({ waiting }: Waiting) {
   const scale = useSizeScale();
   if (!waiting) return null;
+  const height = Math.max(CHIP, typeScale.chip.lineHeight * scale + 2 * spacing.related);
   const updatedLine = typeScale.label.lineHeight * scale + spacing.inside;
   return (
     <AfterAMoment>
@@ -52,7 +54,7 @@ export function ChipRowSkeleton({ waiting }: Waiting) {
         style={{ paddingTop: updatedLine + spacing.related, paddingBottom: spacing.related }}
       >
         {CHIPS.map((width) => (
-          <Shape key={width} width={width * scale} height={CHIP * scale} corner={(CHIP * scale) / 2} />
+          <Shape key={width} width={width * scale} height={height} corner={height / 2} />
         ))}
       </View>
     </AfterAMoment>

@@ -1,5 +1,6 @@
 import { faceOf } from '../../../test/depth';
-import { depthStyle } from '@/theme/depth';
+import { panelOf } from '../../../test/panel';
+import { depth, depthStyle } from '@/theme/depth';
 import { act, userEvent, within } from '@testing-library/react-native';
 import { Dimensions } from 'react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
@@ -252,11 +253,26 @@ describe.each(ACCOUNT_WORLDS)('$label', ({ id, spec }) => {
     expect(row).toBeEnabled();
     expect(within(row).getByText('Theme')).toBeOnTheScreen();
     expect(within(row).getByText(shownChoice)).toBeOnTheScreen();
-    // Above the divider, with Sign out and Delete account last behind it (D17, Q32).
+    // In a group of its own, with Sign out and Delete account last in the one below it (D17, Q32, FEED-238).
     const order = [`Theme, ${shownChoice}`, open.signingOut ? 'Signing out' : 'Sign out', open.deletion === 'deleting' ? 'Deleting account' : 'Delete account'];
     const buttons = within(sheet()).getAllByRole('button');
     expect(buttons).toHaveLength(order.length);
     order.forEach((name, index) => expect(buttons[index]).toHaveAccessibleName(name));
+
+    world.dispose();
+  });
+
+  test('the rows sit on panels: Theme alone, then Sign out with Delete account, each at least 56 tall (FEED-238)', async () => {
+    const world = createWorld(spec);
+    await renderWorld(world);
+    await userEvent.press(await circle(shows));
+
+    const { face } = depth[shows.theme].soft;
+    const [theme, signOut, deleteAccount] = within(sheet()).getAllByRole('button');
+    expect(panelOf(theme)).toEqual({ face, top: 20, bottom: 20 });
+    expect(panelOf(signOut)).toEqual({ face, top: 20, bottom: 4 });
+    expect(panelOf(deleteAccount)).toEqual({ face, top: 4, bottom: 20 });
+    for (const row of [theme, signOut, deleteAccount]) expect(row).toHaveStyle({ minHeight: 56 });
 
     world.dispose();
   });

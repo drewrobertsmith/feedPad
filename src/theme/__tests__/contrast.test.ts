@@ -126,6 +126,11 @@ describe.each(['dark', 'light'] as const)('depth in %s', (scheme) => {
     expect(contrastRatio(depth[scheme][level].face, theme.background)).toBeGreaterThan(1.03);
   });
 
+  // FEED-238: a sheet's rows sit on soft panels, so a panel is a step off the sheet too. Its words are the soft pairs above.
+  test("a group's panel stands clear of the sheet", () => {
+    expect(contrastRatio(depth[scheme].soft.face, theme.surface)).toBeGreaterThan(1.2);
+  });
+
   test('pressed sinks: no shadow', () => {
     expect(depth[scheme].pressed.shadow.alpha).toBe(0);
   });

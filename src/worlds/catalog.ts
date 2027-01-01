@@ -174,6 +174,7 @@ export type FarDownWorldId = (typeof FAR_DOWN_WORLDS)[number]['id'];
 /** Adding a Feed (FEE-23). */
 export const ADD_FEED_WORLDS = [
   { id: 'add-idle', label: 'Add a Feed', spec: { colorScheme: 'dark', section: 'add-feed' } },
+  { id: 'add-idle-light', label: 'Add a Feed, light', spec: { colorScheme: 'light', section: 'add-feed' } },
   // The idle sheet's list of what it can add, at the largest font size: it scrolls inside the sheet (FEED-207, Q16).
   { id: 'add-idle-largest-font', label: 'Add a Feed, idle, largest font size', spec: { colorScheme: 'dark', section: 'add-feed', fontScale: 2 } },
   // Previewing before adding (FEED-208): on its way, a site's, an account's, and a Feed with no Articles yet.

@@ -9,6 +9,7 @@ import { AppText } from '@/components/app-text';
 import { NativeMenu } from '@/components/native-menu';
 import { NativeSheet } from '@/components/native-sheet';
 import { NativeTextField } from '@/components/native-text-field';
+import { TonalGroup } from '@/components/tonal-group';
 import { DepthPressable } from '@/components/depth-pressable';
 import { FeedIcon } from '@/components/feed-icon';
 import { useEnvironment } from '@/environment';
@@ -124,26 +125,28 @@ function AddableKinds() {
       <AppText variant="label" className="text-text-muted">
         You can add
       </AppText>
-      {KINDS.map(({ icon, kind, how }) => (
-        <View key={kind} accessible aria-label={`${kind}, ${how.charAt(0).toLowerCase()}${how.slice(1)}`} className="flex-row gap-group">
-          <AppSymbol
-            name={{ ios: 'circle', android: icon }}
-            size={KIND_ICON}
-            tintColor={themes[colorScheme].textMuted}
-            style={{ marginTop: KIND_ICON_NUDGE, flexShrink: 0 }}
-            importantForAccessibility="no-hide-descendants"
-          />
-          {/* The words wrap beside the icon at the largest font, as the Account sheet's do (Q16). */}
-          <View className="shrink">
-            <AppText variant="action" className="text-text">
-              {kind}
-            </AppText>
-            <AppText variant="label" className="text-text-muted">
-              {how}
-            </AppText>
+      <TonalGroup>
+        {KINDS.map(({ icon, kind, how }) => (
+          <View key={kind} accessible aria-label={`${kind}, ${how.charAt(0).toLowerCase()}${how.slice(1)}`} className="flex-row gap-group px-group py-related">
+            <AppSymbol
+              name={{ ios: 'circle', android: icon }}
+              size={KIND_ICON}
+              tintColor={themes[colorScheme].textMuted}
+              style={{ marginTop: KIND_ICON_NUDGE, flexShrink: 0 }}
+              importantForAccessibility="no-hide-descendants"
+            />
+            {/* The words wrap beside the icon at the largest font, as the Account sheet's do (Q16). */}
+            <View className="shrink">
+              <AppText variant="action" className="text-text">
+                {kind}
+              </AppText>
+              <AppText variant="label" className="text-text-muted">
+                {how}
+              </AppText>
+            </View>
           </View>
-        </View>
-      ))}
+        ))}
+      </TonalGroup>
     </View>
   );
 }
@@ -163,7 +166,7 @@ function PreviewRow({ article, now }: { article: PreviewArticle; now: number }) 
   const words = article.title ?? article.text ?? '';
   const ago = article.publishedAt === undefined ? undefined : publishedAgo(article.publishedAt, now);
   return (
-    <View accessible aria-label={ago ? `${words}, ${ago}` : words} className="gap-inside">
+    <View accessible aria-label={ago ? `${words}, ${ago}` : words} className="gap-inside px-group py-related">
       {ago ? (
         <AppText variant="label" className="text-text-muted">
           {ago}
@@ -274,9 +277,11 @@ function PreviewView({ preview, site, onPick }: { preview: FeedPreview; site?: S
           No posts yet
         </AppText>
       ) : (
-        preview.articles.map((article) => (
-          <PreviewRow key={`${article.publishedAt ?? ''}:${article.title ?? article.text}`} article={article} now={at} />
-        ))
+        <TonalGroup>
+          {preview.articles.map((article) => (
+            <PreviewRow key={`${article.publishedAt ?? ''}:${article.title ?? article.text}`} article={article} now={at} />
+          ))}
+        </TonalGroup>
       )}
     </View>
   );

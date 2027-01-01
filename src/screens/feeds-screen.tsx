@@ -315,6 +315,8 @@ export function FeedsScreen({
             listPlace.onScroll(event.nativeEvent.contentOffset.y);
           }}
           keyExtractor={(article) => article.id}
+          // A row in the same place on both chips' lists is drawn again when rows start or stop naming their Feeds (FEED-240).
+          extraData={rowsNameFeeds}
           renderItem={({ item, index }) => (
             <SlideRow>
               <ArrivingRow id={item.id}>

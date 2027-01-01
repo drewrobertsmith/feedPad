@@ -44,9 +44,12 @@ function initOptions() {
 /** Runs `check` with none of the variables a build sets, and puts them back after. */
 function withBuildEnv(check: () => void) {
   // Restored key by key: the app reads `process.env` through a reference Expo captures, so it's never replaced.
-  const saved = { SENTRY_RELEASE: process.env.SENTRY_RELEASE, EXPO_PUBLIC_COMMIT: process.env.EXPO_PUBLIC_COMMIT };
-  delete process.env.SENTRY_RELEASE;
-  delete process.env.EXPO_PUBLIC_COMMIT;
+  const saved = {
+    SENTRY_RELEASE: process.env.SENTRY_RELEASE,
+    EXPO_PUBLIC_COMMIT: process.env.EXPO_PUBLIC_COMMIT,
+    EAS_BUILD_GIT_COMMIT_HASH: process.env.EAS_BUILD_GIT_COMMIT_HASH,
+  };
+  for (const key of Object.keys(saved)) delete process.env[key];
   try {
     check();
   } finally {
@@ -117,6 +120,14 @@ describe('initSentry', () => {
     withBuildEnv(() => {
       runAppConfig();
       expect(initOptions().initialScope).toEqual({ tags: { commit: expect.stringMatching(/^[0-9a-f]{7,}(-dirty)?$/) } });
+    });
+  });
+
+  test('on EAS, the commit is the one EAS names, since its builders may have no git checkout (FEED-201)', () => {
+    withBuildEnv(() => {
+      process.env.EAS_BUILD_GIT_COMMIT_HASH = '88f28ab5ea39108ade978de2d0d1adeedf0ece76';
+      runAppConfig();
+      expect(initOptions().initialScope).toEqual({ tags: { commit: '88f28ab' } });
     });
   });
 

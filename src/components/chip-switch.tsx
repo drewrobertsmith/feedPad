@@ -76,7 +76,7 @@ const SlideContext = createContext<ChipSlide | null>(null);
 
 /**
  * Around the list whose rows move between chips (FEE-116). `index` is the chip whose rows these are; every row
- * reads the same `slide`, so they move as one, and the header around them stays still.
+ * reads the same `slide`, so they move as one, and the header around them stays still, but for the title's fade.
  */
 export function ChipSwitch({ slide, children }: { index: number; slide: ChipSlide; children: ReactNode }) {
   return <SlideContext value={slide}>{children}</SlideContext>;
@@ -92,4 +92,15 @@ export function SlideRow({ children }: { children: ReactNode }) {
     opacity: fade ? fade.get() : 1,
   }));
   return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+/** Something that names the rows, such as the title: it fades with them but stays put (FEED-237). Outside a `ChipSwitch` it just shows. */
+export function SlideFade({ children }: { children: ReactNode }) {
+  const fade = use(SlideContext)?.fade;
+  const style = useAnimatedStyle(() => ({ opacity: fade ? fade.get() : 1 }));
+  return (
+    <Animated.View testID="slide-fade" style={style}>
+      {children}
+    </Animated.View>
+  );
 }

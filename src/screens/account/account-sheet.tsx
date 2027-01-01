@@ -17,7 +17,7 @@ import { spacing } from '@/theme/spacing';
 import { useThemeChoice, type ThemeChoice } from '@/theme/theme-choice';
 import { themes } from '@/theme/tokens';
 
-const CIRCLE = 32;
+const CIRCLE = 40;
 const ICON = 24;
 /** A row tall enough for a thumb (Android's 48 dp). */
 const ROW = 48;
@@ -159,7 +159,7 @@ function AccountSheetContent({ onDelete, onTheme }: { onDelete: () => void; onTh
 
 /**
  * The account circle at the top right of Feeds (P17): the User's initial in D5's
- * "yours" Gold, on a soft face (D27). Tapping it opens the Account sheet.
+ * "yours" Gold, on a flat tonal face like the chips' (FEED-237). Tapping it opens the Account sheet.
  */
 export function AccountButton() {
   const { account, deleteAccount } = useAuth();
@@ -178,14 +178,14 @@ export function AccountButton() {
   return (
     <>
       <DepthPressable
-        level="soft"
+        level="tonal"
         role="button"
         aria-label={account ? `Account, ${account.name ?? account.email}` : 'Account'}
         onPress={() => setOpen(true)}
-        // With the hit slop the target reaches 48 dp (Q15).
+        // The target is past 48 dp with the hit slop (Q15).
         hitSlop={spacing.related}
-        // A soft object like the chips beside it (D27), its Gold initial saying "yours" (D5).
-        className="items-center justify-center rounded-full"
+        // Its Gold initial says "yours" (D5).
+        className="items-center justify-center"
         style={{ width: size, height: size }}
       >
         {account ? (

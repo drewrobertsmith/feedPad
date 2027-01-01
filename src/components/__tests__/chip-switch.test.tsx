@@ -1,11 +1,13 @@
-import { act, renderHook } from '@testing-library/react-native';
+import { act, render as renderScreen, renderHook, screen } from '@testing-library/react-native';
+import { useSharedValue } from 'react-native-reanimated';
+import { Text } from 'react-native';
 
 import { FIXTURE_ROWS } from '@/worlds/fixtures';
 import type { ShownRows } from '@/components/chip-switch';
 import { motion } from '@/theme/motion';
 
 // The Feeds tests replace the chip switch (test/jest-setup.js); here it's the real one.
-const { useChipSwitch } = jest.requireActual<typeof import('@/components/chip-switch')>('@/components/chip-switch');
+const { ChipSwitch, SlideFade, useChipSwitch } = jest.requireActual<typeof import('@/components/chip-switch')>('@/components/chip-switch');
 
 const all = { articles: FIXTURE_ROWS, index: 0, chip: null };
 const verge = { articles: FIXTURE_ROWS.filter((row) => row.feedId === 'f1'), index: 1, chip: 'f1' };
@@ -65,5 +67,35 @@ describe('which rows the list shows while switching chips (FEE-116)', () => {
     await rerender({ shown: calm });
     await act(async () => jest.advanceTimersByTime(out + 50));
     expect(result.current.shown).toBe(calm);
+  });
+});
+
+// FEED-237: the title fades by the rows' own value, so the two change as one, and stays put sideways.
+describe('what fades with the rows (FEED-237)', () => {
+  function Halfway() {
+    const slide = { shift: useSharedValue(20), fade: useSharedValue(0.4) };
+    return (
+      <ChipSwitch index={1} slide={slide}>
+        <SlideFade>
+          <Text>The Verge</Text>
+        </SlideFade>
+      </ChipSwitch>
+    );
+  }
+
+  test('it is as faded as the rows are, and never moves', async () => {
+    await renderScreen(<Halfway />);
+    const faded = screen.getByTestId('slide-fade');
+    expect(faded).toHaveAnimatedStyle({ opacity: 0.4 });
+    expect(faded).not.toHaveStyle({ transform: expect.anything() });
+  });
+
+  test('with no list around it to slide, it just shows', async () => {
+    await renderScreen(
+      <SlideFade>
+        <Text>Feeds</Text>
+      </SlideFade>,
+    );
+    expect(screen.getByTestId('slide-fade')).toHaveAnimatedStyle({ opacity: 1 });
   });
 });

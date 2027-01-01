@@ -21,10 +21,10 @@ type Shows = {
 const FEEDS = /Add a Feed to see its Articles here/;
 
 const SHOWS: Record<ShellWorldId, Shows> = {
-  dark: { heading: 'Feeds', message: FEEDS, theme: 'dark', titleSize: 24, reduceMotion: false },
-  light: { heading: 'Feeds', message: FEEDS, theme: 'light', titleSize: 24, reduceMotion: false },
-  'largest-font': { heading: 'Feeds', message: FEEDS, theme: 'dark', titleSize: 48, reduceMotion: false },
-  'remove-animations': { heading: 'Feeds', message: FEEDS, theme: 'dark', titleSize: 24, reduceMotion: true },
+  dark: { heading: 'Feeds', message: FEEDS, theme: 'dark', titleSize: 40, reduceMotion: false },
+  light: { heading: 'Feeds', message: FEEDS, theme: 'light', titleSize: 40, reduceMotion: false },
+  'largest-font': { heading: 'Feeds', message: FEEDS, theme: 'dark', titleSize: 80, reduceMotion: false },
+  'remove-animations': { heading: 'Feeds', message: FEEDS, theme: 'dark', titleSize: 40, reduceMotion: true },
 };
 
 test.each(SHELL_WORLDS)('$label', async ({ id, spec }) => {

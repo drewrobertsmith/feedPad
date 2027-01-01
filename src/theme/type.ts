@@ -7,6 +7,8 @@ import type { TextStyle } from 'react-native';
  * expo-font plugin embeds (app.json), so `fontWeight` and `fontStyle` pick a real cut.
  */
 export const typeScale = {
+  /** Feeds' title, its one large element (FEED-237). Weight 600 is the heaviest cut the app embeds. */
+  display: { fontFamily: 'InstrumentSans', fontWeight: '600', fontSize: 40, lineHeight: 46, letterSpacing: -0.8 },
   title: { fontFamily: 'InstrumentSans', fontWeight: '600', fontSize: 24, lineHeight: 30 },
   label: { fontFamily: 'InstrumentSans', fontWeight: '500', fontSize: 13, lineHeight: 18 },
   /** A chip's name (FEED-234). */

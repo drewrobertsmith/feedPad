@@ -20,6 +20,7 @@ import { useAll, useChips, useOffline, useRefresh, useRemoveFeed, useRenameFeed,
 import { useHeldChips } from '@/feeds/held-order';
 import { useNewArticles } from '@/feeds/use-new-articles';
 import { useShownRows } from '@/feeds/use-shown-rows';
+import { useShownTitle } from '@/feeds/use-shown-title';
 import { usePlaceKeeper } from '@/navigation/place-context';
 import { AccountButton } from '@/screens/account/account-sheet';
 import { useSheet, useStartState } from '@/navigation/start-state';
@@ -196,6 +197,8 @@ export function FeedsScreen({
   const { colorScheme, reduceMotion } = useEnvironment();
   // The rows on screen: the old chip's stay while they leave, so everything below reads what's shown (FEE-116).
   const { shown, slide } = useChipSwitch(useShownRows(all, chipIndex, selection), reduceMotion);
+  // Read from what's shown, as the rows are, not from the chip just tapped (FEED-237).
+  const title = useShownTitle(shown.chip, chips);
   // All mixes Feeds, so its rows name theirs; one Feed's chip already names it (P20).
   const rowsNameFeeds = order[shown.index] === '';
   // Scrolled down, new Articles wait above you, and the list holds your place (FEE-102); at the top they're in view.
@@ -245,9 +248,9 @@ export function FeedsScreen({
   const addSheet = <AddFeedSheet open={adding} onClose={() => setAdding(false)} onFeed={showFeed} />;
 
   const header = (
-    <View className="gap-group pb-related" style={{ paddingTop: insets.top + spacing.section }}>
+    <View className="gap-group pb-related" style={{ paddingTop: insets.top + spacing.group }}>
       <TopBar
-        title="Feeds"
+        title={title}
         summary={<FeedsUpdatedLine refreshing={refreshing} offline={offline} streaming={newArticles.streaming} />}
         trailing={<AccountButton />}
       />

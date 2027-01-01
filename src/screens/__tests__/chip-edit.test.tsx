@@ -123,6 +123,14 @@ describe('renaming a Feed from its chip (D79)', () => {
     expect(await chip('Verge')).toBeOnTheScreen();
   });
 
+  test('the title takes the name it was given, too (FEED-237)', async () => {
+    await open({ feed: 'f1' });
+    await startNaming();
+    await type('Verge');
+    await userEvent.press(screen.getByRole('button', { name: 'Save name' }));
+    expect(await screen.findByRole('heading', { name: 'Verge' })).toBeOnTheScreen();
+  });
+
   test('the keyboard’s own Done saves too', async () => {
     const w = await open();
     await startNaming();

@@ -64,6 +64,21 @@ async function setup() {
   return { t, a: t.withIdentity({ subject: a }), b: t.withIdentity({ subject: b }), aId: a, bId: b };
 }
 
+/** Runs an add whose fetch of `url` never answers, skipping the clock past the fetch's 10-second timeout. */
+async function pastTimeout<T>(url: string, add: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now });
+  try {
+    const done = add();
+    await vi.waitFor(() => expect(network).toHaveBeenCalledWith(url));
+    await vi.advanceTimersByTimeAsync(11_000);
+    return await done;
+  } finally {
+    // Back to the file's clock: afterEach waits on real timers.
+    vi.useFakeTimers({ toFake: ['Date'], now });
+  }
+}
+
 describe('signed out (Q10)', () => {
   test('adding a Feed, reading All and opening an Article are refused', async () => {
     const { t } = await setup();
@@ -532,10 +547,10 @@ describe("finding the feed a site doesn't advertise (FEE-162)", () => {
       expect(fetched()).toHaveLength(11);
     });
 
-    test('a guess that times out ends the guessing', { timeout: 20_000 }, async () => {
+    test('a guess that times out ends the guessing', async () => {
       const { a } = await setup();
       route({ 'https://slow.example.com/': () => page(), 'https://slow.example.com/feed': () => new Promise<Response>(() => {}) });
-      expect(await a.action(api.feeds.add, { url: 'slow.example.com' })).toEqual({ ok: false, reason: 'no-feed-found' });
+      expect(await pastTimeout('https://slow.example.com/feed', () => a.action(api.feeds.add, { url: 'slow.example.com' }))).toEqual({ ok: false, reason: 'no-feed-found' });
       expect(fetched()).toEqual(['https://slow.example.com/', 'https://slow.example.com/feed']);
     });
 
@@ -852,10 +867,10 @@ describe('an account is named after its person, and a fediverse handle adds it (
       expect(await failures(t)).toEqual([{ host: 'social.example', reason: 'blocked' }]);
     });
 
-    test('a lookup that times out is unreachable', { timeout: 20_000 }, async () => {
+    test('a lookup that times out is unreachable', async () => {
       const { t, a } = await setup();
       route({ [WEBFINGER]: () => new Promise<Response>(() => {}) });
-      expect(await a.action(api.feeds.add, { url: '@jane@social.example' })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await pastTimeout(WEBFINGER, () => a.action(api.feeds.add, { url: '@jane@social.example' }))).toEqual({ ok: false, reason: 'unreachable' });
       expect(await failures(t)).toEqual([{ host: 'social.example', reason: 'unreachable' }]);
     });
 
@@ -971,10 +986,10 @@ describe('an account is named after its person, and a fediverse handle adds it (
       expect(await failures(t)).toEqual([{ host: 'bsky.app', reason: 'blocked' }]);
     });
 
-    test('a profile that times out is unreachable', { timeout: 20_000 }, async () => {
+    test('a profile that times out is unreachable', async () => {
       const { t, a } = await setup();
       route({ 'https://bsky.app/profile/jane.bsky.social': () => new Promise<Response>(() => {}) });
-      expect(await a.action(api.feeds.add, { url: '@jane.bsky.social' })).toEqual({ ok: false, reason: 'unreachable' });
+      expect(await pastTimeout('https://bsky.app/profile/jane.bsky.social', () => a.action(api.feeds.add, { url: '@jane.bsky.social' }))).toEqual({ ok: false, reason: 'unreachable' });
       expect(await failures(t)).toEqual([{ host: 'bsky.app', reason: 'unreachable' }]);
     });
 

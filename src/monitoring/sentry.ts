@@ -88,9 +88,9 @@ export function initSentry() {
     // `enabled` covers JavaScript only; the native SDK ignores it and needs its own switch.
     enabled: !__DEV__,
     enableNative: !__DEV__,
-    // Named after the commit by the build's app config, the same name its source maps upload under (T50).
-    // Unset outside a git checkout, when Sentry's default name applies.
-    release: process.env.EXPO_PUBLIC_SENTRY_RELEASE,
+    // No `release`: Sentry's default, `<app id>@<version>+<build number>`, is what the source maps upload under too.
+    // The commit, from the build's app config, is a tag (FEED-199).
+    ...(process.env.EXPO_PUBLIC_COMMIT ? { initialScope: { tags: { commit: process.env.EXPO_PUBLIC_COMMIT } } } : {}),
     sendDefaultPii: true,
     enableLogs: true,
     // Only `Sentry.logger` calls become logs; console output stays on the phone (Q26).

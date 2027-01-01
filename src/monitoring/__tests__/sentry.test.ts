@@ -41,6 +41,23 @@ function initOptions() {
   return init.mock.calls[0][0]!;
 }
 
+/** Runs `check` with none of the variables a build sets, and puts them back after. */
+function withBuildEnv(check: () => void) {
+  // Restored key by key: the app reads `process.env` through a reference Expo captures, so it's never replaced.
+  const saved = { SENTRY_RELEASE: process.env.SENTRY_RELEASE, EXPO_PUBLIC_COMMIT: process.env.EXPO_PUBLIC_COMMIT };
+  delete process.env.SENTRY_RELEASE;
+  delete process.env.EXPO_PUBLIC_COMMIT;
+  try {
+    check();
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
+const runAppConfig = () => appConfig({ config: appJson.expo as ExpoConfig, projectRoot: '.', staticConfigPath: null, packageJsonPath: null });
+
 // T16 / Q12: crash reports with PII, Sentry Logs and Session Replay, replay masked.
 describe('initSentry', () => {
   test('reports to a Sentry ingest address over HTTPS', () => {
@@ -87,22 +104,24 @@ describe('initSentry', () => {
     });
   });
 
-  // FEE-135: the release the build's app config names, which is also what its source maps upload under.
-  test('reports the release the build named after its commit', () => {
-    // Restored key by key: the app reads `process.env` through a reference Expo captures, so it's never replaced.
-    const saved = { SENTRY_RELEASE: process.env.SENTRY_RELEASE, EXPO_PUBLIC_SENTRY_RELEASE: process.env.EXPO_PUBLIC_SENTRY_RELEASE };
-    delete process.env.SENTRY_RELEASE;
-    delete process.env.EXPO_PUBLIC_SENTRY_RELEASE;
-    try {
-      appConfig({ config: appJson.expo as ExpoConfig, projectRoot: '.', staticConfigPath: null, packageJsonPath: null });
-      expect(initOptions().release).toMatch(/^app\.feedpad@\d+\.\d+\.\d+\+[0-9a-f]{7,}(-dirty)?$/);
-      expect(initOptions().release).toBe(process.env.SENTRY_RELEASE);
-    } finally {
-      for (const [key, value] of Object.entries(saved)) {
-        if (value === undefined) delete process.env[key];
-        else process.env[key] = value;
-      }
-    }
+  // FEED-199: Sentry's own default, `<app id>@<version>+<build number>`, is what Gradle uploads the source maps under.
+  test('names no release of its own, and neither does the app config', () => {
+    withBuildEnv(() => {
+      runAppConfig();
+      expect(process.env.SENTRY_RELEASE).toBeUndefined();
+      expect(initOptions()).not.toHaveProperty('release');
+    });
+  });
+
+  test('tags every report with the commit the build came from', () => {
+    withBuildEnv(() => {
+      runAppConfig();
+      expect(initOptions().initialScope).toEqual({ tags: { commit: expect.stringMatching(/^[0-9a-f]{7,}(-dirty)?$/) } });
+    });
+  });
+
+  test('outside a git checkout, tags no commit', () => {
+    withBuildEnv(() => expect(initOptions().initialScope).toBeUndefined());
   });
 
   test('takes no screenshots or view hierarchy, and adds no feedback widget', () => {

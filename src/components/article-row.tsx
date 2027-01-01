@@ -12,6 +12,7 @@ import { byline, publishedAgo } from '@/feeds/format';
 import { recordOrigin, registerRow } from '@/navigation/article-origin';
 import { rectOf, type ViewRef } from '@/navigation/measure';
 import { isBriefRow, READ_IMAGE_OPACITY, rowClass } from '@/components/article-row-style';
+import { PICTURE_CORNER } from '@/theme/depth';
 import { motion } from '@/theme/motion';
 import { themes } from '@/theme/tokens';
 
@@ -114,10 +115,11 @@ export function ArticleRowContent({
         {article.imageUrl && !brief ? (
           <View
             ref={thumbRef}
+            testID="row-image-frame"
             // Only the space, while the image travels on its own: nothing to see where it was.
-            className={image === 'show' ? 'overflow-hidden rounded-lg bg-surface' : undefined}
+            className={image === 'show' ? 'bg-surface' : undefined}
             // Its top level with the title's first line, not the line box above it.
-            style={{ width: side, height: side, marginTop: TITLE_LEAD * fontScale }}
+            style={{ width: side, height: side, marginTop: TITLE_LEAD * fontScale, borderRadius: PICTURE_CORNER, overflow: 'hidden' }}
           >
             {image === 'show' ? (
               <Image

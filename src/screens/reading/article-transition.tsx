@@ -29,6 +29,7 @@ import {
 import { usePredictiveBack, type BackEvent } from '@/navigation/predictive-back';
 import { ArticleLeaveContext } from '@/screens/reading/article-leave-context';
 import { LeadSlotContext } from '@/screens/reading/lead-slot-context';
+import { PICTURE_CORNER } from '@/theme/depth';
 import { motion } from '@/theme/motion';
 import { palette, themes } from '@/theme/tokens';
 
@@ -451,7 +452,12 @@ function MovingArticle({ children, ...props }: TransitionProps) {
         ) : null}
       </Animated.View>
       {flight && rowShown?.article.imageUrl ? (
-        <Animated.View pointerEvents="none" className="absolute overflow-hidden rounded-lg" style={styles.flightStyle}>
+        <Animated.View
+          testID="travelling-picture"
+          pointerEvents="none"
+          className="absolute"
+          style={[{ borderRadius: PICTURE_CORNER, overflow: 'hidden' }, styles.flightStyle]}
+        >
           <Image
             source={{ uri: rowShown.article.imageUrl }}
             accessible={false}

@@ -12,6 +12,7 @@ import { LeadSlot } from '@/screens/reading/lead-slot';
 import { PostBlock } from '@/screens/reading/post-block';
 import { PlayingVideoProvider, VideoBlock } from '@/screens/reading/video-block';
 import { useLeadDisplayed } from '@/screens/reading/lead-slot-context';
+import { PICTURE_CORNER } from '@/theme/depth';
 
 const OMITTED: Record<OmittedKind, string> = {
   video: 'A video isn’t shown here.',
@@ -120,8 +121,9 @@ function BlockView({ block, link, lead, at }: { block: Block; link?: string; lea
                   aria-label={block.alt}
                   contentFit="cover"
                   onDisplay={leadDisplayed}
-                  className="w-full rounded-lg bg-surface"
-                  style={{ aspectRatio }}
+                  className="w-full bg-surface"
+                  // A style, since expo-image ignores rounding classes (FEED-235).
+                  style={{ aspectRatio, borderRadius: PICTURE_CORNER }}
                 />
               </LeadSlot>
             )}

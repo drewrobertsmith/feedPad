@@ -11,7 +11,7 @@ import { NativeMenu } from '@/components/native-menu';
 import { NativeSheet } from '@/components/native-sheet';
 import { READ_IMAGE_OPACITY } from '@/components/article-row-style';
 import { publishedAgo, publishedDate } from '@/feeds/format';
-import { CHIP_CORNER, depth, depthStyle, ON_CHOSEN } from '@/theme/depth';
+import { CHIP_CORNER, depth, depthStyle, ON_CHOSEN, PICTURE_CORNER } from '@/theme/depth';
 import { codeThemes, palette, themes } from '@/theme/tokens';
 import { spacing } from '@/theme/spacing';
 import {
@@ -624,6 +624,8 @@ describe('All', () => {
     const images = screen.getAllByTestId('row-image');
     expect(images).toHaveLength(2);
     for (const image of images) expect(image).toHaveStyle({ width: side, height: side });
+    // The corner it keeps in the Reading view (FEED-235).
+    for (const frame of screen.getAllByTestId('row-image-frame')) expect(frame).toHaveStyle({ borderRadius: PICTURE_CORNER, overflow: 'hidden' });
     // A Feed without a favicon shows its initial instead.
     expect(screen.getAllByTestId('row-favicon')).toHaveLength(3);
     expect(screen.getByText('C')).toBeOnTheScreen();
@@ -2410,6 +2412,8 @@ describe('the Reading view', () => {
     const ratios = screen.queryAllByTestId('block-image').map((image) => StyleSheet.flatten(image.props.style).aspectRatio as number);
     expect(ratios).toHaveLength(shows.images.length);
     shows.images.forEach((ratio, i) => expect(ratios[i]).toBeCloseTo(ratio));
+    // As a style: expo-image ignores rounding classes (FEED-235).
+    for (const image of screen.queryAllByTestId('block-image')) expect(image).toHaveStyle({ borderRadius: PICTURE_CORNER });
     expect(Uniwind.currentTheme).toBe(shows.theme);
   });
 

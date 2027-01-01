@@ -108,8 +108,7 @@
         }
       ],
       "expo-sqlite",
-      "expo-video",
-      "./plugins/with-release-in-bundle"
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true,

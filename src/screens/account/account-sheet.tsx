@@ -1,4 +1,4 @@
-import Constants from 'expo-constants';
+import * as Application from 'expo-application';
 import type { SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
@@ -26,8 +26,8 @@ const ROW = 56;
 
 /** Which build is installed (FEE-140), worked out once: it can't change while the app runs. */
 const BUILD = buildLine({
-  release: process.env.EXPO_PUBLIC_SENTRY_RELEASE,
-  version: Constants.expoConfig?.version ?? '',
+  version: Application.nativeApplicationVersion,
+  build: Application.nativeBuildVersion,
   dev: __DEV__,
 });
 

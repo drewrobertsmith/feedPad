@@ -136,13 +136,8 @@ jest.mock('expo-sqlite/kv-store', () => ({ Storage: { getItemSync: () => null, s
 // adapters (`trail`, FEE-137) go nowhere; a test that checks what reaches Sentry mocks it itself.
 jest.mock('@sentry/react-native', () => ({ addBreadcrumb: jest.fn(), setUser: jest.fn() }));
 
-// A build embeds its app config, version included; Jest's doesn't. The Account sheet names the version (FEE-140).
-jest.mock('expo-constants', () => {
-  const actual = jest.requireActual('expo-constants');
-  const constants = actual.default;
-  const expoConfig = { ...constants.expoConfig, version: require('../app.json').expo.version };
-  return { ...actual, __esModule: true, default: new Proxy(constants, { get: (target, key) => (key === 'expoConfig' ? expoConfig : target[key]) }) };
-});
+// The installed app's version and build number are native (FEED-199). The Account sheet names them (FEE-140).
+jest.mock('expo-application', () => ({ nativeApplicationVersion: require('../app.json').expo.version, nativeBuildVersion: '1' }));
 
 // A video's player (FEE-150) is native: YouTube's and Vimeo's run in a WebView, a file in Android's own player. Their
 // stand-ins keep the props the tests read: the WebView's source and its navigation guard, the player's source.

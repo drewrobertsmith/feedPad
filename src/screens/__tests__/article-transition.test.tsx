@@ -2,6 +2,7 @@ import { act, userEvent, waitFor } from '@testing-library/react-native';
 import { screen } from 'expo-router/testing-library';
 
 import * as articleOrigin from '@/navigation/article-origin';
+import { PICTURE_CORNER } from '@/theme/depth';
 import { FIXTURE_ROWS } from '@/worlds/fixtures';
 import { createWorld, type World, type WorldSpec } from '@/worlds/world';
 import { touchAndHold, touchThenScroll } from '../../../test/touch';
@@ -98,6 +99,15 @@ describe('opening an Article grows it from its row (FEE-114)', () => {
     await act(async () => jest.advanceTimersByTime(200));
     await act(async () => jest.advanceTimersByTime(1000));
     expect(openingRow()).not.toBeOnTheScreen();
+    unplace();
+  });
+
+  test('the picture that travels to the page has the corner it has at both ends (FEED-235)', async () => {
+    jest.useFakeTimers();
+    const unplace = articleOrigin.registerRow(first.id, () => ({ row: ROW, thumb: { x: 300, y: 220, width: 96, height: 96 } }));
+    articleOrigin.recordOrigin(first, true);
+    await open({ colorScheme: 'dark', section: 'article' });
+    expect(screen.getByTestId('travelling-picture', { includeHiddenElements: true })).toHaveStyle({ borderRadius: PICTURE_CORNER, overflow: 'hidden' });
     unplace();
   });
 

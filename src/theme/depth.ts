@@ -41,6 +41,9 @@ export const BUTTON_CORNER = { plain: 20, primary: 28, primaryPressed: 12 } as c
 /** The floating button's corners in points (FEED-236): a rounded square as +, tighter under the finger. As ↑ it's a circle. */
 export const FAB_CORNER = { add: 16, pressed: 12 } as const;
 
+/** An Article's picture's corner in points (FEED-235): the same in the list, in the Reading view and on the way between. */
+export const PICTURE_CORNER = 20;
+
 /** What's drawn on Gold, in both themes (FEED-234): Midnight, and the deep brick for an icon that removes (D19). */
 export const ON_CHOSEN = { text: palette.midnight, destructive: palette.brickDeep } as const;
 
